@@ -1,18 +1,16 @@
 <script lang="ts">
   // ═══════════════════════════════════════════════════════════════════════════
-  // Maquinário — Dual-Engine A/B Complete Live Cockpit (Svelte 5)
+  // Maquinário — Dual-Engine A/B Complete Modular Cockpit (Svelte 5 · v0.2.1)
   //
-  // Une a arquitetura Dual-Engine 16-bit HDR (Deck A PGM + Deck B PVW + Mixer
-  // GPU 8 transições) ao Cockpit completo Apofenia:
-  //   1. Controles (Setlist + 42 Post-FX + 28 Paletas + Click-to-Modulate +
-  //      Variáveis + Modos/Cues com Padrão + Virtual MIDI + XY Morph A·B·C·D +
-  //      Live Code Hot-Reload)
-  //   2. Camadas & Câmeras (Upload, Acervo, Câmera ⇄ Espelhar, 23 Fontes,
-  //      Saved Layer Presets No Set & ★ Global, ✥ Preview Transform Overlay)
-  //   3. ★ Master (Templates Tudo/Só Camadas/Só FX, Master Post-FX, ★ Camadas)
-  //   4. Áudio & MIDI (5-Band FFT + Mesa Focusrite + Matriz de Sinais + BPM +
-  //      Hardware MIDI Learn Global + Monitor + Rust OSC/Link)
-  //   5. Biblioteca & Sets (PHYSARIUM-v2, Acervo WiW, Curadorias, Backups)
+  // • 3 Monitores Vivos simultâneos: Deck A (sempre vivo!) | SAÍDA PGM (60fps
+  //   WebGL2 capturada pelo Projetor) + Mixer 8 transições | Deck B (sempre vivo!)
+  // • Todos os blocos são arrastáveis (⋮⋮), redimensionáveis na altura,
+  //   minimizáveis (−), expansíveis em 2× e organizáveis em 3 Mesas Salvas
+  //   (1·Padrão, 2·Ensaio, 3·Palco) + Painéis + 🔒 Travar!
+  // • Suporte completo a scripts Hydra legados (`_cc()`, `speed`, `time`),
+  //   Webcam UVC (`cameraAdapter` + `⇄ Espelhar`), 42 Post-FX + 28 Paletas,
+  //   Click-to-Modulate, 23 Fontes, Saved Layers, ★ Master Templates, Áudio
+  //   Focusrite, Hardware MIDI Learn e Biblioteca de 84+ cenas.
   // ═══════════════════════════════════════════════════════════════════════════
   import { onMount, onDestroy } from 'svelte';
   import {
@@ -23,6 +21,9 @@
     SHADER_PALETTE_CATS,
     SHADER_COLOR_PRESETS,
   } from '$lib/apofenia/bridge.svelte';
+  import { workspace, PANEL_DEFS, DESK_DEFS, type PanelMeta } from '$lib/apofenia/workspace.svelte';
+  import PanelShell from '$lib/station/PanelShell.svelte';
+  import LayoutPopover from '$lib/station/LayoutPopover.svelte';
   import MonographKnob from '$lib/station/MonographKnob.svelte';
   import ParamModPopover from '$lib/station/ParamModPopover.svelte';
   import MediaLayersPanel from '$lib/station/MediaLayersPanel.svelte';
@@ -33,9 +34,8 @@
   import VirtualMidiPad from '$lib/station/VirtualMidiPad.svelte';
 
   let pgmCanvas: HTMLCanvasElement;
+  let deckACanvas: HTMLCanvasElement;
   let pvwCanvas: HTMLCanvasElement;
-  let pgmStageEl: HTMLDivElement;
-  let pvwStageEl: HTMLDivElement;
 
   let runtime: any = null;
   let bootError = $state('');
@@ -44,6 +44,7 @@
   type MainTab = 'controls' | 'layers' | 'master' | 'audio' | 'library';
   let activeTab = $state<MainTab>('controls');
   let showAllMode = $state(false);
+  let dragOverCol = $state<number | null>(null);
   let saveModalOpen = $state(false);
   let saveModalInitialAction = $state<'overwrite' | 'copy'>('overwrite');
   let expandedModalOpen = $state(false);
@@ -56,7 +57,6 @@
   let masterFxCategory = $state('all');
   let masterFxAppendMode = $state(false);
   let setFilter = $state('');
-  let showLiveCode = $state(false);
   let liveCodeDraft = $state('');
   let liveCodeLoadedFor = '';
 
@@ -78,13 +78,6 @@
   let selectedLayerId = $state<string | null>(null);
   let selectedLayerScope = $state<'scene' | 'global'>('scene');
   let transformMode = $state(false);
-  let selectedLayerObj = $derived.by(() => {
-    if (!selectedLayerId) return null;
-    const list = selectedLayerScope === 'global'
-      ? (st?.layers?.globalLayers || [])
-      : (st?.layers?.sceneLayers || []);
-    return list.find((l: any) => l.id === selectedLayerId) || null;
-  });
 
   // Electron Desktop & Rust Native state
   let isDesktop = $state(false);
@@ -95,7 +88,7 @@
   let webProjWin: Window | null = null;
   let desktopUnsubs: Array<() => void> = [];
 
-  // Reactive derived state from stageBridge
+  // Reactive derived state
   let st = $derived(stageBridge.state);
   let editTarget = $derived<'A' | 'B'>(st?.editTarget === 'B' ? 'B' : 'A');
   let activeDeck = $derived(editTarget === 'B' ? st?.deckB : st?.deckA);
@@ -108,6 +101,61 @@
   let defaultModeId = $derived<string>(st?.sceneModes?.defaultModeId || '');
   let masterTemplates = $derived<any[]>(st?.masterTemplates?.items || []);
   let activeMasterTplId = $derived<string>(st?.masterTemplates?.activeId || '');
+  let activeScriptCCs = $derived<any[]>(activeDeck?.scriptCCs || []);
+  let mixVal = $derived<number>(Number(st?.mixer?.mix ?? 0));
+
+  let selectedLayerObj = $derived.by(() => {
+    if (!selectedLayerId) return null;
+    const list = selectedLayerScope === 'global'
+      ? (st?.layers?.globalLayers || [])
+      : (st?.layers?.sceneLayers || []);
+    return list.find((l: any) => l.id === selectedLayerId) || null;
+  });
+
+  const PANEL_BY_ID = new Map<string, PanelMeta>(PANEL_DEFS.map((p) => [p.id, p]));
+
+  function panelVisibleInCurrentView(panelId: string): boolean {
+    if (workspace.isHidden(panelId)) return false;
+    const meta = PANEL_BY_ID.get(panelId);
+    if (!meta) return false;
+    if (showAllMode) return true;
+    return meta.tab === activeTab;
+  }
+
+  let widePanels = $derived.by(() => {
+    const out: PanelMeta[] = [];
+    for (const col of workspace.order) {
+      for (const id of col) {
+        if (workspace.getSpan(id) === 2 && panelVisibleInCurrentView(id)) {
+          const meta = PANEL_BY_ID.get(id);
+          if (meta) out.push(meta);
+        }
+      }
+    }
+    return out;
+  });
+
+  let visibleCols = $derived.by(() => {
+    const colCount = workspace.visibleColCount();
+    const cols: PanelMeta[][] = Array.from({ length: colCount }, () => []);
+    for (let ci = 0; ci < workspace.order.length; ci++) {
+      const targetCol = ci < colCount ? ci : ci % colCount;
+      for (const id of workspace.order[ci]) {
+        if (workspace.getSpan(id) === 2) continue;
+        if (!panelVisibleInCurrentView(id)) continue;
+        const meta = PANEL_BY_ID.get(id);
+        if (meta) cols[targetCol].push(meta);
+      }
+    }
+    // If current tab only has panels in fewer columns (e.g. Camadas has 2 panels), avoid empty dead columns
+    return cols.map((items, idx) => ({ colIndex: idx, items }));
+  });
+
+  let effectiveColClass = $derived.by(() => {
+    if (showAllMode) return `cols-${workspace.cols}`;
+    if (activeTab === 'layers') return 'cols-2';
+    return `cols-${workspace.cols}`;
+  });
 
   let filteredFx = $derived(
     FX_CATALOG.filter((item) => item.id !== 'none' && (fxCategory === 'all' || item.category === fxCategory))
@@ -127,7 +175,6 @@
     );
   });
 
-  // Keep live code editor synced when switching scene or deck
   $effect(() => {
     const lc = st?.liveCode;
     const key = `${editTarget}:${activeDeck?.sceneId || ''}:${lc?.name || ''}`;
@@ -189,12 +236,8 @@
 
   function closeProjector() {
     const mq = (window as any).maquinarioDesktop;
-    if (mq && typeof mq.closeProjector === 'function') {
-      mq.closeProjector().catch(() => {});
-    }
-    if (webProjWin && !webProjWin.closed) {
-      webProjWin.close();
-    }
+    if (mq && typeof mq.closeProjector === 'function') mq.closeProjector().catch(() => {});
+    if (webProjWin && !webProjWin.closed) webProjWin.close();
     webProjWin = null;
     projectorOpen = false;
   }
@@ -298,6 +341,7 @@
       const engineMod = await import(/* @vite-ignore */ engineUrl);
       runtime = await engineMod.mountMaquinarioStage({
         pgmCanvas,
+        deckACanvas,
         pvwCanvas,
         width: 1280,
         height: 720,
@@ -307,7 +351,6 @@
       });
       stageBridge.attachRuntime(runtime);
 
-      // Expose stream getter for Electron zero-encode projector window
       (window as any).__MAQUINARIO_GET_PGM_STREAM__ = () =>
         pgmCanvas && typeof pgmCanvas.captureStream === 'function' ? pgmCanvas.captureStream(60) : null;
     } catch (err: any) {
@@ -324,16 +367,610 @@
 
 <svelte:window onkeydown={handleGlobalKeydown} />
 
+{#snippet renderPanelContent(panelId: string)}
+  {#if panelId === 'setlist'}
+    <div class="mq-row" style="justify-content:space-between;">
+      <input class="mq-input" style="flex:1;" placeholder="Filtrar cenas no set…" bind:value={setFilter} />
+      <button type="button" class="mq-btn mini" onclick={() => { expandedModalFocus = 'all'; expandedModalOpen = true; }} title="Expandir Setlist, Catálogo e Backups">⤢</button>
+      <button type="button" class="mq-btn mini" onclick={() => send('setCreateCleanCopy')} title="Criar cópia zerada deste Set">+ Limpo</button>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:4px; max-height:360px; overflow-y:auto;">
+      {#each filteredSetList as tr (tr.index)}
+        <div class="mq-track-row {tr.index === st?.indexA ? 'is-a' : ''} {tr.index === st?.indexB ? 'is-b' : ''}">
+          <span class="st-mono" style="font-size:10px; color:var(--dim); width:18px;">{String(tr.index + 1).padStart(2, '0')}</span>
+          <span class="mq-track-name" title={tr.name}>{tr.name}</span>
+          {#if tr.modesCount > 0}
+            <span class="st-pill ok" title="{tr.modesCount} modos/cues salvos">{tr.modesCount}c</span>
+          {/if}
+          <button
+            type="button"
+            class="mq-btn mini {tr.index === st?.indexA ? 'pgm-active' : ''}"
+            onclick={() => send('loadTrack', { deck: 'A', index: tr.index })}
+            title="Carregar no Deck A"
+          >A</button>
+          <button
+            type="button"
+            class="mq-btn mini {tr.index === st?.indexB ? 'pvw-active' : ''}"
+            onclick={() => send('loadTrack', { deck: 'B', index: tr.index })}
+            title="Carregar no Deck B"
+          >B</button>
+        </div>
+      {/each}
+    </div>
+
+  {:else if panelId === 'fx'}
+    <div class="mq-row" style="justify-content:space-between;">
+      <span class="mq-pill {editTarget === 'B' ? 'pvw' : 'pgm'}">Alvo: Deck {editTarget} · {activeDeck?.name || '—'}</span>
+      <div class="mq-row">
+        <button type="button" class="mq-btn mini {fxAppendMode ? 'gold-active' : ''}" onclick={() => (fxAppendMode = !fxAppendMode)}>
+          {fxAppendMode ? '+ Empilhar' : '↺ Trocar'}
+        </button>
+        <button type="button" class="mq-btn mini" onclick={() => send('resetFxParams')}>Reset</button>
+      </div>
+    </div>
+
+    {#if fxStackLayers.length > 0}
+      <div class="mq-row" style="gap:4px;">
+        {#each fxStackLayers as sl, idx (idx)}
+          <div class="mq-row" style="gap:2px; padding:2px 5px; border-radius:5px; background:var(--void); border:1px solid {idx === fxStackSelected ? 'var(--gold)' : 'var(--line)'};">
+            <button type="button" class="mq-btn mini" style="border:none; padding:1px 4px;" onclick={() => send('fxStackToggle', idx)}>{sl.enabled ? '●' : '○'}</button>
+            <button type="button" class="mq-btn mini" style="border:none; padding:1px 4px;" onclick={() => send('fxStackSelect', idx)}>{sl.effect}</button>
+            <button type="button" class="mq-btn mini danger" style="border:none; padding:1px 4px;" onclick={() => send('fxStackRemove', idx)}>×</button>
+          </div>
+        {/each}
+      </div>
+    {/if}
+
+    <div class="mq-row" style="gap:3px;">
+      {#each FX_CATEGORIES as cat (cat.id)}
+        <button type="button" class="mq-btn mini {fxCategory === cat.id ? 'primary' : ''}" onclick={() => (fxCategory = cat.id)}>{cat.label}</button>
+      {/each}
+    </div>
+
+    <div class="mq-fx-grid">
+      <button type="button" class="mq-btn mini {fxStackLayers.length === 0 ? 'primary' : ''}" onclick={() => send('setFx', { effect: 'none' })}>NONE</button>
+      {#each filteredFx as eff (eff.id)}
+        <button
+          type="button"
+          class="mq-btn mini {fxStackLayers.some((l) => l.effect === eff.id) ? (editTarget === 'B' ? 'pvw-active' : 'pgm-active') : ''}"
+          onclick={() => send('setFx', { effect: eff.id, append: fxAppendMode })}
+        >{eff.label}</button>
+      {/each}
+    </div>
+
+    {#if activeDeck?.fxColors}
+      <div class="mq-pal-box">
+        <div class="mq-row" style="justify-content:space-between;">
+          <span class="st-mono" style="font-size:10px; color:var(--gold);">CORES & PALETAS ({activeDeck.fx})</span>
+          <div class="mq-row" style="gap:3px;">
+            <button type="button" class="mq-btn mini" onclick={() => swapBgFg(false)}>⇄ Inv</button>
+            <button type="button" class="mq-btn mini" onclick={() => randomPalette(false)}>🎲 Paleta</button>
+          </div>
+        </div>
+        <div class="mq-pal-pickers">
+          <label class="mq-color-chip">
+            <input type="color" value={activeDeck.fxColors.bg} oninput={(e) => send('setFxColor', { slot: 'bg', hex: (e.currentTarget as HTMLInputElement).value })} />
+            <span>{activeDeck.fxColors.labels?.bg || 'Fundo'}</span>
+          </label>
+          <label class="mq-color-chip">
+            <input type="color" value={activeDeck.fxColors.fg} oninput={(e) => send('setFxColor', { slot: 'fg', hex: (e.currentTarget as HTMLInputElement).value })} />
+            <span>{activeDeck.fxColors.labels?.fg || 'Principal'}</span>
+          </label>
+          <label class="mq-color-chip">
+            <input type="color" value={activeDeck.fxColors.accent} oninput={(e) => send('setFxColor', { slot: 'accent', hex: (e.currentTarget as HTMLInputElement).value })} />
+            <span>{activeDeck.fxColors.labels?.accent || 'Destaque'}</span>
+          </label>
+        </div>
+        <div class="mq-row" style="gap:3px;">
+          {#each SHADER_PALETTE_CATS as pc (pc.id)}
+            <button type="button" class="mq-btn mini {palCategory === pc.id ? 'gold-active' : ''}" onclick={() => (palCategory = pc.id)}>{pc.label}</button>
+          {/each}
+        </div>
+        <div class="mq-pal-swatches">
+          {#each filteredPalettes as pal (pal.id)}
+            <button type="button" class="mq-pal-btn" onclick={() => applyPalette(pal, false)} title={pal.label}>
+              <span class="mq-pal-dots">
+                <i style="background:{pal.bg}"></i>
+                <i style="background:{pal.fg}"></i>
+                <i style="background:{pal.accent}"></i>
+              </span>
+              <span>{pal.label}</span>
+            </button>
+          {/each}
+        </div>
+      </div>
+    {/if}
+
+    {#if (activeDeck?.fxParams || []).length > 0}
+      <div class="st-muted" style="font-size:10px;">Clique no nome do controle p/ ligar ao Som/BPM/LFO · <code>+CC</code> p/ MIDI Hardware</div>
+      {#each activeDeck.fxParams as p (p.key)}
+        <div class="mq-param-row">
+          <button type="button" class="mq-param-lbl {p.mod ? 'is-mod' : ''}" onclick={(e) => openModPopover(e, p.key, p.label)}>
+            {p.mod ? `⚡ ${p.label}` : p.label}
+          </button>
+          <input
+            type="range"
+            class="st-range"
+            min={p.min}
+            max={p.max}
+            step={p.step}
+            value={p.value}
+            oninput={(e) => send('setFxParam', { key: p.key, value: Number((e.currentTarget as HTMLInputElement).value) })}
+          />
+          <span class="st-mono" style="text-align:right; color:var(--muted);">{Number(p.liveValue ?? p.value).toFixed(2)}</span>
+          <button
+            type="button"
+            class="mq-btn mini {st?.midi?.learningKey === p.key ? 'purple-active' : ''}"
+            onclick={() => send('midiLearnStart', { targetKey: p.key, label: `${activeDeck.fx}: ${p.label}` })}
+          >+CC</button>
+        </div>
+      {/each}
+    {/if}
+
+  {:else if panelId === 'params'}
+    <div class="mq-row" style="justify-content:space-between;">
+      <span class="mq-pill {editTarget === 'B' ? 'pvw' : 'pgm'}">Deck {editTarget} · {(activeDeck?.sceneParams?.length || 0) + activeScriptCCs.length} controles</span>
+      {#if activeScriptCCs.length > 0}
+        <div class="mq-row" style="gap:3px;">
+          <button type="button" class="mq-btn mini gold-active" onclick={() => send('scriptCCWake', { deck: editTarget })}>⚡ Ativar _cc</button>
+          <button type="button" class="mq-btn mini" onclick={() => send('scriptCCReset', { deck: editTarget })}>↺ Zerar</button>
+        </div>
+      {/if}
+    </div>
+
+    {#if (activeDeck?.sceneParams || []).length === 0 && activeScriptCCs.length === 0}
+      <div class="st-muted">Esta cena não declara <code>vj.param</code> nem <code>_cc()</code>. Use Post-FX ou Live Code.</div>
+    {:else}
+      {#each activeDeck?.sceneParams || [] as sp (sp.key)}
+        <div class="mq-param-row">
+          <button type="button" class="mq-param-lbl {st?.paramMods?.[sp.key] ? 'is-mod' : ''}" onclick={(e) => openModPopover(e, sp.key, sp.label || sp.name)}>
+            {st?.paramMods?.[sp.key] ? `⚡ ${sp.label || sp.name}` : (sp.label || sp.name)}
+          </button>
+          <input
+            type="range"
+            class="st-range"
+            min={sp.min}
+            max={sp.max}
+            step={sp.step || 0.01}
+            value={sp.value}
+            oninput={(e) => send('setSceneParam', { deck: editTarget, key: sp.key, value: Number((e.currentTarget as HTMLInputElement).value) })}
+          />
+          <span class="st-mono" style="text-align:right; color:var(--muted);">{Number(sp.liveValue ?? sp.value).toFixed(2)}</span>
+          <button type="button" class="mq-btn mini {st?.midi?.learningKey === sp.key ? 'purple-active' : ''}" onclick={() => send('midiLearnStart', { targetKey: sp.key, label: sp.label || sp.name })}>+CC</button>
+        </div>
+      {/each}
+
+      {#if activeScriptCCs.length > 0}
+        <div class="st-mono" style="font-size:9.5px; color:var(--gold); margin-top:4px; border-top:1px solid var(--line); padding-top:4px;">
+          CONTROLES LEGADOS DO SCRIPT (_cc / Película · {activeScriptCCs.length})
+        </div>
+        {#each activeScriptCCs as sc (sc.cc)}
+          <div class="mq-param-row">
+            <span class="mq-param-lbl" style="cursor:default; color:var(--ink);" title="{sc.group} · CC{sc.cc}">
+              <span class="st-mono" style="color:var(--gold); font-size:9.5px;">CC{sc.cc}</span> {sc.label}
+            </span>
+            <input
+              type="range"
+              class="st-range"
+              min="0"
+              max="127"
+              step="1"
+              value={sc.value127}
+              oninput={(e) => send('scriptCCSet', { deck: editTarget, cc: sc.cc, value: Number((e.currentTarget as HTMLInputElement).value) })}
+            />
+            <span class="st-mono" style="text-align:right; color:var(--muted);">{Math.round(sc.norm * 100)}%</span>
+            <button type="button" class="mq-btn mini" onclick={() => send('midiLearnStart', { targetKey: `cc:${sc.cc}`, label: sc.label })}>+CC</button>
+          </div>
+        {/each}
+      {/if}
+    {/if}
+
+  {:else if panelId === 'cues'}
+    <div class="mq-row">
+      <input
+        class="mq-input"
+        style="flex:1;"
+        placeholder="Nome do Modo/Cue (ex.: Clímax, Gravura)…"
+        bind:value={newModeName}
+        onkeydown={(e) => {
+          if (e.key === 'Enter' && newModeName.trim()) {
+            send('sceneModeSave', { name: newModeName.trim() });
+            newModeName = '';
+          }
+        }}
+      />
+      <button
+        type="button"
+        class="mq-btn primary"
+        onclick={() => {
+          send('sceneModeSave', { name: newModeName.trim() || `Modo ${sceneModes.length + 1}` });
+          newModeName = '';
+        }}
+      >+ Salvar Cue</button>
+    </div>
+    {#if sceneModes.length === 0}
+      <div class="st-muted">Salve variações de FX/parâmetros/camadas desta cena e marque ★ para abrir direto nela.</div>
+    {:else}
+      {#each sceneModes as m (m.id)}
+        <div class="mq-track-row {activeModeId === m.id ? 'is-b' : ''}">
+          <button type="button" class="mq-btn mini {defaultModeId === m.id ? 'gold-active' : ''}" onclick={() => send('sceneModeSetDefault', m.id)} title="Modo Padrão">★</button>
+          <button
+            type="button"
+            class="mq-track-name"
+            style="background:none; border:none; text-align:left; cursor:pointer; color:var(--ink);"
+            onclick={() => send('sceneModeRecall', m.id)}
+          >{m.name} <span class="st-muted">· {m.fx}</span></button>
+          <button type="button" class="mq-btn mini" onclick={() => send('sceneModeUpdate', { id: m.id })} title="Atualizar Cue">↺</button>
+          <button type="button" class="mq-btn mini danger" onclick={() => send('sceneModeDelete', m.id)} title="Remover Cue">×</button>
+        </div>
+      {/each}
+    {/if}
+
+  {:else if panelId === 'vmidi'}
+    <VirtualMidiPad />
+
+  {:else if panelId === 'livecode'}
+    <textarea
+      class="st-textarea"
+      rows="8"
+      bind:value={liveCodeDraft}
+      placeholder="Código Hydra / p5.js / Three.js ao vivo…"
+    ></textarea>
+    <div class="mq-row" style="justify-content:space-between;">
+      <span class="st-muted" style="color:{st?.liveCode?.error ? 'var(--red)' : 'var(--muted)'};">
+        {st?.liveCode?.error || `Motor: ${st?.liveCode?.mode || '—'} · Alvo: Deck ${editTarget}`}
+      </span>
+      <button type="button" class="mq-btn primary" onclick={() => send('liveCodeApply', liveCodeDraft)}>▶ Aplicar no Deck {editTarget}</button>
+    </div>
+
+  {:else if panelId === 'layers'}
+    <MediaLayersPanel
+      lockedBank="scene"
+      selectedLayerId={selectedLayerScope === 'scene' ? selectedLayerId : null}
+      selectedScope={selectedLayerScope}
+      {transformMode}
+      onSelectLayer={(id, sc) => selectLayer(id, sc)}
+      onToggleTransform={toggleTransformOverlay}
+      onOpenMod={(key, label) => (modPopover = { open: true, key, label, x: 260, y: 200 })}
+      onJumpToMaster={() => { showAllMode = false; activeTab = 'master'; }}
+    />
+
+  {:else if panelId === 'camera'}
+    <div class="mq-row" style="justify-content:space-between;">
+      <span class="st-pill {st?.camera?.active ? 'ok' : ''}">{st?.camera?.active ? '● Câmera Ativa' : '○ Câmera Desligada'}</span>
+      <button type="button" class="mq-btn mini" onclick={() => send('cameraRefreshDevices')}>↻ Atualizar</button>
+    </div>
+    <div class="mq-row">
+      <select
+        class="mq-select"
+        style="flex:1;"
+        value={st?.camera?.activeDeviceId || ''}
+        onchange={(e) => send('cameraSelectDevice', (e.currentTarget as HTMLSelectElement).value)}
+      >
+        <option value="">Câmera padrão do sistema</option>
+        {#each st?.camera?.devices || [] as cam (cam.deviceId)}
+          <option value={cam.deviceId}>{cam.label}</option>
+        {/each}
+      </select>
+      <button type="button" class="mq-btn primary" onclick={() => send('cameraSelectDevice', st?.camera?.activeDeviceId || '')}>▶ Abrir Câmera</button>
+    </div>
+    <button
+      type="button"
+      class="mq-btn gold-active"
+      onclick={() => send('layerAdd', { scope: 'scene', layer: { kind: 'camera', name: 'Câmera Ao Vivo', visible: true, opacity: 1, flipX: false } })}
+    >+ Adicionar Camada de Câmera no Deck {editTarget}</button>
+    <div class="st-muted">
+      Cada camada de câmera tem seu próprio botão <strong>⇄ Espelhar</strong>, blend mode, warp e chroma/luma key. Clique em <strong>✥ Preview</strong> para posicionar diretamente no monitor do Deck {editTarget}.
+    </div>
+
+  {:else if panelId === 'master_tpl'}
+    <div class="mq-row" style="justify-content:space-around; padding:4px 0; border-bottom:1px solid var(--line);">
+      <MonographKnob
+        label="Dimmer"
+        value={st?.master?.dimmer ?? 1}
+        min={0}
+        max={1}
+        step={0.01}
+        accent="gold"
+        format={(v) => `${Math.round(v * 100)}%`}
+        onchange={(v) => send('setDimmer', v)}
+      />
+      <div style="display:flex; flex-direction:column; gap:5px;">
+        <button type="button" class="mq-btn mini {st?.master?.fxEnabled ? 'gold-active' : ''}" onclick={() => send('masterSetFxEnabled', !st?.master?.fxEnabled)}>
+          ★ Master FX: {st?.master?.fxEnabled ? 'ON' : 'OFF'}
+        </button>
+        <button type="button" class="mq-btn mini {st?.layers?.globalEnabled ? 'gold-active' : ''}" onclick={() => send('layersSetGlobalEnabled', !st?.layers?.globalEnabled)}>
+          ★ Camadas Master: {st?.layers?.globalEnabled ? 'ON' : 'OFF'}
+        </button>
+        <button type="button" class="mq-btn mini danger" onclick={() => send('masterAllOff')}>⊘ Master OFF</button>
+      </div>
+    </div>
+    <div class="mq-row">
+      <input class="mq-input" style="flex:1;" placeholder="Nome do template (ex.: Banda X · Logo)…" bind:value={newMasterTplName} />
+      <button
+        type="button"
+        class="mq-btn gold-active"
+        onclick={() => {
+          send('masterTemplateSave', { name: newMasterTplName.trim() || `Master ${masterTemplates.length + 1}` });
+          newMasterTplName = '';
+        }}
+      >+ Salvar</button>
+    </div>
+    {#each masterTemplates as tpl (tpl.id)}
+      <div class="mq-track-row {activeMasterTplId === tpl.id ? 'is-a' : ''}" style="flex-direction:column; align-items:stretch; gap:5px; padding:6px 7px;">
+        <div class="mq-row" style="justify-content:space-between;">
+          <strong class="mq-track-name" title={tpl.name}>{tpl.name}</strong>
+          <span class="st-muted" style="font-size:10px;">{tpl.fxCount} FX · {tpl.layersCount} cam</span>
+        </div>
+        <div class="mq-row" style="gap:4px;">
+          <button type="button" class="mq-btn mini gold-active" onclick={() => send('masterTemplateRecall', { id: tpl.id, scope: 'all' })}>Tudo</button>
+          <button type="button" class="mq-btn mini" onclick={() => send('masterTemplateRecall', { id: tpl.id, scope: 'layers' })}>Camadas</button>
+          <button type="button" class="mq-btn mini" onclick={() => send('masterTemplateRecall', { id: tpl.id, scope: 'fx' })}>Só FX</button>
+          <button type="button" class="mq-btn mini" style="margin-left:auto;" onclick={() => send('masterTemplateUpdate', { id: tpl.id })} title="Atualizar">↺</button>
+          <button type="button" class="mq-btn mini danger" onclick={() => send('masterTemplateDelete', tpl.id)}>×</button>
+        </div>
+      </div>
+    {/each}
+
+  {:else if panelId === 'master_fx'}
+    <div class="mq-row" style="justify-content:space-between;">
+      <button type="button" class="mq-btn mini {masterFxAppendMode ? 'gold-active' : ''}" onclick={() => (masterFxAppendMode = !masterFxAppendMode)}>
+        {masterFxAppendMode ? '+ Empilhar' : '↺ Trocar'}
+      </button>
+      <button type="button" class="mq-btn mini" onclick={() => send('masterResetFxParams')}>Reset</button>
+    </div>
+    {#if masterFxStackLayers.length > 0}
+      <div class="mq-row" style="gap:4px;">
+        {#each masterFxStackLayers as sl, idx (idx)}
+          <div class="mq-row" style="gap:2px; padding:2px 5px; border-radius:5px; background:var(--void); border:1px solid {idx === masterFxStackSelected ? 'var(--gold)' : 'var(--line)'};">
+            <button type="button" class="mq-btn mini" style="border:none; padding:1px 4px;" onclick={() => send('masterFxStackToggle', idx)}>{sl.enabled ? '●' : '○'}</button>
+            <button type="button" class="mq-btn mini" style="border:none; padding:1px 4px;" onclick={() => send('masterFxStackSelect', idx)}>{sl.effect}</button>
+            <button type="button" class="mq-btn mini danger" style="border:none; padding:1px 4px;" onclick={() => send('masterFxStackRemove', idx)}>×</button>
+          </div>
+        {/each}
+      </div>
+    {/if}
+    <div class="mq-row" style="gap:3px;">
+      {#each FX_CATEGORIES as cat (cat.id)}
+        <button type="button" class="mq-btn mini {masterFxCategory === cat.id ? 'gold-active' : ''}" onclick={() => (masterFxCategory = cat.id)}>{cat.label}</button>
+      {/each}
+    </div>
+    <div class="mq-fx-grid">
+      <button type="button" class="mq-btn mini {masterFxStackLayers.length === 0 ? 'primary' : ''}" onclick={() => send('masterSetFx', { effect: 'none' })}>NONE</button>
+      {#each filteredMasterFx as eff (eff.id)}
+        <button type="button" class="mq-btn mini {masterFxStackLayers.some((l) => l.effect === eff.id) ? 'gold-active' : ''}" onclick={() => send('masterSetFx', { effect: eff.id, append: masterFxAppendMode })}>
+          {eff.label}
+        </button>
+      {/each}
+    </div>
+    {#if st?.master?.fxColors}
+      <div class="mq-pal-box">
+        <div class="mq-row" style="justify-content:space-between;">
+          <span class="st-mono" style="font-size:10px; color:var(--gold);">★ CORES MASTER</span>
+          <div class="mq-row" style="gap:3px;">
+            <button type="button" class="mq-btn mini" onclick={() => swapBgFg(true)}>⇄ Inv</button>
+            <button type="button" class="mq-btn mini" onclick={() => randomPalette(true)}>🎲 Paleta</button>
+          </div>
+        </div>
+        <div class="mq-pal-pickers">
+          <label class="mq-color-chip"><input type="color" value={st.master.fxColors.bg} oninput={(e) => send('masterSetFxColor', { slot: 'bg', hex: (e.currentTarget as HTMLInputElement).value })} /><span>Fundo</span></label>
+          <label class="mq-color-chip"><input type="color" value={st.master.fxColors.fg} oninput={(e) => send('masterSetFxColor', { slot: 'fg', hex: (e.currentTarget as HTMLInputElement).value })} /><span>Principal</span></label>
+          <label class="mq-color-chip"><input type="color" value={st.master.fxColors.accent} oninput={(e) => send('masterSetFxColor', { slot: 'accent', hex: (e.currentTarget as HTMLInputElement).value })} /><span>Destaque</span></label>
+        </div>
+      </div>
+    {/if}
+    {#each st?.master?.fxParams || [] as p (p.key)}
+      <div class="mq-param-row">
+        <button type="button" class="mq-param-lbl {p.mod ? 'is-mod' : ''}" onclick={(e) => openModPopover(e, p.key, p.label)}>
+          {p.mod ? `⚡ ${p.label}` : p.label}
+        </button>
+        <input type="range" class="st-range" min={p.min} max={p.max} step={p.step} value={p.value} oninput={(e) => send('masterSetFxParam', { key: p.key, value: Number((e.currentTarget as HTMLInputElement).value) })} />
+        <span class="st-mono" style="text-align:right; color:var(--muted);">{Number(p.liveValue ?? p.value).toFixed(2)}</span>
+        <button type="button" class="mq-btn mini" onclick={() => send('midiLearnStart', { targetKey: p.key, label: `Master: ${p.label}` })}>+CC</button>
+      </div>
+    {/each}
+
+  {:else if panelId === 'master_layers'}
+    <MediaLayersPanel
+      lockedBank="global"
+      selectedLayerId={selectedLayerScope === 'global' ? selectedLayerId : null}
+      selectedScope={selectedLayerScope}
+      {transformMode}
+      onSelectLayer={(id, sc) => selectLayer(id, sc)}
+      onToggleTransform={toggleTransformOverlay}
+      onOpenMod={(key, label) => (modPopover = { open: true, key, label, x: 260, y: 200 })}
+    />
+
+  {:else if panelId === 'audio'}
+    <div class="mq-row" style="justify-content:space-between;">
+      <button type="button" class="mq-btn mini {st?.audio?.active ? 'pvw-active' : 'primary'}" onclick={() => send('audioToggle')}>
+        {st?.audio?.active ? (st?.audio?.muted ? 'Desmutar' : 'Mutar') : 'Ativar Áudio'}
+      </button>
+      <button type="button" class="mq-btn mini" onclick={() => send('audioRefreshDevices')}>↻ Dispositivos</button>
+    </div>
+    <select class="mq-select" value={st?.audio?.activeDeviceId || ''} onchange={(e) => send('audioSelectDevice', (e.currentTarget as HTMLSelectElement).value)}>
+      <option value="">Padrão do sistema</option>
+      {#each st?.audio?.devices || [] as dev (dev.deviceId)}
+        <option value={dev.deviceId}>{dev.isLineInterface ? '🎛 ' : '🎙 '}{dev.label}</option>
+      {/each}
+    </select>
+    <div class="mq-row" style="gap:4px;">
+      {#each [['mic', '🎙 Mic'], ['line', '🎛 Mesa L/R'], ['aux-l', 'Aux L'], ['aux-r', 'Aux R']] as [pid, lbl]}
+        <button type="button" class="mq-btn mini {st?.audio?.profileId === pid ? 'gold-active' : ''}" onclick={() => send('audioSetProfile', pid)}>{lbl}</button>
+      {/each}
+    </div>
+    <div class="mq-row" style="align-items:center; gap:10px;">
+      <MonographKnob label="Ganho" value={st?.audio?.gain ?? 1} min={0.05} max={6} step={0.05} accent="gold" format={(v) => `${v.toFixed(2)}×`} onchange={(v) => send('audioSetGain', v)} />
+      <div style="flex:1; display:flex; flex-direction:column; gap:5px;">
+        <div class="mq-row"><span class="st-mono" style="width:14px;">L</span><div class="mq-vu-track"><div class="mq-vu-fill" style="width:{Math.min(100, (st?.audio?.left || 0) * 100)}%"></div></div></div>
+        <div class="mq-row"><span class="st-mono" style="width:14px;">R</span><div class="mq-vu-track"><div class="mq-vu-fill" style="width:{Math.min(100, (st?.audio?.right || 0) * 100)}%"></div></div></div>
+        <div class="st-mono" style="font-size:10px; color:var(--muted);">Pico: {Math.round(st?.audio?.peakDb ?? -80)} dB · Beat: {st?.audio?.beat > 0.5 ? '● KICK' : '○'}</div>
+      </div>
+    </div>
+    <div class="mq-fft-bars">
+      {#each ['Sub', 'Bass', 'Mid', 'High', 'Air'] as lbl, idx}
+        <div class="mq-fft-col">
+          <div class="mq-fft-bar" style="height:{Math.min(100, Math.round((st?.audio?.fft?.[idx] || 0) * 42))}%"></div>
+          <span class="st-mono" style="font-size:9px; color:var(--dim);">{lbl}</span>
+        </div>
+      {/each}
+    </div>
+    <div class="mq-row" style="justify-content:space-between;">
+      <span class="st-muted">PAD:</span>
+      <div class="mq-row" style="gap:3px;">
+        {#each [0, -12, -20] as db}
+          <button type="button" class="mq-btn mini {st?.audio?.padDb === db ? 'gold-active' : ''}" onclick={() => send('audioSetPad', db)}>{db} dB</button>
+        {/each}
+      </div>
+    </div>
+    <div class="mq-row" style="justify-content:space-between;">
+      <span class="st-muted">HPF (Hum):</span>
+      <div class="mq-row" style="gap:3px;">
+        {#each [0, 40, 80, 120] as hz}
+          <button type="button" class="mq-btn mini {st?.audio?.hpfHz === hz ? 'gold-active' : ''}" onclick={() => send('audioSetHpf', hz)}>{hz === 0 ? 'OFF' : `${hz}Hz`}</button>
+        {/each}
+      </div>
+    </div>
+    <div class="mq-row" style="justify-content:space-between;">
+      <span class="st-muted">Gate ({Math.round((st?.audio?.noiseGate || 0) * 100)}%):</span>
+      <input type="range" class="st-range" style="flex:1;" min="0" max="0.35" step="0.01" value={st?.audio?.noiseGate || 0} oninput={(e) => send('audioSetGate', Number((e.currentTarget as HTMLInputElement).value))} />
+      <button type="button" class="mq-btn mini" onclick={() => send('audioCalibrateNoise')}>{st?.audio?.calibrating ? 'Calibrando…' : 'Calibrar'}</button>
+    </div>
+    <div class="mq-row" style="justify-content:space-between;">
+      <button type="button" class="mq-btn mini {st?.audio?.autoLevel ? 'gold-active' : ''}" onclick={() => send('audioSetAutoLevel', !st?.audio?.autoLevel)}>
+        Auto-Nível: {st?.audio?.autoLevel ? 'ON' : 'OFF'}
+      </button>
+      <select class="mq-select" value={st?.audio?.channelMode || 'stereo'} onchange={(e) => send('audioSetChannel', (e.currentTarget as HTMLSelectElement).value)}>
+        <option value="stereo">Estéreo (L/R)</option>
+        <option value="mono">Mono (L+R)</option>
+        <option value="left">Só Ch 1 (L)</option>
+        <option value="right">Só Ch 2 (R)</option>
+      </select>
+    </div>
+
+  {:else if panelId === 'signals'}
+    <div class="mq-row">
+      <input class="mq-input" style="flex:1;" placeholder="nova variável (ex.: pulso)…" bind:value={newSignalName} />
+      <button type="button" class="mq-btn primary" onclick={() => { if (newSignalName.trim()) { send('signalAddRoute', { name: newSignalName.trim(), source: 'fft0' }); newSignalName = ''; } }}>+ Add</button>
+      <button type="button" class="mq-btn mini" onclick={() => send('signalReset')}>Reset</button>
+    </div>
+    {#each st?.signals?.routes || [] as rt (rt.name)}
+      <div style="display:flex; flex-direction:column; gap:4px; padding:6px; border-radius:6px; background:var(--void); border:1px solid var(--line);">
+        <div class="mq-row" style="justify-content:space-between;">
+          <strong class="st-mono" style="font-size:11px;">{rt.name}</strong>
+          <div class="mq-vu-track" style="max-width:130px;"><div class="mq-vu-fill" style="width:{Math.min(100, Math.round((rt.norm || 0) * 100))}%"></div></div>
+          <span class="st-mono" style="font-size:10px; color:var(--gold);">{Number(rt.value || 0).toFixed(2)}</span>
+          <button type="button" class="mq-btn mini danger" onclick={() => send('signalRemoveRoute', rt.name)}>×</button>
+        </div>
+        <div class="mq-row">
+          <select class="mq-select" style="flex:1;" value={rt.source} onchange={(e) => send('signalUpdateRoute', { name: rt.name, patch: { source: (e.currentTarget as HTMLSelectElement).value } })}>
+            {#each SIGNAL_SOURCES as [sid, slbl]}
+              <option value={sid}>{slbl}</option>
+            {/each}
+          </select>
+          <input type="number" class="mq-input" style="width:54px;" step="0.1" value={rt.gain} onchange={(e) => send('signalUpdateRoute', { name: rt.name, patch: { gain: Number((e.currentTarget as HTMLInputElement).value) } })} />
+        </div>
+      </div>
+    {/each}
+
+  {:else if panelId === 'bpm'}
+    <div class="mq-row">
+      <button type="button" class="mq-btn primary" style="flex:1;" onclick={() => send('tapTempo')}>Tap Tempo [T]</button>
+      <button type="button" class="mq-btn mini" onclick={() => send('setBpm', (st?.bpm || 120) - 1)}>-1</button>
+      <span class="mq-pill hdr">{Math.round(st?.bpm || 120)} BPM</span>
+      <button type="button" class="mq-btn mini" onclick={() => send('setBpm', (st?.bpm || 120) + 1)}>+1</button>
+    </div>
+    <div class="st-mono" style="font-size:10px; color:var(--muted);">
+      {#if isDesktop && nativeStatus?.loaded}
+        🦀 Rust Native ON · OSC UDP :9000 (/maquinario/tbar, /maquinario/cut, /maquinario/bpm) · MIDI: {nativeStatus.midi ? 'Sim' : 'Simulado'} · Link: {nativeStatus.link ? 'Sim' : 'OFF'}
+      {:else}
+        Web Mode · WebMIDI ativo (no Desktop .exe, Rust ativa OSC UDP :9000 + Ableton Link + MIDI low-latency)
+      {/if}
+    </div>
+
+  {:else if panelId === 'midi'}
+    <div class="mq-row" style="justify-content:space-between;">
+      <button type="button" class="mq-btn mini {st?.midi?.muted ? 'danger on' : 'pvw-active'}" onclick={() => send('midiSetMuted', !st?.midi?.muted)}>
+        {st?.midi?.muted ? 'MIDI MUTE' : 'MIDI ON'}
+      </button>
+      <button type="button" class="mq-btn mini danger" onclick={() => { if (window.confirm('Zerar todos os mapeamentos MIDI Hardware? (Virtual MIDI e XY Pad não são afetados)')) send('midiClearAll'); }}>
+        Zerar Todos
+      </button>
+    </div>
+    {#if st?.midi?.learningKey}
+      <div style="padding:7px 9px; border-radius:6px; background:rgba(176,138,247,0.18); border:1px solid var(--purple); display:flex; justify-content:space-between; align-items:center;">
+        <span class="st-mono" style="color:var(--ink);">AGUARDANDO KNOB/FADER → {st.midi.learningLabel}</span>
+        <button type="button" class="mq-btn mini danger" onclick={() => send('midiLearnCancel')}>Cancelar</button>
+      </div>
+    {/if}
+    <div class="mq-row" style="gap:4px;">
+      <button type="button" class="mq-btn mini" onclick={() => send('midiLearnStart', { targetKey: 'mixer:tbar', label: 'Mixer T-Bar A↔B' })}>+CC T-Bar</button>
+      <button type="button" class="mq-btn mini" onclick={() => send('midiLearnStart', { targetKey: 'master:dimmer', label: 'Master Dimmer' })}>+CC Dimmer</button>
+      <button type="button" class="mq-btn mini" onclick={() => send('midiRefreshPorts')}>↻ Portas ({st?.midi?.ports?.length || 0})</button>
+    </div>
+    <div class="st-mono" style="font-size:10px; color:var(--gold);">MAPEAMENTOS ATIVOS ({st?.midi?.bindings?.length || 0})</div>
+    {#if (st?.midi?.bindings || []).length === 0}
+      <div class="st-muted">Nenhum CC hardware mapeado (100% seguro ao plugar SMC-Mixer!). Clique em <code>+CC</code> em qualquer controle.</div>
+    {:else}
+      {#each st.midi.bindings as b (b.id)}
+        <div class="mq-track-row">
+          <span class="st-pill ok">Ch{b.channel} CC{b.cc}</span>
+          <span class="mq-track-name">{b.label}</span>
+          <button type="button" class="mq-btn mini danger" onclick={() => send('midiUnbind', b.id)}>×</button>
+        </div>
+      {/each}
+    {/if}
+    <div class="st-mono" style="font-size:10px; color:var(--muted); margin-top:4px;">MONITOR MIDI AO VIVO</div>
+    <div style="display:flex; flex-direction:column; gap:2px; max-height:130px; overflow-y:auto; padding:6px; border-radius:6px; background:var(--void); border:1px solid var(--line); font-family:var(--mono); font-size:10px;">
+      {#if (st?.midi?.monitor || []).length === 0}
+        <span class="st-muted">Mova um fader/knob no controlador para testar aqui…</span>
+      {:else}
+        {#each st.midi.monitor as ev (ev.ts + '-' + ev.cc)}
+          <div>{ev.source} · Ch{ev.channel} · <strong>CC{ev.cc}</strong> = {ev.value}</div>
+        {/each}
+      {/if}
+    </div>
+  {/if}
+{/snippet}
+
 <div class="mq-shell">
-  <!-- ═══ TOPBAR ═══════════════════════════════════════════════════════════ -->
+  <!-- ═══ TOPBAR (DESKS + LOCK + LAYOUT POPOVER + SET + PROJEÇÃO) ══════════ -->
   <header class="mq-topbar">
-    <div class="mq-brand">
-      <h1>Maquinário</h1>
-      <span>Dual-Engine · 16-bit HDR</span>
+    <div class="mq-row">
+      <div class="mq-brand">
+        <h1>Maquinário</h1>
+        <span>Dual-Engine · 16-bit</span>
+      </div>
+      <!-- 3 Saved Desks + Lock + Layout Popover (recuperado do Apofenia!) -->
+      <div class="mq-row" style="gap:3px; margin-left:4px;">
+        {#each DESK_DEFS as d (d.id)}
+          <button
+            type="button"
+            class="mq-btn mini {workspace.activeDesk === d.id ? 'primary' : ''}"
+            onclick={() => workspace.selectDesk(d.id)}
+          >{d.shortLabel}</button>
+        {/each}
+        <button
+          type="button"
+          class="mq-btn mini {workspace.locked ? 'gold-active' : ''}"
+          onclick={() => workspace.toggleLocked()}
+          title="Travar arrasto/redimensionamento dos blocos durante o show"
+        >{workspace.locked ? '🔒 Travado' : '🔓 Livre'}</button>
+        <button
+          type="button"
+          class="mq-btn mini"
+          onclick={() => { workspace.saveDeskExplicit(); stageBridge.notify(`LAYOUT SALVO (${DESK_DEFS[workspace.activeDesk].shortLabel})`, 'blue'); }}
+        >💾 {workspace.lastSavedLabel || 'Layout'}</button>
+        <button
+          id="station-layout-btn"
+          type="button"
+          class="mq-btn mini {workspace.popoverOpen ? 'gold-active' : ''}"
+          onclick={() => (workspace.popoverOpen = !workspace.popoverOpen)}
+        >⊞ Painéis</button>
+      </div>
     </div>
 
     <div class="mq-row">
-      <!-- Set Selector -->
       <select
         class="mq-select"
         aria-label="Selecionar Set ou Coleção"
@@ -346,7 +983,7 @@
           <option value="curadoria-p5">Curadoria p5.js (OpenProcessing)</option>
           <option value="curadoria-shaders">Curadoria Shaders Planos (4)</option>
           <option value="acervo-wiw">Acervo WiW (fxhash)</option>
-          <option value="base">Catálogo Base</option>
+          <option value="base">Catálogo Base (A Película / CHAOS)</option>
         </optgroup>
         {#if (st?.sets || []).length > 0}
           <optgroup label="Meus Sets (UserData)">
@@ -357,131 +994,69 @@
         {/if}
       </select>
 
-      <button
-        type="button"
-        class="mq-btn primary"
-        onclick={() => { saveModalInitialAction = 'overwrite'; saveModalOpen = true; }}
-        title="Salvar cena atual do Deck em edição (sobrescrever ou nova versão)"
-      >💾 Salvar Cena</button>
-
-      <button
-        type="button"
-        class="mq-btn"
-        onclick={() => { expandedModalFocus = 'catalog'; expandedModalOpen = true; }}
-        title="Abrir Catálogo Completo & Backups"
-      >+ Catálogo</button>
-
-      <button
-        type="button"
-        class="mq-btn {st?.audio?.active ? (st?.audio?.muted ? 'danger' : 'pvw-active') : ''}"
-        onclick={() => send('audioToggle')}
-        title="Ativar / mutar captura de Áudio (Mic / Mesa Focusrite)"
-      >{st?.audio?.active ? (st?.audio?.muted ? '🔇 Áudio Mudo' : '🎙 Áudio ON') : '🎙 Áudio OFF'}</button>
-
-      <button
-        type="button"
-        class="mq-btn"
-        onclick={() => send('tapTempo')}
-        title="Tap Tempo (tecla T)"
-      >{Math.round(st?.bpm || 120)} BPM</button>
-
-      <select
-        class="mq-select"
-        aria-label="Resolução de Saída"
-        value={`${st?.width || 1280}x${st?.height || 720}`}
-        onchange={(e) => {
-          const [w, h] = (e.currentTarget as HTMLSelectElement).value.split('x').map(Number);
-          send('setResolution', { width: w, height: h });
-        }}
-      >
-        <option value="1280x720">720p (1280×720)</option>
-        <option value="1920x1080">1080p Full HD</option>
-        <option value="2560x1080">21:9 UltraWide</option>
-      </select>
+      <button type="button" class="mq-btn primary" onclick={() => { saveModalInitialAction = 'overwrite'; saveModalOpen = true; }}>💾 Salvar Cena</button>
+      <button type="button" class="mq-btn" onclick={() => { expandedModalFocus = 'catalog'; expandedModalOpen = true; }}>+ Catálogo</button>
+      <button type="button" class="mq-btn {st?.audio?.active ? (st?.audio?.muted ? 'danger' : 'pvw-active') : ''}" onclick={() => send('audioToggle')}>
+        {st?.audio?.active ? (st?.audio?.muted ? '🔇 Mudo' : '🎙 Áudio ON') : '🎙 Áudio OFF'}
+      </button>
+      <button type="button" class="mq-btn" onclick={() => send('tapTempo')}>{Math.round(st?.bpm || 120)} BPM</button>
     </div>
 
     <div class="mq-row">
       <span class="mq-pill hdr">{st?.precision || '16-bit'}</span>
-      <span class="mq-pill">{st?.fps ?? 0} FPS · 1% {st?.fps1Low ?? 0}</span>
+      <span class="mq-pill">{st?.fps ?? 0} FPS</span>
       <span class="mq-pill">{st?.vramMb ?? 0} MB</span>
       {#if st?.audio?.clipping || st?.audio?.hardwareClip}
         <span class="mq-pill clip">CLIP!</span>
       {/if}
-
       {#if isDesktop && displays.length > 0}
-        <select
-          class="mq-select"
-          aria-label="Monitor de Projeção"
-          value={selectedDisplayId}
-          onchange={(e) => (selectedDisplayId = Number((e.currentTarget as HTMLSelectElement).value))}
-        >
+        <select class="mq-select" aria-label="Monitor de Projeção" value={selectedDisplayId} onchange={(e) => (selectedDisplayId = Number((e.currentTarget as HTMLSelectElement).value))}>
           {#each displays as d (d.id)}
             <option value={d.id}>{d.label} ({d.bounds?.width || 0}×{d.bounds?.height || 0}){d.primary ? ' · Principal' : ' · HDMI'}</option>
           {/each}
         </select>
       {/if}
-
-      <button
-        type="button"
-        class="mq-btn {projectorOpen ? 'gold-active' : ''}"
-        onclick={() => (projectorOpen ? closeProjector() : openProjector())}
-      >{projectorOpen ? '■ Fechar Projeção' : '↗ Projeção'}</button>
-
-      <button
-        type="button"
-        class="mq-btn danger {st?.master?.blackout ? 'on' : ''}"
-        onclick={() => send('setBlackout', !st?.master?.blackout)}
-      >Blackout</button>
+      <button type="button" class="mq-btn {projectorOpen ? 'gold-active' : ''}" onclick={() => (projectorOpen ? closeProjector() : openProjector())}>
+        {projectorOpen ? '■ Fechar Projeção' : '↗ Projeção'}
+      </button>
+      <button type="button" class="mq-btn danger {st?.master?.blackout ? 'on' : ''}" onclick={() => send('setBlackout', !st?.master?.blackout)}>Blackout</button>
     </div>
   </header>
 
   <!-- ═══ SUB-TABS BAR ═════════════════════════════════════════════════════ -->
   <nav class="mq-subtabs" aria-label="Abas do Cockpit">
     <div class="mq-row">
-      <button type="button" class="mq-tab-btn {activeTab === 'controls' && !showAllMode ? 'active' : ''}" onclick={() => { showAllMode = false; activeTab = 'controls'; }}>
-        🎛 Controles
-      </button>
+      <button type="button" class="mq-tab-btn {activeTab === 'controls' && !showAllMode ? 'active' : ''}" onclick={() => { showAllMode = false; activeTab = 'controls'; }}>🎛 Controles</button>
       <button type="button" class="mq-tab-btn {activeTab === 'layers' && !showAllMode ? 'active' : ''}" onclick={() => { showAllMode = false; activeTab = 'layers'; }}>
-        ▣ Camadas & Câmeras
-        {#if (st?.layers?.scene?.length || 0) > 0}
-          <span class="mq-tab-badge">{st.layers.scene.length}</span>
-        {/if}
+        ▣ Camadas & Câmeras {#if (st?.layers?.scene?.length || 0) > 0}<span class="mq-tab-badge">{st.layers.scene.length}</span>{/if}
       </button>
       <button type="button" class="mq-tab-btn master {activeTab === 'master' && !showAllMode ? 'active' : ''}" onclick={() => { showAllMode = false; activeTab = 'master'; }}>
-        ★ Master
-        {#if st?.master?.fxEnabled || (st?.layers?.globalEnabled && (st?.layers?.global?.length || 0) > 0)}
-          <span class="mq-tab-badge">ON</span>
-        {/if}
+        ★ Master {#if st?.master?.fxEnabled || (st?.layers?.globalEnabled && (st?.layers?.global?.length || 0) > 0)}<span class="mq-tab-badge">ON</span>{/if}
       </button>
       <button type="button" class="mq-tab-btn {activeTab === 'audio' && !showAllMode ? 'active' : ''}" onclick={() => { showAllMode = false; activeTab = 'audio'; }}>
-        🎙 Áudio & MIDI
-        {#if (st?.midi?.bindings?.length || 0) > 0}
-          <span class="mq-tab-badge">{st.midi.bindings.length} CC</span>
-        {/if}
+        🎙 Áudio & MIDI {#if (st?.midi?.bindings?.length || 0) > 0}<span class="mq-tab-badge">{st.midi.bindings.length} CC</span>{/if}
       </button>
       <button type="button" class="mq-tab-btn {activeTab === 'library' && !showAllMode ? 'active' : ''}" onclick={() => { showAllMode = false; activeTab = 'library'; }}>
-        📚 Biblioteca & Sets
-        <span class="mq-tab-badge">{st?.library?.length || 0}</span>
+        📚 Biblioteca & Sets <span class="mq-tab-badge">{st?.library?.length || 0}</span>
       </button>
     </div>
 
     <div class="mq-row">
-      <button
-        type="button"
-        class="mq-btn mini {editTarget === 'A' ? 'pgm-active' : ''}"
-        onclick={() => send('setEditTarget', 'A')}
-      >● Editando A · NO AR</button>
-      <button
-        type="button"
-        class="mq-btn mini {editTarget === 'B' ? 'pvw-active' : ''}"
-        onclick={() => send('setEditTarget', 'B')}
-      >◎ Editando B · PRÉVIA</button>
-      <button
-        type="button"
-        class="mq-btn mini {showAllMode ? 'gold-active' : ''}"
-        onclick={() => (showAllMode = !showAllMode)}
-        title="Alternar entre abas organizadas e visão panorâmica"
-      >⊞ {showAllMode ? 'Abas' : 'Ver tudo'}</button>
+      <button type="button" class="mq-btn mini {editTarget === 'A' ? 'pgm-active' : ''}" onclick={() => send('setEditTarget', 'A')}>
+        ● Editando A ({Math.round((1 - mixVal) * 100)}% Ar)
+      </button>
+      <button type="button" class="mq-btn mini {editTarget === 'B' ? 'pvw-active' : ''}" onclick={() => send('setEditTarget', 'B')}>
+        ◎ Editando B ({Math.round(mixVal * 100)}% Ar)
+      </button>
+      <button type="button" class="mq-btn mini" onclick={() => workspace.cycleDecksScale()} title="Alterar tamanho dos monitores A/PGM/B (P/M/G)">
+        ⇕ Monitores: {workspace.decksScale.toUpperCase()}
+      </button>
+      <button type="button" class="mq-btn mini" onclick={() => workspace.toggleDecksCollapsed()} title="Mostrar ou recolher barra de monitores">
+        {workspace.decksCollapsed ? '▼ Monitores' : '▲ Recolher'}
+      </button>
+      <button type="button" class="mq-btn mini {showAllMode ? 'gold-active' : ''}" onclick={() => (showAllMode = !showAllMode)}>
+        ⊞ {showAllMode ? 'Abas' : 'Ver tudo'}
+      </button>
     </div>
   </nav>
 
@@ -491,69 +1066,58 @@
     </div>
   {/if}
 
-  <!-- ═══ DUAL-ENGINE MONITORS + 8-TRANSITION GPU MIXER ════════════════════ -->
-  <section class="mq-decks-strip">
-    <!-- DECK A (PGM · NO AR) -->
+  <!-- ═══ 3-MONITOR DUAL-ENGINE STRIP: DECK A (VIVO) | SAÍDA PGM + MIXER | DECK B (VIVO) -->
+  <section class="mq-decks-strip scale-{workspace.decksScale} {workspace.decksCollapsed ? 'is-collapsed' : ''}">
+    <!-- DECK A (SEMPRE VIVO & EDITÁVEL!) -->
     <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-    <div
-      class="mq-monitor-card {editTarget === 'A' ? 'is-editing-a' : ''}"
-      onclick={() => send('setEditTarget', 'A')}
-    >
+    <div class="mq-monitor-card {editTarget === 'A' ? 'is-editing-a' : ''}" onclick={() => send('setEditTarget', 'A')}>
       <div class="mq-monitor-head">
-        <span class="mq-pill pgm">● DECK A · NO AR (PGM)</span>
+        <span class="mq-pill pgm">● DECK A {mixVal < 0.5 ? '· NO AR' : '· PRÉVIA'}</span>
         <span class="st-mono" style="font-size:10.5px; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
           {st?.deckA?.name || '—'}
         </span>
         <span class="mq-pill">{(st?.deckA?.engineType || '—').toUpperCase()}</span>
       </div>
-      <div class="mq-monitor-stage" bind:this={pgmStageEl}>
-        <canvas bind:this={pgmCanvas} width="1280" height="720"></canvas>
+      <div class="mq-monitor-stage">
+        <canvas bind:this={deckACanvas} width="320" height="180"></canvas>
         <div class="mq-stage-tag">
           A · FX: {st?.deckA?.fx || 'none'}{(st?.deckA?.layers?.scene?.length || 0) > 0 ? ` · ${st.deckA.layers.scene.length} cam` : ''}
         </div>
-        {#if transformMode && selectedLayerObj && (selectedLayerScope === 'global' || editTarget === 'A')}
-          <MediaTransformOverlay
-            layer={selectedLayerObj}
-            scope={selectedLayerScope}
-            onClose={() => (transformMode = false)}
-          />
+        {#if transformMode && selectedLayerObj && selectedLayerScope === 'scene' && editTarget === 'A'}
+          <MediaTransformOverlay layer={selectedLayerObj} scope="scene" onClose={() => (transformMode = false)} />
         {/if}
       </div>
     </div>
 
-    <!-- GPU MIXER A ↔ B (8 Transições Resolume + T-Bar + Random + Stage FX) -->
+    <!-- CENTER: SAÍDA PGM REAL (60fps WebGL2 → Projetor!) + MIXER GPU 8 TRANSIÇÕES -->
     <div class="mq-mixer-card">
       <div class="mq-row" style="justify-content:space-between;">
-        <span class="st-mono" style="font-size:10.5px; color:var(--gold); font-weight:700;">MIXER GPU A ↔ B</span>
-        <label class="mq-row" style="font-size:10.5px; color:var(--muted); cursor:pointer;">
-          <input
-            type="checkbox"
-            checked={Boolean(st?.autoAdvanceB)}
-            onchange={(e) => send('setAutoAdvanceB', (e.currentTarget as HTMLInputElement).checked)}
-          />
+        <span class="st-mono" style="font-size:10px; color:var(--gold); font-weight:700;">★ SAÍDA PGM (TELÃO) · MIXER A ↔ B</span>
+        <label class="mq-row" style="font-size:10px; color:var(--muted); cursor:pointer;">
+          <input type="checkbox" checked={Boolean(st?.autoAdvanceB)} onchange={(e) => send('setAutoAdvanceB', (e.currentTarget as HTMLInputElement).checked)} />
           Auto-B
         </label>
       </div>
 
-      <!-- 8 GLSL Transitions -->
-      <div class="mq-row" style="gap:3px;">
+      <div class="mq-pgm-mini-stage">
+        <canvas bind:this={pgmCanvas} width="1280" height="720"></canvas>
+        <div class="mq-stage-tag">
+          PGM · A {Math.round((1 - mixVal) * 100)}% / B {Math.round(mixVal * 100)}%{st?.master?.fxEnabled ? ' · ★ MFX' : ''}
+        </div>
+        {#if transformMode && selectedLayerObj && selectedLayerScope === 'global'}
+          <MediaTransformOverlay layer={selectedLayerObj} scope="global" onClose={() => (transformMode = false)} />
+        {/if}
+      </div>
+
+      <div class="mq-row" style="gap:3px; justify-content:center;">
         {#each st?.mixer?.transitions || [] as tr (tr.id)}
-          <button
-            type="button"
-            class="mq-btn mini {st?.mixer?.transitionId === tr.id ? 'gold-active' : ''}"
-            onclick={() => send('setTransition', tr.id)}
-            title={tr.label}
-          >{tr.short}</button>
+          <button type="button" class="mq-btn mini {st?.mixer?.transitionId === tr.id ? 'gold-active' : ''}" onclick={() => send('setTransition', tr.id)} title={tr.label}>
+            {tr.short}
+          </button>
         {/each}
       </div>
 
-      <!-- T-Bar -->
       <div class="mq-tbar-wrap">
-        <div class="mq-row" style="justify-content:space-between; font-family:var(--mono); font-size:10px; color:var(--muted);">
-          <span style="color:var(--red);">A · {Math.round((1 - (st?.mixer?.mix || 0)) * 100)}%</span>
-          <span>T-BAR {Math.round((st?.mixer?.mix || 0) * 100)}%</span>
-          <span style="color:var(--blue);">B · {Math.round((st?.mixer?.mix || 0) * 100)}%</span>
-        </div>
         <input
           type="range"
           class="mq-tbar"
@@ -561,28 +1125,20 @@
           min="0"
           max="1"
           step="0.005"
-          value={st?.mixer?.mix ?? 0}
+          value={mixVal}
           oninput={(e) => send('setMix', Number((e.currentTarget as HTMLInputElement).value))}
         />
       </div>
 
-      <!-- Auto-Fade / Cut / Random Scene / Random Scene + Cue -->
       <div class="mq-row" style="gap:4px;">
-        <button type="button" class="mq-btn pgm-active" style="flex:1;" onclick={() => send('autoFade', 650)} title="Auto-Fade suave A→B (Espaço)">
-          ▶ Auto-Fade → B
+        <button type="button" class="mq-btn {mixVal < 0.5 ? 'pgm-active' : 'pvw-active'}" style="flex:1;" onclick={() => send('autoFade', 650)} title="Auto-Fade suave (Espaço)">
+          {mixVal < 0.5 ? '▶ Auto-Fade → B' : '◀ Auto-Fade → A'}
         </button>
-        <button type="button" class="mq-btn primary" onclick={() => send('cut')} title="Corte seco instantâneo A↔B">
-          ⚡ Cut
-        </button>
-        <button type="button" class="mq-btn" onclick={() => send('randomScene', { deck: 'B', randomMode: false })} title="Carrega cena aleatória no Deck B">
-          🎲 Cena
-        </button>
-        <button type="button" class="mq-btn purple-active" onclick={() => send('randomScene', { deck: 'B', randomMode: true })} title="Carrega cena + Cue aleatório no Deck B">
-          🎲 + Cue
-        </button>
+        <button type="button" class="mq-btn primary" onclick={() => send('cut')} title="Troca instantânea A↔B">⚡ Cut</button>
+        <button type="button" class="mq-btn" onclick={() => send('randomScene', { deck: editTarget === 'A' ? 'B' : 'A', randomMode: false })} title="Cena aleatória no deck livre">🎲 Cena</button>
+        <button type="button" class="mq-btn purple-active" onclick={() => send('randomScene', { deck: editTarget === 'A' ? 'B' : 'A', randomMode: true })} title="Cena + Cue aleatório no deck livre">🎲 + Cue</button>
       </div>
 
-      <!-- Momentary Stage Performance FX -->
       <div class="mq-row" style="gap:4px; justify-content:space-between;">
         <button type="button" class="mq-btn mini" onclick={() => send('triggerFlash')}>Flash [Q]</button>
         <button type="button" class="mq-btn mini {st?.master?.invert ? 'gold-active' : ''}" onclick={() => send('setInvert', !st?.master?.invert)}>Invert [W]</button>
@@ -591,818 +1147,83 @@
       </div>
     </div>
 
-    <!-- DECK B (PVW · PRÉVIA VIVA) -->
+    <!-- DECK B (SEMPRE VIVO & EDITÁVEL!) -->
     <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-    <div
-      class="mq-monitor-card {editTarget === 'B' ? 'is-editing-b' : ''}"
-      onclick={() => send('setEditTarget', 'B')}
-    >
+    <div class="mq-monitor-card {editTarget === 'B' ? 'is-editing-b' : ''}" onclick={() => send('setEditTarget', 'B')}>
       <div class="mq-monitor-head">
-        <span class="mq-pill pvw">◎ DECK B · PRÉVIA (PVW)</span>
+        <span class="mq-pill pvw">◎ DECK B {mixVal >= 0.5 ? '· NO AR' : '· PRÉVIA'}</span>
         <span class="st-mono" style="font-size:10.5px; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
           {st?.deckB?.name || '—'}
         </span>
         <span class="mq-pill">{(st?.deckB?.engineType || '—').toUpperCase()}</span>
       </div>
-      <div class="mq-monitor-stage" bind:this={pvwStageEl}>
+      <div class="mq-monitor-stage">
         <canvas bind:this={pvwCanvas} width="320" height="180"></canvas>
         <div class="mq-stage-tag">
           B · FX: {st?.deckB?.fx || 'none'}{(st?.deckB?.layers?.scene?.length || 0) > 0 ? ` · ${st.deckB.layers.scene.length} cam` : ''}
         </div>
         {#if transformMode && selectedLayerObj && selectedLayerScope === 'scene' && editTarget === 'B'}
-          <MediaTransformOverlay
-            layer={selectedLayerObj}
-            scope="scene"
-            onClose={() => (transformMode = false)}
-          />
+          <MediaTransformOverlay layer={selectedLayerObj} scope="scene" onClose={() => (transformMode = false)} />
         {/if}
       </div>
     </div>
   </section>
 
-  <!-- ═══ MAIN WORKSPACE (5 SUB-TABS OR PANORAMIC VIEW) ════════════════════ -->
+  <!-- ═══ MODULAR DRAGGABLE / RESIZABLE WORKSPACE ══════════════════════════ -->
   <main class="mq-workspace {activeTab === 'master' ? 'target-master' : editTarget === 'B' ? 'target-b' : 'target-a'}">
-
-    <!-- ─── TAB 1: CONTROLES ──────────────────────────────────────────────── -->
-    {#if activeTab === 'controls' || showAllMode}
-      <div class="mq-grid-3" style={showAllMode ? 'min-height:420px; margin-bottom:10px;' : ''}>
-        <!-- COL 1: SETLIST -->
-        <section class="mq-panel">
-          <div class="mq-panel-hdr">
-            <span class="mq-panel-title">Setlist · {st?.showName || '—'}</span>
-            <div class="mq-row">
-              <button type="button" class="mq-btn mini" onclick={() => { expandedModalFocus = 'all'; expandedModalOpen = true; }} title="Expandir Setlist, Catálogo e Backups">⤢</button>
-              <button type="button" class="mq-btn mini" onclick={() => send('setCreateCleanCopy')} title="Criar cópia zerada deste Set">+ Limpo</button>
-            </div>
-          </div>
-          <div class="mq-panel-body">
-            <input class="mq-input" placeholder="Filtrar cenas no set…" bind:value={setFilter} />
-            {#each filteredSetList as tr (tr.index)}
-              <div class="mq-track-row {tr.index === st?.indexA ? 'is-a' : ''} {tr.index === st?.indexB ? 'is-b' : ''}">
-                <span class="st-mono" style="font-size:10px; color:var(--dim); width:18px;">{String(tr.index + 1).padStart(2, '0')}</span>
-                <span class="mq-track-name" title={tr.name}>{tr.name}</span>
-                {#if tr.modesCount > 0}
-                  <span class="st-pill ok" title="{tr.modesCount} modos/cues salvos">{tr.modesCount}c</span>
-                {/if}
-                <button
-                  type="button"
-                  class="mq-btn mini {tr.index === st?.indexA ? 'pgm-active' : ''}"
-                  onclick={() => send('loadTrack', { deck: 'A', index: tr.index })}
-                  title="Carregar no Deck A (No Ar)"
-                >A</button>
-                <button
-                  type="button"
-                  class="mq-btn mini {tr.index === st?.indexB ? 'pvw-active' : ''}"
-                  onclick={() => send('loadTrack', { deck: 'B', index: tr.index })}
-                  title="Carregar no Deck B (Prévia)"
-                >B</button>
-              </div>
-            {/each}
-          </div>
-        </section>
-
-        <!-- COL 2: POST-FX (42 SHADERS + STACK + 28 PALETAS + CLICK-TO-MODULATE) -->
-        <section class="mq-panel">
-          <div class="mq-panel-hdr">
-            <span class="mq-panel-title">Post-FX · Deck {editTarget} ({activeDeck?.name || '—'})</span>
-            <div class="mq-row">
-              <button
-                type="button"
-                class="mq-btn mini {fxAppendMode ? 'gold-active' : ''}"
-                onclick={() => (fxAppendMode = !fxAppendMode)}
-                title="Empilhar novo shader sobre os atuais ou trocar o selecionado"
-              >{fxAppendMode ? '+ Empilhar' : '↺ Trocar'}</button>
-              <button type="button" class="mq-btn mini" onclick={() => send('resetFxParams')}>Reset</button>
-            </div>
-          </div>
-          <div class="mq-panel-body">
-            <!-- Active FX Stack -->
-            {#if fxStackLayers.length > 0}
-              <div class="mq-row" style="gap:4px;">
-                {#each fxStackLayers as sl, idx (idx)}
-                  <div class="mq-row" style="gap:2px; padding:2px 5px; border-radius:5px; background:var(--void); border:1px solid {idx === fxStackSelected ? 'var(--gold)' : 'var(--line)'};">
-                    <button type="button" class="mq-btn mini" style="border:none; padding:1px 4px;" onclick={() => send('fxStackToggle', idx)}>{sl.enabled ? '●' : '○'}</button>
-                    <button type="button" class="mq-btn mini" style="border:none; padding:1px 4px;" onclick={() => send('fxStackSelect', idx)}>{sl.effect}</button>
-                    <button type="button" class="mq-btn mini danger" style="border:none; padding:1px 4px;" onclick={() => send('fxStackRemove', idx)}>×</button>
-                  </div>
-                {/each}
-              </div>
-            {/if}
-
-            <!-- Category Pills -->
-            <div class="mq-row" style="gap:3px;">
-              {#each FX_CATEGORIES as cat (cat.id)}
-                <button
-                  type="button"
-                  class="mq-btn mini {fxCategory === cat.id ? 'primary' : ''}"
-                  onclick={() => (fxCategory = cat.id)}
-                >{cat.label}</button>
-              {/each}
-            </div>
-
-            <!-- 42 Shaders Grid -->
-            <div class="mq-fx-grid">
-              <button
-                type="button"
-                class="mq-btn mini {fxStackLayers.length === 0 ? 'primary' : ''}"
-                onclick={() => send('setFx', { effect: 'none' })}
-              >NONE</button>
-              {#each filteredFx as eff (eff.id)}
-                <button
-                  type="button"
-                  class="mq-btn mini {fxStackLayers.some((l) => l.effect === eff.id) ? (editTarget === 'B' ? 'pvw-active' : 'pgm-active') : ''}"
-                  onclick={() => send('setFx', { effect: eff.id, append: fxAppendMode })}
-                >{eff.label}</button>
-              {/each}
-            </div>
-
-            <!-- Curated Color Palettes (28 paletas + 3 pickers + inverter + sortear) -->
-            {#if activeDeck?.fxColors}
-              <div class="mq-pal-box">
-                <div class="mq-row" style="justify-content:space-between;">
-                  <span class="st-mono" style="font-size:10px; color:var(--gold);">CORES & PALETAS ({activeDeck.fx})</span>
-                  <div class="mq-row" style="gap:3px;">
-                    <button type="button" class="mq-btn mini" onclick={() => swapBgFg(false)} title="Inverter Fundo ↔ Principal">⇄ Inv</button>
-                    <button type="button" class="mq-btn mini" onclick={() => randomPalette(false)} title="Sortear paleta curada">🎲 Paleta</button>
-                  </div>
-                </div>
-                <div class="mq-pal-pickers">
-                  <label class="mq-color-chip">
-                    <input type="color" value={activeDeck.fxColors.bg} oninput={(e) => send('setFxColor', { slot: 'bg', hex: (e.currentTarget as HTMLInputElement).value })} />
-                    <span>{activeDeck.fxColors.labels?.bg || 'Fundo'}</span>
-                  </label>
-                  <label class="mq-color-chip">
-                    <input type="color" value={activeDeck.fxColors.fg} oninput={(e) => send('setFxColor', { slot: 'fg', hex: (e.currentTarget as HTMLInputElement).value })} />
-                    <span>{activeDeck.fxColors.labels?.fg || 'Principal'}</span>
-                  </label>
-                  <label class="mq-color-chip">
-                    <input type="color" value={activeDeck.fxColors.accent} oninput={(e) => send('setFxColor', { slot: 'accent', hex: (e.currentTarget as HTMLInputElement).value })} />
-                    <span>{activeDeck.fxColors.labels?.accent || 'Destaque'}</span>
-                  </label>
-                </div>
-                <div class="mq-row" style="gap:3px;">
-                  {#each SHADER_PALETTE_CATS as pc (pc.id)}
-                    <button type="button" class="mq-btn mini {palCategory === pc.id ? 'gold-active' : ''}" onclick={() => (palCategory = pc.id)}>{pc.label}</button>
-                  {/each}
-                </div>
-                <div class="mq-pal-swatches">
-                  {#each filteredPalettes as pal (pal.id)}
-                    <button type="button" class="mq-pal-btn" onclick={() => applyPalette(pal, false)} title={pal.label}>
-                      <span class="mq-pal-dots">
-                        <i style="background:{pal.bg}"></i>
-                        <i style="background:{pal.fg}"></i>
-                        <i style="background:{pal.accent}"></i>
-                      </span>
-                      <span>{pal.label}</span>
-                    </button>
-                  {/each}
-                </div>
-              </div>
-            {/if}
-
-            <!-- Post-FX Params with Click-to-Modulate & +CC MIDI Learn -->
-            {#if (activeDeck?.fxParams || []).length > 0}
-              <div class="st-muted" style="font-size:10px;">Clique no nome de um controle para ligar ao Som / BPM / LFO · <code>+CC</code> para MIDI Hardware</div>
-              {#each activeDeck.fxParams as p (p.key)}
-                <div class="mq-param-row">
-                  <button
-                    type="button"
-                    class="mq-param-lbl {p.mod ? 'is-mod' : ''}"
-                    onclick={(e) => openModPopover(e, p.key, p.label)}
-                    title="Clique para modular {p.label} com Áudio / BPM / LFO"
-                  >{p.mod ? `⚡ ${p.label}` : p.label}</button>
-                  <input
-                    type="range"
-                    class="st-range"
-                    min={p.min}
-                    max={p.max}
-                    step={p.step}
-                    value={p.value}
-                    oninput={(e) => send('setFxParam', { key: p.key, value: Number((e.currentTarget as HTMLInputElement).value) })}
-                  />
-                  <span class="st-mono" style="text-align:right; color:var(--muted);">{Number(p.liveValue ?? p.value).toFixed(2)}</span>
-                  <button
-                    type="button"
-                    class="mq-btn mini {st?.midi?.learningKey === p.key ? 'purple-active' : ''}"
-                    onclick={() => send('midiLearnStart', { targetKey: p.key, label: `${activeDeck.fx}: ${p.label}` })}
-                    title="Mapear no controlador MIDI Hardware"
-                  >+CC</button>
-                </div>
-              {/each}
-            {/if}
-          </div>
-        </section>
-
-        <!-- COL 3: VARIÁVEIS + CUES/MODOS + VIRTUAL MIDI XY PAD + LIVE CODE -->
-        <div class="mq-scroll-col">
-          <!-- Variáveis da Cena -->
-          <section class="mq-panel" style="flex:0 0 auto;">
-            <div class="mq-panel-hdr">
-              <span class="mq-panel-title">Variáveis da Cena · Deck {editTarget}</span>
-              <span class="st-pill">{(activeDeck?.sceneParams || []).length}</span>
-            </div>
-            <div class="mq-panel-body" style="max-height:190px;">
-              {#if (activeDeck?.sceneParams || []).length === 0}
-                <div class="st-muted">Esta cena não declara <code>vj.param(...)</code>. Use o Post-FX ou Live Code.</div>
-              {:else}
-                {#each activeDeck.sceneParams as sp (sp.key)}
-                  <div class="mq-param-row">
-                    <button
-                      type="button"
-                      class="mq-param-lbl {st?.paramMods?.[sp.key] ? 'is-mod' : ''}"
-                      onclick={(e) => openModPopover(e, sp.key, sp.label || sp.name)}
-                      title="Clique para ligar {sp.label || sp.name} ao Som / BPM / LFO"
-                    >{st?.paramMods?.[sp.key] ? `⚡ ${sp.label || sp.name}` : (sp.label || sp.name)}</button>
-                    <input
-                      type="range"
-                      class="st-range"
-                      min={sp.min}
-                      max={sp.max}
-                      step={sp.step || 0.01}
-                      value={sp.value}
-                      oninput={(e) => send('setSceneParam', { key: sp.key, value: Number((e.currentTarget as HTMLInputElement).value) })}
-                    />
-                    <span class="st-mono" style="text-align:right; color:var(--muted);">{Number(sp.liveValue ?? sp.value).toFixed(2)}</span>
-                    <button
-                      type="button"
-                      class="mq-btn mini {st?.midi?.learningKey === sp.key ? 'purple-active' : ''}"
-                      onclick={() => send('midiLearnStart', { targetKey: sp.key, label: sp.label || sp.name })}
-                    >+CC</button>
-                  </div>
-                {/each}
-              {/if}
-            </div>
-          </section>
-
-          <!-- Modos / Cues da Cena (com Padrão!) -->
-          <section class="mq-panel" style="flex:0 0 auto;">
-            <div class="mq-panel-hdr">
-              <span class="mq-panel-title">Modos / Cues da Cena</span>
-              <span class="st-pill ok">{sceneModes.length}</span>
-            </div>
-            <div class="mq-panel-body">
-              <div class="mq-row">
-                <input
-                  class="mq-input"
-                  style="flex:1;"
-                  placeholder="Nome do Modo/Cue (ex.: Clímax, Gravura)…"
-                  bind:value={newModeName}
-                  onkeydown={(e) => {
-                    if (e.key === 'Enter' && newModeName.trim()) {
-                      send('sceneModeSave', { name: newModeName.trim() });
-                      newModeName = '';
-                    }
-                  }}
-                />
-                <button
-                  type="button"
-                  class="mq-btn primary"
-                  onclick={() => {
-                    send('sceneModeSave', { name: newModeName.trim() || `Modo ${sceneModes.length + 1}` });
-                    newModeName = '';
-                  }}
-                >+ Salvar Cue</button>
-              </div>
-              {#if sceneModes.length === 0}
-                <div class="st-muted">Salve variações de FX/parâmetros/camadas desta cena e marque ★ para abrir direto nela.</div>
-              {:else}
-                {#each sceneModes as m (m.id)}
-                  <div class="mq-track-row {activeModeId === m.id ? 'is-b' : ''}">
-                    <button
-                      type="button"
-                      class="mq-btn mini {defaultModeId === m.id ? 'gold-active' : ''}"
-                      onclick={() => send('sceneModeSetDefault', m.id)}
-                      title="Definir como Modo Padrão (abre automaticamente ao carregar esta cena)"
-                    >★</button>
-                    <button
-                      type="button"
-                      class="mq-track-name"
-                      style="background:none; border:none; text-align:left; cursor:pointer; color:var(--ink);"
-                      onclick={() => send('sceneModeRecall', m.id)}
-                    >{m.name} <span class="st-muted">· {m.fx}</span></button>
-                    <button type="button" class="mq-btn mini" onclick={() => send('sceneModeUpdate', { id: m.id })} title="Sobrescrever este Cue com o estado atual">↺</button>
-                    <button type="button" class="mq-btn mini danger" onclick={() => send('sceneModeDelete', m.id)} title="Remover Cue">×</button>
-                  </div>
-                {/each}
-              {/if}
-            </div>
-          </section>
-
-          <!-- Virtual MIDI Auto-Map + XY Morph Pad A·B·C·D -->
-          <section class="mq-panel" style="flex:0 0 auto;">
-            <div class="mq-panel-hdr">
-              <span class="mq-panel-title">Virtual MIDI · XY Morph Pad</span>
-              <span class="st-pill">Cena + FX</span>
-            </div>
-            <div class="mq-panel-body">
-              <VirtualMidiPad />
-            </div>
-          </section>
-
-          <!-- Live Code Hot-Reload -->
-          <section class="mq-panel" style="flex:0 0 auto;">
-            <div class="mq-panel-hdr">
-              <span class="mq-panel-title">Live Code · Hot-Reload ({st?.liveCode?.mode || '—'})</span>
-              <button type="button" class="mq-btn mini" onclick={() => (showLiveCode = !showLiveCode)}>
-                {showLiveCode ? 'Recolher' : 'Abrir Editor'}
-              </button>
-            </div>
-            {#if showLiveCode}
-              <div class="mq-panel-body">
-                <textarea
-                  class="st-textarea"
-                  rows="7"
-                  bind:value={liveCodeDraft}
-                  placeholder="Código Hydra / p5.js / Three.js ao vivo…"
-                ></textarea>
-                <div class="mq-row" style="justify-content:space-between;">
-                  <span class="st-muted" style="color:{st?.liveCode?.error ? 'var(--red)' : 'var(--muted)'};">
-                    {st?.liveCode?.error || `Alvo: Deck ${editTarget}`}
-                  </span>
-                  <button type="button" class="mq-btn primary" onclick={() => send('liveCodeApply', liveCodeDraft)}>▶ Aplicar no Deck {editTarget}</button>
-                </div>
-              </div>
-            {/if}
-          </section>
-        </div>
-      </div>
-    {/if}
-
-    <!-- ─── TAB 2: CAMADAS & CÂMERAS ──────────────────────────────────────── -->
-    {#if activeTab === 'layers' || showAllMode}
-      <div class="mq-grid-2" style={showAllMode ? 'min-height:420px; margin-bottom:10px;' : ''}>
-        <section class="mq-panel">
-          <div class="mq-panel-hdr">
-            <span class="mq-panel-title">Camadas da Cena · Deck {editTarget} ({activeDeck?.name || '—'})</span>
-            <span class="mq-pill {editTarget === 'B' ? 'pvw' : 'pgm'}">Alvo: Deck {editTarget}</span>
-          </div>
-          <div class="mq-panel-body">
-            <MediaLayersPanel
-              lockedBank="scene"
-              selectedLayerId={selectedLayerScope === 'scene' ? selectedLayerId : null}
-              selectedScope={selectedLayerScope}
-              {transformMode}
-              onSelectLayer={(id, sc) => selectLayer(id, sc)}
-              onToggleTransform={toggleTransformOverlay}
-              onOpenMod={(key, label) => (modPopover = { open: true, key, label, x: 260, y: 200 })}
-              onJumpToMaster={() => { showAllMode = false; activeTab = 'master'; }}
-            />
-          </div>
-        </section>
-
-        <section class="mq-panel">
-          <div class="mq-panel-hdr">
-            <span class="mq-panel-title">Câmeras UVC & Espelhamento</span>
-            <button type="button" class="mq-btn mini" onclick={() => send('cameraRefreshDevices')}>↻ Atualizar Câmeras</button>
-          </div>
-          <div class="mq-panel-body">
-            <div class="st-muted">
-              Adicione camadas de câmera ao lado com <strong>+ Câmera</strong> — cada camada tem seu próprio botão <strong>⇄ Espelhar</strong>, blend mode, warp e chroma/luma key.
-            </div>
-            <div class="mq-row">
-              <select
-                class="mq-select"
-                style="flex:1;"
-                value={st?.cameras?.activeDeviceId || ''}
-                onchange={(e) => send('cameraSelectDevice', (e.currentTarget as HTMLSelectElement).value)}
-              >
-                <option value="">Câmera padrão do sistema</option>
-                {#each st?.cameras?.devices || [] as cam (cam.deviceId)}
-                  <option value={cam.deviceId}>{cam.label}</option>
-                {/each}
-              </select>
-              <button
-                type="button"
-                class="mq-btn primary"
-                onclick={() => send('layerAdd', { scope: 'scene', layer: { kind: 'camera', name: 'Câmera Ao Vivo', visible: true, opacity: 1, flipX: false } })}
-              >+ Add Câmera no Deck {editTarget}</button>
-            </div>
-            <div class="st-muted" style="margin-top:8px;">
-              Dica: clique em <strong>✥ Preview</strong> em qualquer camada (Imagem, Vídeo, Câmera ou Texto) para arrastar, escalar e rotacionar diretamente no monitor do Deck {editTarget} acima.
-            </div>
-          </div>
-        </section>
-      </div>
-    {/if}
-
-    <!-- ─── TAB 3: ★ MASTER ───────────────────────────────────────────────── -->
-    {#if activeTab === 'master' || showAllMode}
-      <div class="mq-grid-3" style={showAllMode ? 'min-height:420px; margin-bottom:10px;' : ''}>
-        <!-- COL 1: ★ MASTER TEMPLATES + DIMMER -->
-        <section class="mq-panel">
-          <div class="mq-panel-hdr">
-            <span class="mq-panel-title">★ Master Templates & Dimmer</span>
-            <button type="button" class="mq-btn mini danger" onclick={() => send('masterAllOff')}>⊘ Master OFF</button>
-          </div>
-          <div class="mq-panel-body">
-            <div class="mq-row" style="justify-content:space-around; padding:6px 0; border-bottom:1px solid var(--line);">
-              <MonographKnob
-                label="Dimmer"
-                value={st?.master?.dimmer ?? 1}
-                min={0}
-                max={1}
-                step={0.01}
-                accent="gold"
-                format={(v) => `${Math.round(v * 100)}%`}
-                onchange={(v) => send('setDimmer', v)}
-              />
-              <div style="display:flex; flex-direction:column; gap:5px;">
-                <button
-                  type="button"
-                  class="mq-btn mini {st?.master?.fxEnabled ? 'gold-active' : ''}"
-                  onclick={() => send('masterSetFxEnabled', !st?.master?.fxEnabled)}
-                >★ Master FX: {st?.master?.fxEnabled ? 'ON' : 'OFF'}</button>
-                <button
-                  type="button"
-                  class="mq-btn mini {st?.layers?.globalEnabled ? 'gold-active' : ''}"
-                  onclick={() => send('layersSetGlobalEnabled', !st?.layers?.globalEnabled)}
-                >★ Camadas Master: {st?.layers?.globalEnabled ? 'ON' : 'OFF'}</button>
-              </div>
-            </div>
-
-            <div class="st-muted">Salve combinações de logo/nome de banda + Master Post-FX para trocar entre bandas sem perder as cenas!</div>
-            <div class="mq-row">
-              <input
-                class="mq-input"
-                style="flex:1;"
-                placeholder="Nome do template (ex.: Banda X · Logo)…"
-                bind:value={newMasterTplName}
-              />
-              <button
-                type="button"
-                class="mq-btn gold-active"
-                onclick={() => {
-                  send('masterTemplateSave', { name: newMasterTplName.trim() || `Master ${masterTemplates.length + 1}` });
-                  newMasterTplName = '';
-                }}
-              >+ Salvar</button>
-            </div>
-
-            {#each masterTemplates as tpl (tpl.id)}
-              <div class="mq-track-row {activeMasterTplId === tpl.id ? 'is-a' : ''}" style="flex-direction:column; align-items:stretch; gap:5px; padding:6px 7px;">
-                <div class="mq-row" style="justify-content:space-between;">
-                  <strong class="mq-track-name" title={tpl.name}>{tpl.name}</strong>
-                  <span class="st-muted" style="font-size:10px;">{tpl.fxCount} FX · {tpl.layersCount} cam</span>
-                </div>
-                <div class="mq-row" style="gap:4px;">
-                  <button type="button" class="mq-btn mini gold-active" onclick={() => send('masterTemplateRecall', { id: tpl.id, scope: 'all' })}>Tudo</button>
-                  <button type="button" class="mq-btn mini" onclick={() => send('masterTemplateRecall', { id: tpl.id, scope: 'layers' })}>Camadas</button>
-                  <button type="button" class="mq-btn mini" onclick={() => send('masterTemplateRecall', { id: tpl.id, scope: 'fx' })}>Só FX</button>
-                  <button type="button" class="mq-btn mini" style="margin-left:auto;" onclick={() => send('masterTemplateUpdate', { id: tpl.id })} title="Atualizar template">↺</button>
-                  <button type="button" class="mq-btn mini danger" onclick={() => send('masterTemplateDelete', tpl.id)}>×</button>
-                </div>
-              </div>
-            {/each}
-          </div>
-        </section>
-
-        <!-- COL 2: ★ MASTER POST-FX (42 SHADERS + PALETAS) -->
-        <section class="mq-panel">
-          <div class="mq-panel-hdr">
-            <span class="mq-panel-title">★ Master Post-FX (Pós-Mixer 16-bit)</span>
-            <div class="mq-row">
-              <button type="button" class="mq-btn mini {masterFxAppendMode ? 'gold-active' : ''}" onclick={() => (masterFxAppendMode = !masterFxAppendMode)}>
-                {masterFxAppendMode ? '+ Empilhar' : '↺ Trocar'}
-              </button>
-              <button type="button" class="mq-btn mini" onclick={() => send('masterResetFxParams')}>Reset</button>
-            </div>
-          </div>
-          <div class="mq-panel-body">
-            {#if masterFxStackLayers.length > 0}
-              <div class="mq-row" style="gap:4px;">
-                {#each masterFxStackLayers as sl, idx (idx)}
-                  <div class="mq-row" style="gap:2px; padding:2px 5px; border-radius:5px; background:var(--void); border:1px solid {idx === masterFxStackSelected ? 'var(--gold)' : 'var(--line)'};">
-                    <button type="button" class="mq-btn mini" style="border:none; padding:1px 4px;" onclick={() => send('masterFxStackToggle', idx)}>{sl.enabled ? '●' : '○'}</button>
-                    <button type="button" class="mq-btn mini" style="border:none; padding:1px 4px;" onclick={() => send('masterFxStackSelect', idx)}>{sl.effect}</button>
-                    <button type="button" class="mq-btn mini danger" style="border:none; padding:1px 4px;" onclick={() => send('masterFxStackRemove', idx)}>×</button>
-                  </div>
-                {/each}
-              </div>
-            {/if}
-
-            <div class="mq-row" style="gap:3px;">
-              {#each FX_CATEGORIES as cat (cat.id)}
-                <button type="button" class="mq-btn mini {masterFxCategory === cat.id ? 'gold-active' : ''}" onclick={() => (masterFxCategory = cat.id)}>{cat.label}</button>
-              {/each}
-            </div>
-
-            <div class="mq-fx-grid">
-              <button type="button" class="mq-btn mini {masterFxStackLayers.length === 0 ? 'primary' : ''}" onclick={() => send('masterSetFx', { effect: 'none' })}>NONE</button>
-              {#each filteredMasterFx as eff (eff.id)}
-                <button
-                  type="button"
-                  class="mq-btn mini {masterFxStackLayers.some((l) => l.effect === eff.id) ? 'gold-active' : ''}"
-                  onclick={() => send('masterSetFx', { effect: eff.id, append: masterFxAppendMode })}
-                >{eff.label}</button>
-              {/each}
-            </div>
-
-            {#if st?.master?.fxColors}
-              <div class="mq-pal-box">
-                <div class="mq-row" style="justify-content:space-between;">
-                  <span class="st-mono" style="font-size:10px; color:var(--gold);">★ CORES MASTER</span>
-                  <div class="mq-row" style="gap:3px;">
-                    <button type="button" class="mq-btn mini" onclick={() => swapBgFg(true)}>⇄ Inv</button>
-                    <button type="button" class="mq-btn mini" onclick={() => randomPalette(true)}>🎲 Paleta</button>
-                  </div>
-                </div>
-                <div class="mq-pal-pickers">
-                  <label class="mq-color-chip">
-                    <input type="color" value={st.master.fxColors.bg} oninput={(e) => send('masterSetFxColor', { slot: 'bg', hex: (e.currentTarget as HTMLInputElement).value })} />
-                    <span>Fundo</span>
-                  </label>
-                  <label class="mq-color-chip">
-                    <input type="color" value={st.master.fxColors.fg} oninput={(e) => send('masterSetFxColor', { slot: 'fg', hex: (e.currentTarget as HTMLInputElement).value })} />
-                    <span>Principal</span>
-                  </label>
-                  <label class="mq-color-chip">
-                    <input type="color" value={st.master.fxColors.accent} oninput={(e) => send('masterSetFxColor', { slot: 'accent', hex: (e.currentTarget as HTMLInputElement).value })} />
-                    <span>Destaque</span>
-                  </label>
-                </div>
-              </div>
-            {/if}
-
-            {#each st?.master?.fxParams || [] as p (p.key)}
-              <div class="mq-param-row">
-                <button type="button" class="mq-param-lbl {p.mod ? 'is-mod' : ''}" onclick={(e) => openModPopover(e, p.key, p.label)}>
-                  {p.mod ? `⚡ ${p.label}` : p.label}
-                </button>
-                <input
-                  type="range"
-                  class="st-range"
-                  min={p.min}
-                  max={p.max}
-                  step={p.step}
-                  value={p.value}
-                  oninput={(e) => send('masterSetFxParam', { key: p.key, value: Number((e.currentTarget as HTMLInputElement).value) })}
-                />
-                <span class="st-mono" style="text-align:right; color:var(--muted);">{Number(p.liveValue ?? p.value).toFixed(2)}</span>
-                <button type="button" class="mq-btn mini" onclick={() => send('midiLearnStart', { targetKey: p.key, label: `Master: ${p.label}` })}>+CC</button>
-              </div>
-            {/each}
-          </div>
-        </section>
-
-        <!-- COL 3: ★ CAMADAS MASTER -->
-        <section class="mq-panel">
-          <div class="mq-panel-hdr">
-            <span class="mq-panel-title">★ Camadas Master (Fixas no Telão)</span>
-          </div>
-          <div class="mq-panel-body">
-            <MediaLayersPanel
-              lockedBank="global"
-              selectedLayerId={selectedLayerScope === 'global' ? selectedLayerId : null}
-              selectedScope={selectedLayerScope}
-              {transformMode}
-              onSelectLayer={(id, sc) => selectLayer(id, sc)}
-              onToggleTransform={toggleTransformOverlay}
-              onOpenMod={(key, label) => (modPopover = { open: true, key, label, x: 260, y: 200 })}
-            />
-          </div>
-        </section>
-      </div>
-    {/if}
-
-    <!-- ─── TAB 4: ÁUDIO & MIDI ───────────────────────────────────────────── -->
-    {#if activeTab === 'audio' || showAllMode}
-      <div class="mq-grid-3" style={showAllMode ? 'min-height:420px; margin-bottom:10px;' : ''}>
-        <!-- COL 1: AUDIOHUB 5-BAND FFT + MESA DE SOM FOCUSRITE -->
-        <section class="mq-panel">
-          <div class="mq-panel-hdr">
-            <span class="mq-panel-title">Áudio In · Mesa & 5 Bandas</span>
-            <div class="mq-row">
-              <button type="button" class="mq-btn mini {st?.audio?.active ? 'pvw-active' : 'primary'}" onclick={() => send('audioToggle')}>
-                {st?.audio?.active ? (st?.audio?.muted ? 'Desmutar' : 'Mutar') : 'Ativar Áudio'}
-              </button>
-              <button type="button" class="mq-btn mini" onclick={() => send('audioRefreshDevices')}>↻</button>
-            </div>
-          </div>
-          <div class="mq-panel-body">
-            <select
-              class="mq-select"
-              value={st?.audio?.activeDeviceId || ''}
-              onchange={(e) => send('audioSelectDevice', (e.currentTarget as HTMLSelectElement).value)}
-            >
-              <option value="">Padrão do sistema</option>
-              {#each st?.audio?.devices || [] as dev (dev.deviceId)}
-                <option value={dev.deviceId}>{dev.isLineInterface ? '🎛 ' : '🎙 '}{dev.label}</option>
-              {/each}
-            </select>
-
-            <!-- Perfis Mesa Focusrite -->
-            <div class="mq-row" style="gap:4px;">
-              {#each [['mic', '🎙 Mic'], ['line', '🎛 Mesa L/R'], ['aux-l', 'Aux L'], ['aux-r', 'Aux R']] as [pid, lbl]}
-                <button type="button" class="mq-btn mini {st?.audio?.profileId === pid ? 'gold-active' : ''}" onclick={() => send('audioSetProfile', pid)}>{lbl}</button>
-              {/each}
-            </div>
-
-            <!-- Ganho + VU Estéreo L/R -->
-            <div class="mq-row" style="align-items:center; gap:10px;">
-              <MonographKnob
-                label="Ganho"
-                value={st?.audio?.gain ?? 1}
-                min={0.05}
-                max={6}
-                step={0.05}
-                accent="gold"
-                format={(v) => `${v.toFixed(2)}×`}
-                onchange={(v) => send('audioSetGain', v)}
-              />
-              <div style="flex:1; display:flex; flex-direction:column; gap:5px;">
-                <div class="mq-row"><span class="st-mono" style="width:14px;">L</span><div class="mq-vu-track"><div class="mq-vu-fill" style="width:{Math.min(100, (st?.audio?.left || 0) * 100)}%"></div></div></div>
-                <div class="mq-row"><span class="st-mono" style="width:14px;">R</span><div class="mq-vu-track"><div class="mq-vu-fill" style="width:{Math.min(100, (st?.audio?.right || 0) * 100)}%"></div></div></div>
-                <div class="st-mono" style="font-size:10px; color:var(--muted);">
-                  Pico: {Math.round(st?.audio?.peakDb ?? -80)} dB · Beat: {st?.audio?.beat > 0.5 ? '● KICK' : '○'}
-                </div>
-              </div>
-            </div>
-
-            <!-- 5 Bandas FFT -->
-            <div class="mq-fft-bars">
-              {#each ['Sub', 'Bass', 'Mid', 'High', 'Air'] as lbl, idx}
-                {@const lvl = Math.min(100, Math.round((st?.audio?.fft?.[idx] || 0) * 42))}
-                <div class="mq-fft-col">
-                  <div class="mq-fft-bar" style="height:{lvl}%"></div>
-                  <span class="st-mono" style="font-size:9px; color:var(--dim);">{lbl}</span>
-                </div>
-              {/each}
-            </div>
-
-            <!-- DSP Mesa de Som: PAD / HPF / Gate / Auto-Nível -->
-            <div class="mq-row" style="justify-content:space-between;">
-              <span class="st-muted">PAD:</span>
-              <div class="mq-row" style="gap:3px;">
-                {#each [0, -12, -20] as db}
-                  <button type="button" class="mq-btn mini {st?.audio?.padDb === db ? 'gold-active' : ''}" onclick={() => send('audioSetPad', db)}>{db} dB</button>
-                {/each}
-              </div>
-            </div>
-            <div class="mq-row" style="justify-content:space-between;">
-              <span class="st-muted">HPF (Hum):</span>
-              <div class="mq-row" style="gap:3px;">
-                {#each [0, 40, 80, 120] as hz}
-                  <button type="button" class="mq-btn mini {st?.audio?.hpfHz === hz ? 'gold-active' : ''}" onclick={() => send('audioSetHpf', hz)}>{hz === 0 ? 'OFF' : `${hz}Hz`}</button>
-                {/each}
-              </div>
-            </div>
-            <div class="mq-row" style="justify-content:space-between;">
-              <span class="st-muted">Gate ({Math.round((st?.audio?.noiseGate || 0) * 100)}%):</span>
-              <input type="range" class="st-range" style="flex:1;" min="0" max="0.35" step="0.01" value={st?.audio?.noiseGate || 0} oninput={(e) => send('audioSetGate', Number((e.currentTarget as HTMLInputElement).value))} />
-              <button type="button" class="mq-btn mini" onclick={() => send('audioCalibrateNoise')}>{st?.audio?.calibrating ? 'Calibrando…' : 'Calibrar'}</button>
-            </div>
-            <div class="mq-row" style="justify-content:space-between;">
-              <button type="button" class="mq-btn mini {st?.audio?.autoLevel ? 'gold-active' : ''}" onclick={() => send('audioSetAutoLevel', !st?.audio?.autoLevel)}>
-                Auto-Nível: {st?.audio?.autoLevel ? 'ON' : 'OFF'}
-              </button>
-              <select class="mq-select" value={st?.audio?.channelMode || 'stereo'} onchange={(e) => send('audioSetChannel', (e.currentTarget as HTMLSelectElement).value)}>
-                <option value="stereo">Estéreo (L/R)</option>
-                <option value="mono">Mono (L+R)</option>
-                <option value="left">Só Ch 1 (L)</option>
-                <option value="right">Só Ch 2 (R)</option>
-              </select>
-            </div>
-          </div>
-        </section>
-
-        <!-- COL 2: MATRIZ DE SINAIS + BPM / RUST LINK & OSC -->
-        <div class="mq-scroll-col">
-          <section class="mq-panel" style="flex:1;">
-            <div class="mq-panel-hdr">
-              <span class="mq-panel-title">Matriz de Sinais · Deck {editTarget}</span>
-              <button type="button" class="mq-btn mini" onclick={() => send('signalReset')}>Reset</button>
-            </div>
-            <div class="mq-panel-body">
-              <div class="mq-row">
-                <input class="mq-input" style="flex:1;" placeholder="nova variável (ex.: pulso)…" bind:value={newSignalName} />
-                <button
-                  type="button"
-                  class="mq-btn primary"
-                  onclick={() => {
-                    if (newSignalName.trim()) {
-                      send('signalAddRoute', { name: newSignalName.trim(), source: 'fft0' });
-                      newSignalName = '';
-                    }
-                  }}
-                >+ Add</button>
-              </div>
-              {#each st?.signals?.routes || [] as rt (rt.name)}
-                <div style="display:flex; flex-direction:column; gap:4px; padding:6px; border-radius:6px; background:var(--void); border:1px solid var(--line);">
-                  <div class="mq-row" style="justify-content:space-between;">
-                    <strong class="st-mono" style="font-size:11px;">{rt.name}</strong>
-                    <div class="mq-vu-track" style="max-width:140px;"><div class="mq-vu-fill" style="width:{Math.min(100, Math.round((rt.norm || 0) * 100))}%"></div></div>
-                    <span class="st-mono" style="font-size:10px; color:var(--gold);">{Number(rt.value || 0).toFixed(2)}</span>
-                    <button type="button" class="mq-btn mini danger" onclick={() => send('signalRemoveRoute', rt.name)}>×</button>
-                  </div>
-                  <div class="mq-row">
-                    <select class="mq-select" style="flex:1;" value={rt.source} onchange={(e) => send('signalUpdateRoute', { name: rt.name, patch: { source: (e.currentTarget as HTMLSelectElement).value } })}>
-                      {#each SIGNAL_SOURCES as [sid, slbl]}
-                        <option value={sid}>{slbl}</option>
-                      {/each}
-                    </select>
-                    <input type="number" class="mq-input" style="width:54px;" step="0.1" value={rt.gain} onchange={(e) => send('signalUpdateRoute', { name: rt.name, patch: { gain: Number((e.currentTarget as HTMLInputElement).value) } })} title="Ganho" />
-                  </div>
-                </div>
-              {/each}
-            </div>
-          </section>
-
-          <section class="mq-panel" style="flex:0 0 auto;">
-            <div class="mq-panel-hdr">
-              <span class="mq-panel-title">BPM Clock · Rust Native (OSC / Link)</span>
-            </div>
-            <div class="mq-panel-body">
-              <div class="mq-row">
-                <button type="button" class="mq-btn primary" style="flex:1;" onclick={() => send('tapTempo')}>Tap Tempo [T]</button>
-                <button type="button" class="mq-btn mini" onclick={() => send('setBpm', (st?.bpm || 120) - 1)}>-1</button>
-                <span class="mq-pill hdr">{Math.round(st?.bpm || 120)} BPM</span>
-                <button type="button" class="mq-btn mini" onclick={() => send('setBpm', (st?.bpm || 120) + 1)}>+1</button>
-              </div>
-              <div class="st-mono" style="font-size:10.5px; color:var(--muted);">
-                {#if isDesktop && nativeStatus?.loaded}
-                  🦀 Rust Native ON · OSC UDP :9000 (/maquinario/tbar, /maquinario/cut, /maquinario/bpm) · MIDI: {nativeStatus.midi ? 'Sim' : 'Simulado'} · Link: {nativeStatus.link ? 'Sim' : 'OFF'}
-                {:else}
-                  Web Mode · WebMIDI Nativo ativo (no app Desktop .exe, Rust ativa OSC UDP :9000 + Ableton Link + MIDI low-latency)
-                {/if}
-              </div>
-            </div>
-          </section>
-        </div>
-
-        <!-- COL 3: HARDWARE MIDI LEARN GLOBAL (SMC-MIXER SAFE!) -->
-        <section class="mq-panel">
-          <div class="mq-panel-hdr">
-            <span class="mq-panel-title">Hardware MIDI Learn Global</span>
-            <div class="mq-row">
-              <button
-                type="button"
-                class="mq-btn mini {st?.midi?.muted ? 'danger on' : 'pvw-active'}"
-                onclick={() => send('midiSetMuted', !st?.midi?.muted)}
-              >{st?.midi?.muted ? 'MIDI MUTE' : 'MIDI ON'}</button>
-              <button
-                type="button"
-                class="mq-btn mini danger"
-                onclick={() => { if (window.confirm('Zerar todos os mapeamentos MIDI Hardware? (Virtual MIDI e XY Pad não são afetados)')) send('midiClearAll'); }}
-              >Zerar Todos</button>
-            </div>
-          </div>
-          <div class="mq-panel-body">
-            {#if st?.midi?.learningKey}
-              <div style="padding:7px 9px; border-radius:6px; background:rgba(176,138,247,0.18); border:1px solid var(--purple); display:flex; justify-content:space-between; align-items:center;">
-                <span class="st-mono" style="color:var(--ink);">AGUARDANDO KNOB/FADER → {st.midi.learningLabel}</span>
-                <button type="button" class="mq-btn mini danger" onclick={() => send('midiLearnCancel')}>Cancelar</button>
-              </div>
-            {/if}
-
-            <div class="mq-row" style="gap:4px;">
-              <button type="button" class="mq-btn mini" onclick={() => send('midiLearnStart', { targetKey: 'mixer:tbar', label: 'Mixer T-Bar A↔B' })}>+CC T-Bar</button>
-              <button type="button" class="mq-btn mini" onclick={() => send('midiLearnStart', { targetKey: 'master:dimmer', label: 'Master Dimmer' })}>+CC Dimmer</button>
-              <button type="button" class="mq-btn mini" onclick={() => send('midiRefreshPorts')}>↻ Portas ({st?.midi?.ports?.length || 0})</button>
-            </div>
-
-            <!-- Active Hardware Bindings -->
-            <div class="st-mono" style="font-size:10px; color:var(--gold);">MAPEAMENTOS ATIVOS ({st?.midi?.bindings?.length || 0})</div>
-            {#if (st?.midi?.bindings || []).length === 0}
-              <div class="st-muted">Nenhum CC hardware mapeado (100% seguro ao plugar seu SMC-Mixer!). Clique em <code>+CC</code> em qualquer slider para mapear.</div>
-            {:else}
-              {#each st.midi.bindings as b (b.id)}
-                <div class="mq-track-row">
-                  <span class="st-pill ok">Ch{b.channel} CC{b.cc}</span>
-                  <span class="mq-track-name">{b.label}</span>
-                  <button type="button" class="mq-btn mini danger" onclick={() => send('midiUnbind', b.id)}>×</button>
-                </div>
-              {/each}
-            {/if}
-
-            <!-- Live MIDI Monitor -->
-            <div class="st-mono" style="font-size:10px; color:var(--muted); margin-top:6px;">MONITOR MIDI AO VIVO</div>
-            <div style="display:flex; flex-direction:column; gap:2px; max-height:140px; overflow-y:auto; padding:6px; border-radius:6px; background:var(--void); border:1px solid var(--line); font-family:var(--mono); font-size:10px;">
-              {#if (st?.midi?.monitor || []).length === 0}
-                <span class="st-muted">Mova um fader/knob no controlador para testar aqui…</span>
-              {:else}
-                {#each st.midi.monitor as ev (ev.ts + '-' + ev.cc)}
-                  <div>{ev.source} · Ch{ev.channel} · <strong>CC{ev.cc}</strong> = {ev.value}</div>
-                {/each}
-              {/if}
-            </div>
-          </div>
-        </section>
-      </div>
-    {/if}
-
-    <!-- ─── TAB 5: BIBLIOTECA & SETS ──────────────────────────────────────── -->
-    {#if activeTab === 'library'}
+    {#if activeTab === 'library' && !showAllMode}
       <div class="mq-grid-1">
         <ScenesLibraryTab
           onOpenSaveModal={(mode) => { saveModalInitialAction = mode; saveModalOpen = true; }}
           onOpenBackups={() => { expandedModalFocus = 'backups'; expandedModalOpen = true; }}
         />
       </div>
+    {:else}
+      <div class="cockpit-scroll">
+        {#if widePanels.length > 0}
+          <div class="cockpit-wide-row">
+            {#each widePanels as p (p.id)}
+              <PanelShell id={p.id} idx={p.idx} label={p.label} colIndex={0}>
+                {@render renderPanelContent(p.id)}
+              </PanelShell>
+            {/each}
+          </div>
+        {/if}
+
+        <div class="cockpit-grid {effectiveColClass}">
+          {#each visibleCols as col (col.colIndex)}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div
+              class="cockpit-col {dragOverCol === col.colIndex ? 'drag-over' : ''}"
+              ondragover={(e) => {
+                if (workspace.locked || !workspace.draggedId) return;
+                e.preventDefault();
+                dragOverCol = col.colIndex;
+              }}
+              ondragleave={() => { if (dragOverCol === col.colIndex) dragOverCol = null; }}
+              ondrop={(e) => {
+                if (workspace.locked || !workspace.draggedId) return;
+                e.preventDefault();
+                dragOverCol = null;
+                workspace.movePanel(workspace.draggedId, col.colIndex, null, false);
+                workspace.draggedId = null;
+              }}
+            >
+              {#each col.items as p (p.id)}
+                <PanelShell id={p.id} idx={p.idx} label={p.label} colIndex={col.colIndex}>
+                  {@render renderPanelContent(p.id)}
+                </PanelShell>
+              {/each}
+            </div>
+          {/each}
+        </div>
+      </div>
     {/if}
   </main>
 </div>
 
-<!-- ═══ GLOBAL MODALS & CLICK-TO-MODULATE POPOVER ══════════════════════════ -->
+<!-- ═══ GLOBAL MODALS & POPOVERS ═══════════════════════════════════════════ -->
+<LayoutPopover />
 <SaveSceneModal bind:open={saveModalOpen} initialAction={saveModalInitialAction} />
 <SetlistExpandedModal
   bind:open={expandedModalOpen}
@@ -1412,6 +1233,7 @@
   onQueueDeckB={(idx) => send('loadTrack', { deck: 'B', index: idx })}
   onOpenSaveModal={(mode) => { saveModalInitialAction = mode; saveModalOpen = true; }}
 />
+
 {#if modPopover.open}
   <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
   <div

@@ -200,9 +200,16 @@ export function createCameraAdapter({
     }
   }
 
+  function safeDims() {
+    if (typeof getDimensions === "function") {
+      try { return getDimensions() || { w: 1280, h: 720 } } catch {}
+    }
+    return { w: 1280, h: 720 }
+  }
+
   function ensureCanvas() {
     if (canvas || typeof document === "undefined") return
-    const { w, h } = getDimensions()
+    const { w, h } = safeDims()
     canvas = document.createElement("canvas")
     canvas.width = w
     canvas.height = h
@@ -220,7 +227,7 @@ export function createCameraAdapter({
     const want = Boolean(direct)
     if (want === directVisible) return
     directVisible = want
-    const { w, h } = getDimensions()
+    const { w, h } = safeDims()
     if (canvas) {
       if (want) {
         canvas.style.cssText =
@@ -232,7 +239,9 @@ export function createCameraAdapter({
           ` width:${w}px; height:${h}px;`
       }
     }
-    rendererDomElement.style.visibility = want ? "hidden" : "visible"
+    if (rendererDomElement && rendererDomElement.style) {
+      rendererDomElement.style.visibility = want ? "hidden" : "visible"
+    }
   }
 
   async function refreshDevices() {

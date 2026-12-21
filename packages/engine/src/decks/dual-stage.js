@@ -86,7 +86,12 @@ export function createDualStage({
   const bpmClock = createBpmClock()
   const perfMonitor = createPerfMonitor({ windowMs: 1000 })
   const masterSignalBus = createSignalBus({ audioHub, bpmClock })
-  const cameraAdapter = createCameraAdapter({ signalBus: masterSignalBus })
+  const cameraAdapter = createCameraAdapter({
+    signalBus: masterSignalBus,
+    getDimensions: () => ({ w: pgmWidth, h: pgmHeight }),
+    rendererDomElement: renderer.domElement,
+    isDirectAllowed: () => false,
+  })
 
   // CC table shared for Virtual MIDI & hardware controllers
   const ccValues = new Float32Array(128)
@@ -232,14 +237,17 @@ export function createDualStage({
   }
 
   function autoFadeToB(durationMs = 650, onDone = null) {
-    if (mixer.mix >= 0.995) {
-      const info = swapDecks()
-      if (typeof onDone === "function") onDone(info)
+    // Support BOTH directions seamlessly!
+    // If T-Bar is already on Deck B (>= 0.5), fade smoothly BACK to Deck A (1 -> 0) without trapping A!
+    if (mixer.mix >= 0.5) {
+      mixer.startAutoFade(0.0, durationMs, () => {
+        if (typeof onDone === "function") onDone({ swapped: false, toDeck: "A" })
+      })
       return true
     }
     mixer.startAutoFade(1.0, durationMs, () => {
       const info = swapDecks()
-      if (typeof onDone === "function") onDone(info)
+      if (typeof onDone === "function") onDone({ ...info, swapped: true, toDeck: "B" })
     })
     return true
   }

@@ -65,6 +65,7 @@ function writeLocalJson(key, value) {
 
 export async function mountMaquinarioStage({
   pgmCanvas,
+  deckACanvas = null,
   pvwCanvas = null,
   width = 1280,
   height = 720,
@@ -240,6 +241,14 @@ export async function mountMaquinarioStage({
       return false
     }
     const dk = stage.getDeck(deckOverride || stage.editTarget)
+    if (targetKey.startsWith("cc:")) {
+      const ccNum = parseInt(targetKey.slice(3), 10)
+      if (Number.isFinite(ccNum)) {
+        dk.setDeckCC(ccNum, Math.round(n * 127))
+        return true
+      }
+      return false
+    }
     if (targetKey.startsWith("fx:")) {
       // Check active FX params on edited deck
       const parts = targetKey.split(":")
@@ -330,32 +339,33 @@ export async function mountMaquinarioStage({
     } catch {}
   }
 
-  // ─── Lightweight 2D context for live Deck B PVW mirror ────────────────────
-  const pvwCtx = pvwCanvas ? pvwCanvas.getContext("2d") : null
-  let pvwBuf = null
-  let pvwImgData = null
-  let pvwW = 0
-  let pvwH = 0
-
-  function blitDeckBToPreview() {
-    if (!pvwCanvas || !pvwCtx) return
-    const W = Math.max(160, Math.min(480, pvwCanvas.width || 320))
-    const H = Math.max(90, Math.min(270, pvwCanvas.height || 180))
-    if (W !== pvwW || H !== pvwH || !pvwBuf) {
-      pvwW = W
-      pvwH = H
-      pvwBuf = new Uint8Array(W * H * 4)
-      pvwImgData = pvwCtx.createImageData(W, H)
+  // ─── Lightweight 2D mirror blitters so Deck A and Deck B ALWAYS animate live
+  function makeDeckBlitter(canvasEl, deckId) {
+    const ctx2d = canvasEl ? canvasEl.getContext("2d") : null
+    let imgData = null
+    let curW = 0
+    let curH = 0
+    return function blit() {
+      if (!canvasEl || !ctx2d) return
+      const W = Math.max(160, Math.min(480, canvasEl.width || 320))
+      const H = Math.max(90, Math.min(270, canvasEl.height || 180))
+      if (W !== curW || H !== curH || !imgData) {
+        curW = W
+        curH = H
+        imgData = ctx2d.createImageData(W, H)
+      }
+      const px = stage.readDeckPixels(deckId, W, H)
+      const dst = imgData.data
+      const rowBytes = W * 4
+      for (let y = 0; y < H; y++) {
+        const srcOff = (H - 1 - y) * rowBytes
+        dst.set(px.subarray(srcOff, srcOff + rowBytes), y * rowBytes)
+      }
+      ctx2d.putImageData(imgData, 0, 0)
     }
-    const px = stage.readDeckPixels("B", W, H)
-    const dst = pvwImgData.data
-    const rowBytes = W * 4
-    for (let y = 0; y < H; y++) {
-      const srcOff = (H - 1 - y) * rowBytes
-      dst.set(px.subarray(srcOff, srcOff + rowBytes), y * rowBytes)
-    }
-    pvwCtx.putImageData(pvwImgData, 0, 0)
   }
+  const blitDeckAToPreview = makeDeckBlitter(deckACanvas, "A")
+  const blitDeckBToPreview = makeDeckBlitter(pvwCanvas, "B")
 
   function captureThumbnail(deckId = stage.editTarget) {
     try {
@@ -944,9 +954,14 @@ export async function mountMaquinarioStage({
         break
       case "autoFade": {
         const ms = Number((payload && payload.durationMs) || payload || 650)
-        stage.autoFadeToB(ms, () => {
-          afterSwapUpdateIndices()
-          toast(`AUTO-FADE → NO AR: ${stage.deckA.entry?.name || ""}`, "blue")
+        stage.autoFadeToB(ms, info => {
+          if (info && info.swapped) {
+            afterSwapUpdateIndices()
+            toast(`AUTO-FADE → NO AR: ${stage.deckA.entry?.name || ""}`, "blue")
+          } else {
+            toast(`AUTO-FADE → DECK A: ${stage.deckA.entry?.name || ""}`, "blue")
+            emitState(true)
+          }
         })
         emitState(true)
         break
@@ -1293,7 +1308,18 @@ export async function mountMaquinarioStage({
       case "cameraSelectDevice":
         activeCameraDeviceId = String(payload || "")
         if (stage.cameraAdapter) {
-          stage.cameraAdapter.start(activeCameraDeviceId || undefined).then(() => emitState(true)).catch(() => {})
+          stage.cameraAdapter.start(activeCameraDeviceId || undefined).then(ok => {
+            if (ok) {
+              refreshCameraDevices()
+              toast(`CÂMERA ATIVA: ${stage.cameraAdapter.status || "ok"}`, "blue")
+            } else {
+              toast(`ERRO NA CÂMERA: ${stage.cameraAdapter.status || "verifique permissão"}`, "red")
+            }
+            emitState(true)
+          }).catch(err => {
+            toast(`ERRO NA CÂMERA: ${err?.message || err}`, "red")
+            emitState(true)
+          })
         }
         emitState(true)
         break
@@ -1357,11 +1383,29 @@ export async function mountMaquinarioStage({
         stage.audioHub.refreshDevices().then(() => emitState(true))
         break
 
-      // ─── Virtual MIDI + Hardware MIDI Learn ───────────────────────────────
+      // ─── Virtual MIDI + Per-Deck Legacy `_cc()` + Hardware MIDI Learn ─────
+      case "scriptCCSet":
+        if (payload && typeof payload === "object") {
+          dk.setDeckCC(Number(payload.cc), Number(payload.value ?? 0))
+          emitState()
+        }
+        break
+      case "scriptCCWake":
+        dk.wakeScriptCCs()
+        toast(`⚡ DECK ${dk.id}: CONTROLES DO SCRIPT ATIVADOS`, "purple")
+        emitState(true)
+        break
+      case "scriptCCReset":
+        dk.resetScriptCCs()
+        toast(`↺ DECK ${dk.id}: CONTROLES DO SCRIPT ZERADOS`, "blue")
+        emitState(true)
+        break
       case "virtualMidiCC":
         if (payload && typeof payload === "object") {
           const val127 = Number(payload.value ?? 64)
-          handleIncomingMidiCC(1, Number(payload.cc ?? 0), val127, "Virtual MIDI", true)
+          const ccNum = Number(payload.cc ?? 0)
+          dk.setDeckCC(ccNum, val127)
+          handleIncomingMidiCC(1, ccNum, val127, "Virtual MIDI", true)
           if (payload.targetKey) applyParamByTargetKey(payload.targetKey, val127 / 127, payload.deck)
         }
         break
@@ -1370,7 +1414,10 @@ export async function mountMaquinarioStage({
           for (const item of payload) {
             if (!item) continue
             const v127 = Number(item.value ?? 64)
-            handleIncomingMidiCC(1, Number(item.cc ?? 0), v127, "Virtual MIDI", true)
+            const ccNum = Number(item.cc ?? 0)
+            const tdk = stage.getDeck(item.deck || stage.editTarget)
+            tdk.setDeckCC(ccNum, v127)
+            handleIncomingMidiCC(1, ccNum, v127, "Virtual MIDI", true)
             if (item.targetKey) applyParamByTargetKey(item.targetKey, v127 / 127, item.deck)
           }
           emitState()
@@ -1656,9 +1703,10 @@ export async function mountMaquinarioStage({
     const dt = Math.min(100, Math.max(1, now - lastFrameTs))
     lastFrameTs = now
     stage.step(dt)
-    if (pvwCanvas && now - lastPvwBlitTs >= 50) {
+    if (now - lastPvwBlitTs >= 33) {
       lastPvwBlitTs = now
-      blitDeckBToPreview()
+      if (deckACanvas) blitDeckAToPreview()
+      if (pvwCanvas) blitDeckBToPreview()
     }
     emitState(false)
   }

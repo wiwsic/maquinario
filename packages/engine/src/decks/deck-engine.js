@@ -14,6 +14,7 @@ import { createSignalBus } from "../signal-bus.js"
 import { createLayerCompositor } from "../core/layer-compositor.js"
 import { compileP5SketchSource } from "../sources/p5-adapter.js"
 import { compileThreeSketchSource } from "../sources/three-adapter.js"
+import { extractHydraCCs, extractP5CCs } from "../virtual-midi.js"
 import { createPipelineRenderTarget } from "./hdr-targets.js"
 import { createPostFxRunner } from "./postfx-runner.js"
 import { createPhysarumRunner } from "./physarum-runner.js"
@@ -45,7 +46,7 @@ export function createDeckEngine({
   const dummyTex = makeDummyTexture()
   let slotId = id === "B" ? "B" : "A"
 
-  // Isolated per-deck SignalBus, PostFxRunner (16-bit) and Scene LayerCompositor
+  // Isolated per-deck SignalBus, PostFxRunner (16-bit), CC table and Scene LayerCompositor
   const signalBus = createSignalBus({ audioHub, bpmClock })
   const postFx = createPostFxRunner({ halfFloat, keyPrefix: "fx" })
   const layers = createLayerCompositor({
@@ -55,6 +56,55 @@ export function createDeckEngine({
     resolveAssetUrl,
   })
   const physarum = createPhysarumRunner({ signalBus, halfFloat })
+
+  // Per-deck isolated CC values (0..1) so Deck A and Deck B legacy Hydra `_cc()` / p5 `cc()`
+  // scripts NEVER collide with each other!
+  const deckCCValues = new Float32Array(128)
+  const deckCCTouched = new Uint8Array(128)
+  let scriptCCDefs = [] // Auto-detected `_cc(N)` / `cc(N)` controls from active script
+  let scriptCCWoken = false
+
+  function readDeckCC(idx) {
+    const i = Math.max(0, Math.min(127, Math.round(Number(idx) || 0)))
+    if (deckCCTouched[i]) return deckCCValues[i]
+    const g = typeof getCC === "function" ? Number(getCC(i)) : 0
+    return Number.isFinite(g) ? g : 0
+  }
+
+  function setDeckCC(idx, val127) {
+    const i = Math.max(0, Math.min(127, Math.round(Number(idx) || 0)))
+    const norm = Math.max(0, Math.min(1, Number(val127) / 127))
+    deckCCValues[i] = norm
+    deckCCTouched[i] = 1
+    signalBus.setMidiCC(i, norm)
+  }
+
+  function wakeScriptCCs() {
+    for (const def of scriptCCDefs) {
+      const w = typeof def.wakeVal === "number" ? def.wakeVal : 64
+      setDeckCC(def.cc, w)
+    }
+    scriptCCWoken = true
+  }
+
+  function resetScriptCCs() {
+    for (const def of scriptCCDefs) {
+      const d = typeof def.defaultVal === "number" ? def.defaultVal : 0
+      setDeckCC(def.cc, d)
+    }
+    scriptCCWoken = false
+  }
+
+  function getScriptCCsSnapshot() {
+    return scriptCCDefs.map(def => {
+      const norm = readDeckCC(def.cc)
+      return {
+        ...def,
+        norm,
+        value127: Math.round(norm * 127),
+      }
+    })
+  }
 
   // Quad blit helper for 2D canvas textures (Hydra / p5 / Camera) → 16-bit sourceRT
   const blitMat = new THREE.ShaderMaterial({
@@ -116,30 +166,79 @@ export function createDeckEngine({
     try {
       if (typeof synth.hush === "function") synth.hush()
     } catch {}
+    // Reset synth.speed to neutral 1.0 before evaluating new patch
+    try { synth.speed = 1.0 } catch {}
+
+    // Auto-discover ALL legacy `_cc(N)` controls from this Hydra script (Película / CHAOS / Base!)
+    scriptCCDefs = extractHydraCCs(codeStr)
+    deckCCValues.fill(0)
+    deckCCTouched.fill(0)
+    scriptCCWoken = false
+    if (scriptCCDefs.length > 0) {
+      // Auto-wake legacy `_cc()` scripts with their musical defaults so CHAOS1..4, ENTIDADE,
+      // NEON1, TRIANGLES1, SIGNAL1 render alive & controllable immediately!
+      wakeScriptCCs()
+    }
 
     const hydraAudio = (audioHub && audioHub.hydraAudio) || {
       fft: [0, 0, 0, 0, 0],
       setBins() {}, setScale() {}, setSmooth() {}, setCutoff() {}, show() {}, hide() {},
     }
-    const ccFn = (idx, scale = 1, offset = 0) => () => getCC(idx) * scale + offset
-    const scopeKeys = [
-      "osc", "noise", "voronoi", "shape", "gradient", "src", "solid",
-      "o0", "o1", "o2", "o3", "s0", "s1", "s2", "s3",
-      "render", "hush", "setResolution", "speed", "bpm", "time", "update",
-      "width", "height", "mouse",
-      "a", "vj", "cc",
-    ]
-    const scopeVals = [
-      synth.osc, synth.noise, synth.voronoi, synth.shape, synth.gradient, synth.src, synth.solid,
-      synth.o0, synth.o1, synth.o2, synth.o3, synth.s0, synth.s1, synth.s2, synth.s3,
-      synth.render, synth.hush, synth.setResolution, synth.speed, synth.bpm, synth.time, synth.update,
-      width, height, { x: 0, y: 0 },
-      hydraAudio, signalBus, ccFn,
-    ]
+    // Live `_cc(idx, channel)` returning normalized 0..1 (exact hydra-midi.js contract!)
+    const _ccFn = (idx, _ch = 0) => readDeckCC(idx)
+    // Function-style `cc(idx, scale, offset)` returning thunk `() => val`
+    const ccFn = (idx, scale = 1, offset = 0) => () => readDeckCC(idx) * scale + offset
+    const makeABin = i => (scale = 1, offset = 0) => () => (hydraAudio.fft[i] || 0) * scale + offset
+    const midiShim = {
+      start() {},
+      show() {},
+      hide() {},
+      cc: ccFn,
+      _cc: _ccFn,
+    }
+
+    // Use a live scope object with getters/setters so `time` ALWAYS advances live
+    // and `speed = 0.25` in legacy scripts updates THIS deck's `synth.speed`!
+    const scope = {
+      osc: synth.osc,
+      noise: synth.noise,
+      voronoi: synth.voronoi,
+      shape: synth.shape,
+      gradient: synth.gradient,
+      src: synth.src,
+      solid: synth.solid,
+      o0: synth.o0, o1: synth.o1, o2: synth.o2, o3: synth.o3,
+      s0: synth.s0, s1: synth.s1, s2: synth.s2, s3: synth.s3,
+      render: synth.render,
+      hush: synth.hush,
+      setResolution: synth.setResolution,
+      update: synth.update,
+      get speed() { return synth.speed },
+      set speed(v) { const n = Number(v); if (Number.isFinite(n)) synth.speed = n },
+      get bpm() { return synth.bpm },
+      set bpm(v) { const n = Number(v); if (Number.isFinite(n)) synth.bpm = n },
+      get time() { return synth.time },
+      width,
+      height,
+      mouse: { x: 0, y: 0 },
+      a: hydraAudio,
+      a0: makeABin(0), a1: makeABin(1), a2: makeABin(2), a3: makeABin(3), a4: makeABin(4),
+      vj: signalBus,
+      _cc: _ccFn,
+      cc: ccFn,
+      midi: midiShim,
+    }
     try {
-      const fn = new Function(...scopeKeys, codeStr)
-      fn(...scopeVals)
+      const fn = new Function("scope", `with (scope) {\n${codeStr}\n}`)
+      fn(scope)
       activeCode = codeStr
+      // Expose a universal Speed slider for any Hydra script that doesn't declare its own speed param
+      const existing = signalBus.getSceneParamsList()
+      const hasSpeedParam = existing.some(p => /vel|speed/i.test(p.name || p.label || ""))
+      if (!hasSpeedParam) {
+        const initSpd = Number.isFinite(synth.speed) ? Math.max(0.05, Math.min(3.0, synth.speed)) : 1.0
+        signalBus.param("hydraSpeed", { label: "Velocidade Hydra", min: 0.05, max: 3.0, step: 0.05, value: initSpd })
+      }
       return { ok: true, error: "" }
     } catch (err) {
       return { ok: false, error: (err && err.message) || String(err) }
@@ -183,10 +282,17 @@ export function createDeckEngine({
 
     const env = {
       vj: signalBus,
-      cc: (idx, scale = 1, offset = 0) => getCC(idx) * scale + offset,
+      _cc: idx => readDeckCC(idx),
+      cc: (idx, scale = 1, offset = 0) => readDeckCC(idx) * scale + offset,
       width,
       height,
     }
+    const rawCodeSrc = typeof sketchOrCode === "string" ? sketchOrCode : (createFn ? createFn.toString() : "")
+    scriptCCDefs = extractP5CCs(rawCodeSrc)
+    deckCCValues.fill(0)
+    deckCCTouched.fill(0)
+    scriptCCWoken = false
+    if (scriptCCDefs.length > 0) wakeScriptCCs()
     try {
       p5Inst = new window.p5(p => {
         const prevCreate = p.createCanvas.bind(p)
@@ -277,9 +383,14 @@ export function createDeckEngine({
     outputRT = createPipelineRenderTarget(W, H, { halfFloat })
     layers.resize(W, H)
     if (hydraReady && hydraInst && hydraCanvas) {
-      hydraCanvas.width = W
-      hydraCanvas.height = H
       try { hydraInst.setResolution(W, H) } catch {}
+      if (hydraCanvas.width !== W) hydraCanvas.width = W
+      if (hydraCanvas.height !== H) hydraCanvas.height = H
+      if (hydraTex) hydraTex.dispose()
+      hydraTex = new THREE.CanvasTexture(hydraCanvas)
+      hydraTex.minFilter = THREE.LinearFilter
+      hydraTex.magFilter = THREE.LinearFilter
+      hydraTex.generateMipmaps = false
     }
     if (p5Inst && typeof p5Inst.resizeCanvas === "function") {
       try { p5Inst.resizeCanvas(W, H) } catch {}
@@ -301,6 +412,8 @@ export function createDeckEngine({
     signalBus.clearSceneParams()
     signalBus.clearParamMods()
     postFx.resetAllParams()
+    scriptCCDefs = []
+    scriptCCWoken = false
 
     if (!entry) {
       engineType = "media"
@@ -498,6 +611,10 @@ export function createDeckEngine({
 
     if (engineType === "hydra" && hydraReady && hydraInst && hydraTex) {
       try {
+        const spdParam = signalBus.getSceneParamsList().find(p => p.name === "hydraSpeed")
+        if (spdParam && hydraInst.synth) {
+          hydraInst.synth.speed = signalBus.paramVal("hydraSpeed", spdParam.value)
+        }
         hydraInst.tick(dtMs)
         hydraTex.needsUpdate = true
       } catch {}
@@ -595,6 +712,8 @@ export function createDeckEngine({
       fxParams: postFx.getParamsList(null, signalBus),
       fxColors: postFx.getColors(),
       sceneParams: signalBus.getSceneParamsList(),
+      scriptCCs: getScriptCCsSnapshot(),
+      scriptCCWoken,
       paramMods: signalBus.getAllParamMods(),
       signalRoutes: typeof signalBus.getRoutesSnapshot === "function" ? signalBus.getRoutesSnapshot() : signalBus.routes || [],
       layers: layers.getSnapshotState(),
@@ -661,6 +780,10 @@ export function createDeckEngine({
     physarum,
     get activeModeId() { return activeModeId },
     setActiveModeId(id) { activeModeId = String(id || "") },
+    setDeckCC,
+    wakeScriptCCs,
+    resetScriptCCs,
+    getScriptCCsSnapshot,
     setSlotId,
     loadScene,
     captureRenderState,
