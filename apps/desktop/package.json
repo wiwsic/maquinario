@@ -1,18 +1,22 @@
 {
   "name": "@maquinario/desktop",
   "version": "0.1.0",
+  "author": "Maquinário Contributors",
   "description": "Maquinário Desktop — Electron Multi-Monitor VJ Workstation + Rust Native Bridge",
   "private": true,
   "type": "module",
   "main": "main.mjs",
   "scripts": {
     "dev": "electron .",
-    "dist:win": "electron-builder --win --config electron-builder.yml",
-    "dist:mac": "electron-builder --mac --config electron-builder.yml",
-    "dist:linux": "electron-builder --linux --config electron-builder.yml"
+    "prepare-pack": "node prepare-pack.mjs",
+    "dist:win": "node prepare-pack.mjs && electron-builder --win --config electron-builder.yml --publish never",
+    "dist:mac": "node prepare-pack.mjs && electron-builder --mac --config electron-builder.yml --publish never",
+    "dist:linux": "node prepare-pack.mjs && electron-builder --linux --config electron-builder.yml --publish never",
+    "pack:dir": "node prepare-pack.mjs && electron-builder --dir --config electron-builder.yml --publish never"
   },
   "devDependencies": {
-    "electron": "^33.2.0",
-    "electron-builder": "^25.1.8"
+    "app-builder-bin": "4.0.0",
+    "electron": "33.4.11",
+    "electron-builder": "25.1.8"
   }
 }

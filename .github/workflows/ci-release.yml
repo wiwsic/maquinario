@@ -19,9 +19,14 @@ jobs:
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
       - run: npm ci
+      - name: Test & Compile Rust Native Addon (napi-rs)
+        run: |
+          cd packages/native
+          cargo test
+          cargo build --release
+          cp target/release/libmaquinario_native.so maquinario-native.node
       - run: npm run build
       - run: npm test
-      - run: cd packages/native && cargo test
 
   release-desktop:
     name: Build Desktop (${{ matrix.os }})
@@ -63,4 +68,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: maquinario-${{ matrix.os }}
-          path: release/*
+          path: |
+            release/*.exe
+            release/*.dmg
+            release/*.AppImage
+            release/*.deb
+          if-no-files-found: warn

@@ -1,20 +1,22 @@
 appId: io.maquinario.studio
-productName: Maquinário
+productName: Maquinario
+electronVersion: "33.4.11"
 copyright: Copyright © 2026 Maquinário Contributors
 directories:
   output: ../../release
+asar: true
 files:
   - main.mjs
   - preload.cjs
   - package.json
-  - from: ../web
-    to: ../web
-    filter:
-      - "**/*"
+  - "server/**"
+extraResources:
+  - from: ../web/public
+    to: public
   - from: ../../presets
-    to: ../../presets
-    filter:
-      - "**/*"
+    to: presets
+  - from: ../../packages/native/maquinario-native.node
+    to: native/maquinario-native.node
 win:
   target:
     - target: nsis
@@ -29,6 +31,7 @@ nsis:
   createDesktopShortcut: true
 mac:
   category: public.app-category.video
+  identity: null
   target:
     - target: dmg
       arch:

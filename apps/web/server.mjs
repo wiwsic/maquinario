@@ -173,8 +173,16 @@ function safeResolve(baseDir, relPath) {
   return abs.startsWith(baseDir) ? abs : null
 }
 
-export async function startMaquinarioServer({ port = Number(process.env.PORT || 8124), host = "127.0.0.1", dataDir = "" } = {}) {
+export async function startMaquinarioServer({
+  port = Number(process.env.PORT || 8124),
+  host = "127.0.0.1",
+  dataDir = "",
+  publicDir = PUBLIC_DIR,
+  presetsDir = PRESETS_DIR,
+} = {}) {
   const userData = await ensureUserDataLayout(dataDir)
+  const resolvedPublicDir = resolve(publicDir)
+  const resolvedPresetsDir = resolve(presetsDir)
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -203,7 +211,7 @@ export async function startMaquinarioServer({ port = Number(process.env.PORT || 
 
       // Open-source read-only presets (/presets/*)
       if (p.startsWith("/presets/")) {
-        const abs = safeResolve(PRESETS_DIR, p.slice("/presets/".length))
+        const abs = safeResolve(resolvedPresetsDir, p.slice("/presets/".length))
         if (abs && (await serveStaticFile(req, res, abs))) return
       }
 
@@ -214,7 +222,7 @@ export async function startMaquinarioServer({ port = Number(process.env.PORT || 
       }
 
       // Built static apps (/console/*, /stage/*)
-      const pubAbs = safeResolve(PUBLIC_DIR, p.replace(/^\/+/, ""))
+      const pubAbs = safeResolve(resolvedPublicDir, p.replace(/^\/+/, ""))
       if (pubAbs && (await serveStaticFile(req, res, pubAbs))) return
 
       res.writeHead(404, { ...BASE_HEADERS, "Content-Type": "text/plain; charset=utf-8" })

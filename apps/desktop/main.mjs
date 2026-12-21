@@ -14,12 +14,21 @@
 //     para MIDI hot-plug, OSC, Ableton Link e Spout2/Syphon.
 // ═══════════════════════════════════════════════════════════════════════════
 import { app, BrowserWindow, ipcMain, powerSaveBlocker, screen, shell } from "electron"
+import { createRequire } from "node:module"
+import { existsSync } from "node:fs"
 import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
-import { startMaquinarioServer } from "../web/server.mjs"
+import { fileURLToPath, pathToFileURL } from "node:url"
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
+const require = createRequire(import.meta.url)
 const PRELOAD_PATH = join(__dirname, "preload.cjs")
+
+async function loadServerModule() {
+  const packagedPath = join(__dirname, "server", "server.mjs")
+  const devPath = join(__dirname, "..", "web", "server.mjs")
+  const chosen = existsSync(packagedPath) ? packagedPath : devPath
+  return import(pathToFileURL(chosen).href)
+}
 
 // ─── 1. Performance & Anti-Throttling GPU Flags (MUST run before ready!) ────
 app.commandLine.appendSwitch("disable-renderer-backgrounding")
@@ -43,6 +52,14 @@ let nativeAddon = null
 
 async function tryLoadNativeAddon() {
   try {
+    if (app.isPackaged) {
+      const packagedNode = join(process.resourcesPath, "native", "maquinario-native.node")
+      if (existsSync(packagedNode)) {
+        nativeAddon = require(packagedNode)
+        console.log("[maquinario/desktop] Addon Rust empacotado carregado:", nativeAddon.getCapabilities ? nativeAddon.getCapabilities() : "ok")
+        return
+      }
+    }
     const mod = await import("@maquinario/native")
     nativeAddon = mod.default || mod
     console.log("[maquinario/desktop] Addon Rust nativo carregado:", nativeAddon.getCapabilities ? nativeAddon.getCapabilities() : "ok")
@@ -278,7 +295,16 @@ app.whenReady().then(async () => {
   powerBlockerId = powerSaveBlocker.start("prevent-display-sleep")
 
   await tryLoadNativeAddon()
-  serverInfo = await startMaquinarioServer({ port: 0, host: "127.0.0.1" })
+  const { startMaquinarioServer } = await loadServerModule()
+  const serverOpts = app.isPackaged
+    ? {
+        port: 0,
+        host: "127.0.0.1",
+        publicDir: join(process.resourcesPath, "public"),
+        presetsDir: join(process.resourcesPath, "presets"),
+      }
+    : { port: 0, host: "127.0.0.1" }
+  serverInfo = await startMaquinarioServer(serverOpts)
   console.log(`[maquinario/desktop] Servidor embarcado em ${serverInfo.url} (UserData: ${serverInfo.userData.root})`)
 
   registerIpcHandlers()
