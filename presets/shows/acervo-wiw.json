@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "acervo-wiw",
+  "name": "Acervo WiW · fxhash & Versum (18 Obras)",
+  "config": {
+    "hydraScale": 0.65,
+    "crossfadeMs": 280,
+    "bpm": 120,
+    "manualSaveOnly": true
+  },
+  "tracks": [
+    { "sceneId": "wiw-01-paralelas",   "name": "01 · PARALELAS.1",     "type": "hydra", "script": "WIW_01_PARALELAS",   "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "wiw-02-cubos",       "name": "02 · CUBOS.2",         "type": "hydra", "script": "WIW_02_CUBOS",       "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "wiw-03-reconectar",  "name": "03 · RECONECTAR.3",    "type": "hydra", "script": "WIW_03_RECONECTAR",  "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "wiw-04-placas",      "name": "04 · PLACAS.4",        "type": "hydra", "script": "WIW_04_PLACAS",      "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "wiw-05-aurora",      "name": "05 · AURORA.5",        "type": "hydra", "script": "WIW_05_AURORA",      "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "wiw-06-escadas",     "name": "06 · ESCADAS.6",       "type": "hydra", "script": "WIW_06_ESCADAS",     "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "wiw-07-ondas",       "name": "07 · ONDAS.7",         "type": "hydra", "script": "WIW_07_ONDAS",       "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "wiw-08-tempo",       "name": "08 · TEMPO.8",         "type": "hydra", "script": "WIW_08_TEMPO",       "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "wiw-09-deserto",     "name": "09 · DESERTO.9",       "type": "hydra", "script": "WIW_09_DESERTO",     "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "wiw-10-antimateria", "name": "10 · ANTIMATÉRIA.10",  "type": "hydra", "script": "WIW_10_ANTIMATERIA", "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "wiw-11-neurose",     "name": "11 · NEUROSE.11",      "type": "hydra", "script": "WIW_11_NEUROSE",     "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "wiw-12-anomalia",    "name": "12 · ANOMALIA.12",     "type": "hydra", "script": "WIW_12_ANOMALIA",    "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "wiw-13-detalhe",     "name": "13 · DETALHE.13",      "type": "hydra", "script": "WIW_13_DETALHE",     "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "wiw-14-estruturas",  "name": "14 · ESTRUTURAS.14",   "type": "p5",    "script": "WIW_14_ESTRUTURAS",  "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "wiw-15-sistemas",    "name": "15 · SISTEMAS.15",     "type": "p5",    "script": "WIW_15_SISTEMAS",    "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "wiw-16-construto",   "name": "16 · CONSTRUTO-1",     "type": "hydra", "script": "WIW_16_CONSTRUTO",   "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "wiw-17-bios",        "name": "17 · BIOS-2",          "type": "hydra", "script": "WIW_17_BIOS",        "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "wiw-18-espectro",    "name": "18 · ESPECTRO-3",      "type": "hydra", "script": "WIW_18_ESPECTRO",    "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true }
+  ]
+}

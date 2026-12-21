@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "curadoria-p5",
+  "name": "Curadoria p5.js · 16 OpenProcessing Aprovados",
+  "config": {
+    "hydraScale": 0.65,
+    "crossfadeMs": 280,
+    "bpm": 120,
+    "manualSaveOnly": true
+  },
+  "tracks": [
+    { "sceneId": "op-01-substrate",         "name": "SUBSTRATO DE FISSURAS",   "type": "p5", "sketch": "OP_01_SUBSTRATE",         "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "op-02-diff-growth",       "name": "CRESCIMENTO DIFERENCIAL", "type": "p5", "sketch": "OP_02_DIFF_GROWTH",       "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "op-03-okazz-rhythm",      "name": "GRADE RÍTMICA (OKAZZ)",   "type": "p5", "sketch": "OP_03_OKAZZ_RHYTHM",      "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "op-05-flow-ribbons",      "name": "FITAS DE TINTA (FLOW)",   "type": "p5", "sketch": "OP_05_FLOW_RIBBONS",      "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "op-06-takawo-bsp",        "name": "SUBDIVISÃO ELÁSTICA",     "type": "p5", "sketch": "OP_06_TAKAWO_BSP",        "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "op-07-clifford",          "name": "ATRATOR DE CLIFFORD",     "type": "p5", "sketch": "OP_07_CLIFFORD",          "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "op-09-harmonograph",      "name": "HARMÔNICO DE PÊNDULO",    "type": "p5", "sketch": "OP_09_HARMONOGRAPH",      "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "op-11-kinetic-type",      "name": "TIPOGRAFIA CINÉTICA",     "type": "p5", "sketch": "OP_11_KINETIC_TYPE",      "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "op-13-wolfram-textile",   "name": "AUTÔMATO TÊXTIL",         "type": "p5", "sketch": "OP_13_WOLFRAM_TEXTILE",   "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "op-15-chladni-cymatics",  "name": "PLACA DE CHLADNI",        "type": "p5", "sketch": "OP_15_CHLADNI_CYMATICS",  "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "op-17-fourier-epicycles", "name": "EPICICLOS DE FOURIER",    "type": "p5", "sketch": "OP_17_FOURIER_EPICYCLES", "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "op-18-penrose",           "name": "QUASICRISTAL (PENROSE)",  "type": "p5", "sketch": "OP_18_PENROSE",           "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "op-19-times-table",       "name": "CORDAS MODULARES",        "type": "p5", "sketch": "OP_19_TIMES_TABLE",       "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "op-21-turing-rd",         "name": "REAÇÃO-DIFUSÃO (TURING)", "type": "p5", "sketch": "OP_21_TURING_RD",         "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "op-23-dla-coral",         "name": "AGREGAÇÃO FRACTAL (DLA)", "type": "p5", "sketch": "OP_23_DLA_CORAL",         "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "op-28-conway-arch",       "name": "VIDA ARQUITETÔNICA",      "type": "p5", "sketch": "OP_28_CONWAY_ARCH",       "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true }
+  ]
+}

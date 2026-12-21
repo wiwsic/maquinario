@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "curadoria-hydra",
+  "name": "Curadoria Hydra · 6 Aprovados Finais",
+  "config": {
+    "hydraScale": 0.65,
+    "crossfadeMs": 280,
+    "bpm": 120,
+    "manualSaveOnly": true
+  },
+  "tracks": [
+    { "sceneId": "cur-01-horizonte",    "name": "HORIZONTE LÍQUIDO",     "type": "hydra", "script": "CUR_01_HORIZONTE",    "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "cur-02-mare-dupla",   "name": "MARÉ DUPLA",            "type": "hydra", "script": "CUR_02_MARE_DUPLA",   "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "cur-03-cisalhamento", "name": "CISALHAMENTO",          "type": "hydra", "script": "CUR_05_CISALHAMENTO", "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "cur-04-espelho-agua", "name": "REFLEXO",               "type": "hydra", "script": "CUR_06_ESPELHO_AGUA", "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "cur-05-abismo-diff",  "name": "INTERFERÊNCIA DIFF",    "type": "hydra", "script": "CUR_08_ABISMO_DIFF",  "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "cur-06-mercurio",     "name": "MERCÚRIO",              "type": "hydra", "script": "CUR_11_MERCURIO",     "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true }
+  ]
+}

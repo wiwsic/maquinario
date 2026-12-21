@@ -1,0 +1,11 @@
+{
+  "name": "@maquinario/desktop",
+  "version": "0.1.0",
+  "description": "Maquinário Desktop (Electron + Rust native addons)",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "dev": "echo 'Fase 3: Electron shell'"
+  }
+}

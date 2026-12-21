@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "id": "physarium-v2",
+  "name": "PHYSARIUM-v2",
+  "updatedAt": "2026-12-19T05:00:00.000Z",
+  "config": {
+    "hydraScale": 0.75,
+    "crossfadeMs": 280,
+    "bpm": 120,
+    "manualSaveOnly": true
+  },
+  "tracks": [
+    {
+      "sceneId": "pv2-01-caca-fuga",
+      "name": "01 · CAÇA & FUGA (PB)",
+      "type": "physarum",
+      "preset": "presets/pb1.json",
+      "autoAgents": "caca-fuga",
+      "fx": "none",
+      "tags": ["physarum", "physarium-v2"]
+    },
+    {
+      "sceneId": "pv2-02-duelo-carmesim",
+      "name": "02 · DUELO CARMESIM (SL)",
+      "type": "physarum",
+      "preset": "presets/sl1.json",
+      "autoAgents": "duelo-carmesim",
+      "fx": "none",
+      "tags": ["physarum", "physarium-v2"]
+    },
+    {
+      "sceneId": "pv2-03-coral-abissal",
+      "name": "03 · CORAL ABISSAL (BL)",
+      "type": "physarum",
+      "preset": "presets/bl1.json",
+      "autoAgents": "coral-abissal",
+      "fx": "none",
+      "tags": ["physarum", "physarium-v2"]
+    },
+    {
+      "sceneId": "pv2-04-no-vortices",
+      "name": "04 · NÓ DE VÓRTICES (PB)",
+      "type": "physarum",
+      "preset": "presets/pb1.json",
+      "autoAgents": "no-vortices",
+      "fx": "none",
+      "tags": ["physarum", "physarium-v2"]
+    },
+    {
+      "sceneId": "pv2-05-pulso-predador",
+      "name": "05 · PULSO PREDADOR (RD)",
+      "type": "physarum",
+      "preset": "presets/rd1.json",
+      "autoAgents": "pulso-predador",
+      "fx": "none",
+      "tags": ["physarum", "physarium-v2"]
+    },
+    {
+      "sceneId": "pv2-06-labirinto-fugitivo",
+      "name": "06 · LABIRINTO FUGITIVO (GR)",
+      "type": "physarum",
+      "preset": "presets/gr1.json",
+      "autoAgents": "labirinto-fugitivo",
+      "fx": "none",
+      "tags": ["physarum", "physarium-v2"]
+    },
+    {
+      "sceneId": "pv2-07-enxame-territorial",
+      "name": "07 · ENXAME TERRITORIAL (SL)",
+      "type": "physarum",
+      "preset": "presets/sl1.json",
+      "autoAgents": "enxame-territorial",
+      "fx": "none",
+      "tags": ["physarum", "physarium-v2"]
+    },
+    {
+      "sceneId": "pv2-08-danca-lissajous",
+      "name": "08 · DANÇA LISSAJOUS (BL)",
+      "type": "physarum",
+      "preset": "presets/bl1.json",
+      "autoAgents": "danca-lissajous",
+      "fx": "none",
+      "tags": ["physarum", "physarium-v2"]
+    },
+    {
+      "sceneId": "pv2-09-ruptura-gravitacional",
+      "name": "09 · RUPTURA GRAVITACIONAL (RD)",
+      "type": "physarum",
+      "preset": "presets/rd1.json",
+      "autoAgents": "ruptura-gravitacional",
+      "fx": "none",
+      "tags": ["physarum", "physarium-v2"]
+    },
+    {
+      "sceneId": "pv2-10-simbiose-dual",
+      "name": "10 · SIMBIOSE DUAL (PB)",
+      "type": "physarum",
+      "preset": "presets/pb1.json",
+      "autoAgents": "simbiose-dual",
+      "fx": "none",
+      "tags": ["physarum", "physarium-v2"]
+    }
+  ],
+  "slots": [
+    { "sceneId": "pv2-01-caca-fuga" },
+    { "sceneId": "pv2-02-duelo-carmesim" },
+    { "sceneId": "pv2-03-coral-abissal" },
+    { "sceneId": "pv2-04-no-vortices" },
+    { "sceneId": "pv2-05-pulso-predador" },
+    { "sceneId": "pv2-06-labirinto-fugitivo" },
+    { "sceneId": "pv2-07-enxame-territorial" },
+    { "sceneId": "pv2-08-danca-lissajous" },
+    { "sceneId": "pv2-09-ruptura-gravitacional" },
+    { "sceneId": "pv2-10-simbiose-dual" }
+  ],
+  "cues": [],
+  "masterTemplates": []
+}

@@ -1,0 +1,141 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// tests/run-all.mjs — Suíte de Testes Unitários & Integração do Maquinário
+// ═══════════════════════════════════════════════════════════════════════════
+import assert from "node:assert/strict"
+import { mkdtempSync, rmSync, existsSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+
+import { createPipelineRenderTarget, estimateRenderTargetsVramMb } from "../packages/engine/src/decks/hdr-targets.js"
+import { createDeckMixer, MIXER_TRANSITIONS, normalizeTransitionId } from "../packages/engine/src/decks/deck-mixer.js"
+import { CURATED_POSTFX_SPECS } from "../packages/engine/src/shaders/curated-postfx.js"
+import { createPostFxStack } from "../packages/engine/src/core/postfx-stack.js"
+import { LAYER_TEXT_FONTS, normalizeUnifiedLayer } from "../packages/engine/src/core/layer-compositor.js"
+import { PHYSARUM_V2_LIST, createPhysarumAutoAgents } from "../packages/engine/src/core/physarum-auto-agents.js"
+import { CURATED_SHOW_COLLECTIONS } from "../packages/engine/src/core/scene-store.js"
+import { startMaquinarioServer } from "../apps/web/server.mjs"
+
+const __dirname = resolve(fileURLToPath(import.meta.url), "..")
+const ROOT = resolve(__dirname, "..")
+
+let passed = 0
+async function test(name, fn) {
+  const t0 = performance.now()
+  await fn()
+  console.log(`  ✓ ${name} (${(performance.now() - t0).toFixed(1)} ms)`)
+  passed++
+}
+
+console.log("[maquinario/test] Iniciando suíte de testes…")
+
+await test("16-bit HDR RenderTargets (RGBA16F) + estimativa de VRAM", () => {
+  const rt16 = createPipelineRenderTarget(1280, 720, { halfFloat: true, depthBuffer: true })
+  const rt8 = createPipelineRenderTarget(1280, 720, { halfFloat: false })
+  assert.equal(rt16.userData.precision, "16-bit")
+  assert.equal(rt16.userData.bytesPerPixel, 8)
+  assert.equal(rt8.userData.precision, "8-bit")
+  assert.equal(rt8.userData.bytesPerPixel, 4)
+  const mb = estimateRenderTargetsVramMb([rt16, rt8])
+  assert.ok(mb > 10 && mb < 25, `VRAM esperada ~14 MB, obteve ${mb} MB`)
+})
+
+await test("Mixer GPU A↔B: 8 transições Resolume + Auto-Fade cúbico suave", () => {
+  assert.equal(MIXER_TRANSITIONS.length, 8)
+  assert.equal(normalizeTransitionId("luma-wipe"), "luma-wipe")
+  assert.equal(normalizeTransitionId("invalida"), "crossfade")
+
+  const mixer = createDeckMixer()
+  mixer.setTransition("warp")
+  assert.equal(mixer.transitionId, "warp")
+  assert.equal(mixer.mix, 0)
+
+  let completed = false
+  mixer.startAutoFade(1.0, 400, () => { completed = true })
+  assert.equal(mixer.fading, true)
+  mixer.tick(200)
+  assert.ok(mixer.mix > 0.45 && mixer.mix < 0.55, `Meio do fade esperado ~0.5, obteve ${mixer.mix}`)
+  assert.equal(completed, false)
+  mixer.tick(200)
+  assert.equal(mixer.mix, 1.0)
+  assert.equal(mixer.fading, false)
+  assert.equal(completed, true)
+  mixer.dispose()
+})
+
+await test("Catálogo Post-FX (35 curados + 6 clássicos = 42 opções) & PostFxStack isolado", () => {
+  assert.equal(CURATED_POSTFX_SPECS.length, 35)
+  const stackA = createPostFxStack({ validOptions: ["none", "ascii", "feedback", "sobel-topo"], maxLayers: 6 })
+  const stackB = createPostFxStack({ validOptions: ["none", "ascii", "feedback", "sobel-topo"], maxLayers: 6 })
+  stackA.replaceSelected("feedback")
+  stackB.replaceSelected("ascii")
+  stackB.add("sobel-topo")
+  assert.deepEqual(stackA.getActivePasses(), ["feedback"])
+  assert.deepEqual(stackB.getActivePasses(), ["ascii", "sobel-topo"])
+})
+
+await test("23 Fontes Tipográficas + PHYSARIUM-v2 (10 ecossistemas) + Curated Collections", () => {
+  assert.equal(LAYER_TEXT_FONTS.length, 23)
+  const lyr = normalizeUnifiedLayer({ kind: "text", text: "MAQUINÁRIO", textFont: "unifraktur" })
+  assert.equal(lyr.textFont, "unifraktur")
+  assert.equal(PHYSARUM_V2_LIST.length, 10)
+  assert.equal(CURATED_SHOW_COLLECTIONS["physarium-v2"], "PHYSARIUM-v2")
+
+  const declared = new Map()
+  const mockBus = {
+    param(k, opts) { declared.set(k, opts.value); return () => declared.get(k) },
+  }
+  const agents = createPhysarumAutoAgents(mockBus)
+  const prof = agents.activate("duelo-carmesim")
+  assert.equal(prof.id, "duelo-carmesim")
+  assert.equal(declared.size, 8)
+})
+
+await test("Builds de produção existem (engine ESM + console Svelte 5)", () => {
+  assert.ok(existsSync(join(ROOT, "apps/web/public/stage/maquinario-engine.js")), "Bundle engine ausente")
+  assert.ok(existsSync(join(ROOT, "apps/web/public/console/index.html")), "Bundle console ausente")
+})
+
+await test("Servidor Web + Separação UserData (CRUD /api/scenes, /api/sets, /api/layer-presets + /presets)", async () => {
+  const tmpData = mkdtempSync(join(tmpdir(), "maquinario-test-"))
+  const srv = await startMaquinarioServer({ port: 0, dataDir: tmpData })
+  try {
+    // 1. UserData endpoint
+    const rUd = await fetch(`${srv.url}/api/userdata`)
+    assert.equal(rUd.status, 200)
+    const jUd = await rUd.json()
+    assert.equal(jUd.userData.root, tmpData)
+
+    // 2. Open-source curated presets served read-only
+    const rPre = await fetch(`${srv.url}/presets/shows/physarium-v2.json`)
+    assert.equal(rPre.status, 200)
+    const jPre = await rPre.json()
+    assert.equal(jPre.tracks.length, 10)
+
+    // 3. Console HTML served cleanly
+    const rCon = await fetch(`${srv.url}/console/`)
+    assert.equal(rCon.status, 200)
+    const html = await rCon.text()
+    assert.ok(html.includes("Maquinário"))
+
+    // 4. CRUD Scene + Layer Preset isolated in UserData (never touching repo!)
+    const rPost = await fetch(`${srv.url}/api/layer-presets`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: "lp-teste", name: "Teste", layers: [] }),
+    })
+    assert.equal(rPost.status, 200)
+    const rList = await fetch(`${srv.url}/api/layer-presets`)
+    const jList = await rList.json()
+    assert.equal(jList.presets.length, 1)
+    assert.equal(jList.presets[0].id, "lp-teste")
+
+    const rDel = await fetch(`${srv.url}/api/layer-presets/lp-teste`, { method: "DELETE" })
+    assert.equal(rDel.status, 200)
+  } finally {
+    await srv.close()
+    rmSync(tmpData, { recursive: true, force: true })
+  }
+})
+
+console.log(`[maquinario/test] ${passed}/${passed} testes passaram!`)

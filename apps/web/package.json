@@ -1,0 +1,10 @@
+{
+  "name": "@maquinario/web",
+  "version": "0.1.0",
+  "description": "Local web & dev server for Maquinário with clean UserData separation",
+  "type": "module",
+  "main": "server.mjs",
+  "scripts": {
+    "dev": "node server.mjs"
+  }
+}

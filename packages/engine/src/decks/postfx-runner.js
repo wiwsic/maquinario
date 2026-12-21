@@ -1,0 +1,505 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// packages/engine/src/decks/postfx-runner.js
+//
+// Executor modular e isolado da cadeia de 42 Shaders Post-FX em 16-bit HDR:
+//   - 35 Shaders Curados GLSL (src/shaders/curated-postfx.js)
+//   - 6 Shaders Clássicos (engrave, feedback, ascii, halftone, contours, relief)
+//   - Ping-pong em RenderTargets 16-bit Half-Float (RGBA16F) com fallback 8-bit
+//   - 100% instanciável: Deck A, Deck B e Master Bus têm instâncias isoladas,
+//     com seus próprios uniforms, paletas e buffers de feedback.
+// ═══════════════════════════════════════════════════════════════════════════
+import * as THREE from "three"
+import { createCuratedPostFX, CURATED_POSTFX_IDS } from "../shaders/curated-postfx.js"
+import { createPostFxStack } from "../core/postfx-stack.js"
+import { createPipelineRenderTarget } from "./hdr-targets.js"
+
+import quadVS from "../shaders/quadVS.glsl"
+import copyFS from "../shaders/copyFS.glsl"
+import engraveFS from "../shaders/engraveFS.glsl"
+import feedbackFS from "../shaders/feedbackFS.glsl"
+import asciiFS from "../shaders/asciiFS.glsl"
+import halftoneFS from "../shaders/halftoneFS.glsl"
+import contoursFS from "../shaders/contoursFS.glsl"
+import reliefFS from "../shaders/reliefFS.glsl"
+
+export const CLASSIC_POSTFX_IDS = ["engrave", "feedback", "ascii", "halftone", "contours", "relief"]
+export const ALL_POSTFX_OPTIONS = ["none", ...CLASSIC_POSTFX_IDS, ...CURATED_POSTFX_IDS]
+
+function makeFSScene(mat) {
+  const s = new THREE.Scene()
+  s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat))
+  return s
+}
+
+function buildAsciiAtlasTexture() {
+  if (typeof document === "undefined") {
+    const data = new Uint8Array(64 * 8 * 4)
+    const tex = new THREE.DataTexture(data, 64, 8)
+    tex.needsUpdate = true
+    return { tex, densityCount: 10, totalCount: 14 }
+  }
+  const density = " .:-=+*#%@"
+  const edges = "|/-\\"
+  const chars = density + edges
+  const cell = 32
+  const canvas = document.createElement("canvas")
+  canvas.width = chars.length * cell
+  canvas.height = cell
+  const ctx = canvas.getContext("2d")
+  ctx.fillStyle = "#000000"
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.fillStyle = "#ffffff"
+  ctx.font = `bold ${Math.round(cell * 0.82)}px 'JetBrains Mono', monospace`
+  ctx.textAlign = "center"
+  ctx.textBaseline = "middle"
+  for (let i = 0; i < chars.length; i++) {
+    ctx.fillText(chars[i], i * cell + cell * 0.5, cell * 0.52)
+  }
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.minFilter = THREE.LinearFilter
+  tex.magFilter = THREE.LinearFilter
+  tex.needsUpdate = true
+  return { tex, densityCount: density.length, totalCount: chars.length }
+}
+
+export function createPostFxRunner({ halfFloat = true, keyPrefix = "fx" } = {}) {
+  const fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  const stack = createPostFxStack({ validOptions: ALL_POSTFX_OPTIONS, maxLayers: 6 })
+  const curated = createCuratedPostFX(THREE, quadVS, makeFSScene, keyPrefix)
+
+  // Copy pass
+  const copyMat = new THREE.ShaderMaterial({
+    vertexShader: quadVS,
+    fragmentShader: copyFS,
+    uniforms: { uSrc: { value: null } },
+    depthTest: false,
+    depthWrite: false,
+  })
+  const copyScene = makeFSScene(copyMat)
+
+  // Classic 6 shaders
+  const asciiAtlas = buildAsciiAtlasTexture()
+
+  const engraveMat = new THREE.ShaderMaterial({
+    vertexShader: quadVS,
+    fragmentShader: engraveFS,
+    uniforms: {
+      uSrc: { value: null },
+      uResolution: { value: new THREE.Vector2(1280, 720) },
+      uLineFreq: { value: 95.0 },
+      uLayers: { value: 3.0 },
+      uAngleStep: { value: 0.72 },
+      uBaseAngle: { value: 0.35 },
+      uContrast: { value: 1.6 },
+      uGamma: { value: 1.0 },
+      uWeight: { value: 0.72 },
+      uWobble: { value: 0.35 },
+      uInkBleed: { value: 0.14 },
+      uInkColor: { value: new THREE.Color("#f2ece2") },
+      uPaperColor: { value: new THREE.Color("#0b0a09") },
+      uContourMix: { value: 0.55 },
+      uInvert: { value: 0.0 },
+      uEdgeBoost: { value: 0.25 },
+    },
+    depthTest: false,
+    depthWrite: false,
+  })
+  const engraveScene = makeFSScene(engraveMat)
+
+  const feedbackMat = new THREE.ShaderMaterial({
+    vertexShader: quadVS,
+    fragmentShader: feedbackFS,
+    uniforms: {
+      uSrc: { value: null },
+      uFeedbackTex: { value: null },
+      uZoom: { value: 1.015 },
+      uRotate: { value: 0.008 },
+      uOffset: { value: new THREE.Vector2(0, 0) },
+      uFeedbackAmount: { value: 0.88 },
+      uColorDecay: { value: 0.96 },
+      uHueShift: { value: 0.0 },
+      uChromaSplit: { value: 0.0 },
+      uWarp: { value: 0.0 },
+      uMirror: { value: 0.0 },
+      uBlendMode: { value: 0.0 },
+    },
+    depthTest: false,
+    depthWrite: false,
+  })
+  const feedbackScene = makeFSScene(feedbackMat)
+
+  const asciiMat = new THREE.ShaderMaterial({
+    vertexShader: quadVS,
+    fragmentShader: asciiFS,
+    uniforms: {
+      uSrc: { value: null },
+      uAtlas: { value: asciiAtlas.tex },
+      uResolution: { value: new THREE.Vector2(1280, 720) },
+      uCellSize: { value: 10.0 },
+      uDensityChars: { value: asciiAtlas.densityCount },
+      uTotalChars: { value: asciiAtlas.totalCount },
+      uColorMode: { value: 1.0 },
+      uMonoColor: { value: new THREE.Color("#f2ece2") },
+      uEdgeThreshold: { value: 0.22 },
+      uStratify: { value: 1.0 },
+      uBgPattern: { value: 0.0 },
+      uEdgeBoost: { value: 0.45 },
+      uContrast: { value: 1.0 },
+      uInvert: { value: 0.0 },
+      uScanline: { value: 0.0 },
+    },
+    depthTest: false,
+    depthWrite: false,
+  })
+  const asciiScene = makeFSScene(asciiMat)
+
+  const halftoneMat = new THREE.ShaderMaterial({
+    vertexShader: quadVS,
+    fragmentShader: halftoneFS,
+    uniforms: {
+      uSrc: { value: null },
+      uResolution: { value: new THREE.Vector2(1280, 720) },
+      uCellSize: { value: 9.0 },
+      uAngle: { value: 0.45 },
+      uDotScale: { value: 1.15 },
+      uShape: { value: 0.0 },
+      uColorMode: { value: 0.0 },
+      uDotColor: { value: new THREE.Color("#f2ece2") },
+      uBgColor: { value: new THREE.Color("#0b0a09") },
+      uInvert: { value: 0.0 },
+      uContrast: { value: 1.0 },
+      uCmykShift: { value: 0.0 },
+      uSoftness: { value: 0.0 },
+      uRingHole: { value: 0.0 },
+    },
+    depthTest: false,
+    depthWrite: false,
+  })
+  const halftoneScene = makeFSScene(halftoneMat)
+
+  const contoursMat = new THREE.ShaderMaterial({
+    vertexShader: quadVS,
+    fragmentShader: contoursFS,
+    uniforms: {
+      uSrc: { value: null },
+      uResolution: { value: new THREE.Vector2(1280, 720) },
+      uContours: { value: 12.0 },
+      uLineWidth: { value: 0.14 },
+      uLineColor: { value: new THREE.Color("#f2ece2") },
+      uFillMode: { value: 0.0 },
+      uLowColor: { value: new THREE.Color("#141218") },
+      uHighColor: { value: new THREE.Color("#d9624c") },
+      uAltColor: { value: new THREE.Color("#789cf5") },
+      uBgColor: { value: new THREE.Color("#0b0a09") },
+      uIntensityScale: { value: 1.0 },
+      uBgMix: { value: 0.35 },
+      uPhase: { value: 0.0 },
+      uGamma: { value: 1.0 },
+      uSmooth: { value: 0.0 },
+      uMajorBoost: { value: 0.0 },
+    },
+    depthTest: false,
+    depthWrite: false,
+  })
+  const contoursScene = makeFSScene(contoursMat)
+
+  const reliefMat = new THREE.ShaderMaterial({
+    vertexShader: quadVS,
+    fragmentShader: reliefFS,
+    uniforms: {
+      uSrc: { value: null },
+      uResolution: { value: new THREE.Vector2(1280, 720) },
+      uHeightScale: { value: 4.5 },
+      uSampleStride: { value: 2.0 },
+      uLightDir: { value: new THREE.Vector3(0.45, 0.55, 0.7).normalize() },
+      uAmbient: { value: 0.22 },
+      uRimStrength: { value: 0.45 },
+      uRimPower: { value: 3.0 },
+      uSpecStrength: { value: 0.55 },
+      uSpecPower: { value: 32.0 },
+      uColorMode: { value: 0.0 },
+      uMatColor: { value: new THREE.Color("#e8e2d8") },
+      uLowColor: { value: new THREE.Color("#141218") },
+      uHighColor: { value: new THREE.Color("#f2ece2") },
+      uBgColor: { value: new THREE.Color("#08080a") },
+      uBgFade: { value: 0.25 },
+    },
+    depthTest: false,
+    depthWrite: false,
+  })
+  const reliefScene = makeFSScene(reliefMat)
+
+  // Parameter registry for instant UI/MIDI/Audio modulation
+  const paramDefs = new Map()
+  const paramDefaults = new Map()
+
+  function registerParam(def) {
+    paramDefs.set(def.key, def)
+    paramDefaults.set(def.key, Number(def.object[def.property]))
+  }
+
+  for (const def of curated.getMidiDefs()) {
+    registerParam(def)
+  }
+
+  // Register classic shader params
+  const classicDefs = [
+    { key: `${keyPrefix}:engrave:lineFreq`, displayLabel: "DENSIDADE LINHAS", object: engraveMat.uniforms.uLineFreq, property: "value", lo: 20, hi: 260, step: 1 },
+    { key: `${keyPrefix}:engrave:layers`, displayLabel: "CAMADAS HACHURA", object: engraveMat.uniforms.uLayers, property: "value", lo: 1, hi: 5, step: 1 },
+    { key: `${keyPrefix}:engrave:contrast`, displayLabel: "CONTRASTE", object: engraveMat.uniforms.uContrast, property: "value", lo: 0.5, hi: 4.0, step: 0.05 },
+    { key: `${keyPrefix}:engrave:weight`, displayLabel: "ESPESSURA TRAÇO", object: engraveMat.uniforms.uWeight, property: "value", lo: 0.1, hi: 1.0, step: 0.02 },
+    { key: `${keyPrefix}:engrave:contourMix`, displayLabel: "CURVATURA CAMPO", object: engraveMat.uniforms.uContourMix, property: "value", lo: 0, hi: 1, step: 0.02 },
+    { key: `${keyPrefix}:engrave:invert`, displayLabel: "INVERTER", object: engraveMat.uniforms.uInvert, property: "value", lo: 0, hi: 1, step: 0.05 },
+
+    { key: `${keyPrefix}:feedback:zoom`, displayLabel: "ZOOM TÚNEL", object: feedbackMat.uniforms.uZoom, property: "value", lo: 0.9, hi: 1.15, step: 0.002 },
+    { key: `${keyPrefix}:feedback:rotate`, displayLabel: "ROTAÇÃO / FRAME", object: feedbackMat.uniforms.uRotate, property: "value", lo: -0.15, hi: 0.15, step: 0.002 },
+    { key: `${keyPrefix}:feedback:amount`, displayLabel: "PERSISTÊNCIA ECO", object: feedbackMat.uniforms.uFeedbackAmount, property: "value", lo: 0, hi: 0.99, step: 0.01 },
+    { key: `${keyPrefix}:feedback:decay`, displayLabel: "DECAIMENTO COR", object: feedbackMat.uniforms.uColorDecay, property: "value", lo: 0.7, hi: 1.0, step: 0.005 },
+    { key: `${keyPrefix}:feedback:chroma`, displayLabel: "ABERRAÇÃO RGB", object: feedbackMat.uniforms.uChromaSplit, property: "value", lo: 0, hi: 1, step: 0.02 },
+    { key: `${keyPrefix}:feedback:warp`, displayLabel: "TORÇÃO ESPIRAL", object: feedbackMat.uniforms.uWarp, property: "value", lo: -1, hi: 1, step: 0.02 },
+
+    { key: `${keyPrefix}:ascii:cellSize`, displayLabel: "TAMANHO CÉLULA", object: asciiMat.uniforms.uCellSize, property: "value", lo: 4, hi: 32, step: 0.5 },
+    { key: `${keyPrefix}:ascii:edgeThreshold`, displayLabel: "LIMIAR DE BORDA", object: asciiMat.uniforms.uEdgeThreshold, property: "value", lo: 0.02, hi: 0.8, step: 0.01 },
+    { key: `${keyPrefix}:ascii:edgeBoost`, displayLabel: "REALCE DE BORDA", object: asciiMat.uniforms.uEdgeBoost, property: "value", lo: 0, hi: 1, step: 0.02 },
+    { key: `${keyPrefix}:ascii:contrast`, displayLabel: "CONTRASTE GLIFOS", object: asciiMat.uniforms.uContrast, property: "value", lo: 0.4, hi: 2.5, step: 0.05 },
+    { key: `${keyPrefix}:ascii:invert`, displayLabel: "INVERTER", object: asciiMat.uniforms.uInvert, property: "value", lo: 0, hi: 1, step: 0.05 },
+    { key: `${keyPrefix}:ascii:scanline`, displayLabel: "SCANLINES CRT", object: asciiMat.uniforms.uScanline, property: "value", lo: 0, hi: 1, step: 0.02 },
+
+    { key: `${keyPrefix}:halftone:cellSize`, displayLabel: "TAMANHO PONTO", object: halftoneMat.uniforms.uCellSize, property: "value", lo: 3, hi: 28, step: 0.5 },
+    { key: `${keyPrefix}:halftone:angle`, displayLabel: "ÂNGULO RETÍCULA", object: halftoneMat.uniforms.uAngle, property: "value", lo: 0, hi: 3.14, step: 0.02 },
+    { key: `${keyPrefix}:halftone:dotScale`, displayLabel: "ESCALA PONTO", object: halftoneMat.uniforms.uDotScale, property: "value", lo: 0.4, hi: 2.0, step: 0.02 },
+    { key: `${keyPrefix}:halftone:contrast`, displayLabel: "CONTRASTE", object: halftoneMat.uniforms.uContrast, property: "value", lo: 0.4, hi: 2.5, step: 0.05 },
+    { key: `${keyPrefix}:halftone:cmykShift`, displayLabel: "DESALINHA CMYK", object: halftoneMat.uniforms.uCmykShift, property: "value", lo: 0, hi: 1, step: 0.02 },
+    { key: `${keyPrefix}:halftone:invert`, displayLabel: "INVERTER", object: halftoneMat.uniforms.uInvert, property: "value", lo: 0, hi: 1, step: 0.05 },
+
+    { key: `${keyPrefix}:contours:contours`, displayLabel: "NÍVEIS COTA", object: contoursMat.uniforms.uContours, property: "value", lo: 2, hi: 32, step: 1 },
+    { key: `${keyPrefix}:contours:lineWidth`, displayLabel: "ESPESSURA LINHA", object: contoursMat.uniforms.uLineWidth, property: "value", lo: 0.02, hi: 0.45, step: 0.01 },
+    { key: `${keyPrefix}:contours:bgMix`, displayLabel: "MISTURA FUNDO", object: contoursMat.uniforms.uBgMix, property: "value", lo: 0, hi: 1, step: 0.02 },
+    { key: `${keyPrefix}:contours:phase`, displayLabel: "FASE ELEVAÇÃO", object: contoursMat.uniforms.uPhase, property: "value", lo: 0, hi: 1, step: 0.01 },
+    { key: `${keyPrefix}:contours:gamma`, displayLabel: "CURVA RELEVO", object: contoursMat.uniforms.uGamma, property: "value", lo: 0.4, hi: 2.5, step: 0.05 },
+    { key: `${keyPrefix}:contours:majorBoost`, displayLabel: "LINHA MESTRA", object: contoursMat.uniforms.uMajorBoost, property: "value", lo: 0, hi: 1, step: 0.05 },
+
+    { key: `${keyPrefix}:relief:heightScale`, displayLabel: "ALTURA RELEVO", object: reliefMat.uniforms.uHeightScale, property: "value", lo: 0.5, hi: 14, step: 0.2 },
+    { key: `${keyPrefix}:relief:stride`, displayLabel: "SUAVIDADE", object: reliefMat.uniforms.uSampleStride, property: "value", lo: 1, hi: 6, step: 0.25 },
+    { key: `${keyPrefix}:relief:ambient`, displayLabel: "LUZ AMBIENTE", object: reliefMat.uniforms.uAmbient, property: "value", lo: 0, hi: 1, step: 0.02 },
+    { key: `${keyPrefix}:relief:rimStrength`, displayLabel: "LUZ DE RECORT", object: reliefMat.uniforms.uRimStrength, property: "value", lo: 0, hi: 1, step: 0.02 },
+    { key: `${keyPrefix}:relief:specStrength`, displayLabel: "BRILHO ESPECULAR", object: reliefMat.uniforms.uSpecStrength, property: "value", lo: 0, hi: 1.5, step: 0.02 },
+    { key: `${keyPrefix}:relief:bgFade`, displayLabel: "FADE FUNDO", object: reliefMat.uniforms.uBgFade, property: "value", lo: 0, hi: 1, step: 0.02 },
+  ]
+  for (const def of classicDefs) registerParam(def)
+
+  // 16-bit ping-pong + feedback RenderTargets
+  let rtW = 0
+  let rtH = 0
+  let pingRT = null
+  let pongRT = null
+  let fbRead = null
+  let fbWrite = null
+
+  function ensureSize(w, h) {
+    const W = Math.max(1, Math.round(w))
+    const H = Math.max(1, Math.round(h))
+    if (rtW === W && rtH === H && pingRT && pongRT) return
+    if (pingRT) pingRT.dispose()
+    if (pongRT) pongRT.dispose()
+    if (fbRead) fbRead.dispose()
+    if (fbWrite) fbWrite.dispose()
+    rtW = W
+    rtH = H
+    pingRT = createPipelineRenderTarget(W, H, { halfFloat })
+    pongRT = createPipelineRenderTarget(W, H, { halfFloat })
+    fbRead = createPipelineRenderTarget(W, H, { halfFloat })
+    fbWrite = createPipelineRenderTarget(W, H, { halfFloat })
+    curated.setResolution(W, H)
+    engraveMat.uniforms.uResolution.value.set(W, H)
+    asciiMat.uniforms.uResolution.value.set(W, H)
+    halftoneMat.uniforms.uResolution.value.set(W, H)
+    contoursMat.uniforms.uResolution.value.set(W, H)
+    reliefMat.uniforms.uResolution.value.set(W, H)
+  }
+
+  function renderSingleEffect(effId, srcTex, renderer, outRT) {
+    if (curated.has(effId)) {
+      return curated.render(effId, srcTex, renderer, outRT, fsCam)
+    }
+    if (effId === "engrave") {
+      engraveMat.uniforms.uSrc.value = srcTex
+      renderer.setRenderTarget(outRT)
+      renderer.render(engraveScene, fsCam)
+      return true
+    }
+    if (effId === "feedback") {
+      feedbackMat.uniforms.uSrc.value = srcTex
+      feedbackMat.uniforms.uFeedbackTex.value = fbRead.texture
+      renderer.setRenderTarget(fbWrite)
+      renderer.render(feedbackScene, fsCam)
+      const tmp = fbRead; fbRead = fbWrite; fbWrite = tmp
+      copyMat.uniforms.uSrc.value = fbRead.texture
+      renderer.setRenderTarget(outRT)
+      renderer.render(copyScene, fsCam)
+      return true
+    }
+    if (effId === "ascii") {
+      asciiMat.uniforms.uSrc.value = srcTex
+      renderer.setRenderTarget(outRT)
+      renderer.render(asciiScene, fsCam)
+      return true
+    }
+    if (effId === "halftone") {
+      halftoneMat.uniforms.uSrc.value = srcTex
+      renderer.setRenderTarget(outRT)
+      renderer.render(halftoneScene, fsCam)
+      return true
+    }
+    if (effId === "contours") {
+      contoursMat.uniforms.uSrc.value = srcTex
+      renderer.setRenderTarget(outRT)
+      renderer.render(contoursScene, fsCam)
+      return true
+    }
+    if (effId === "relief") {
+      reliefMat.uniforms.uSrc.value = srcTex
+      renderer.setRenderTarget(outRT)
+      renderer.render(reliefScene, fsCam)
+      return true
+    }
+    return false
+  }
+
+  function renderStack(inputTex, outputRT, renderer, width, height, dtMs = 16.67, signalBus = null) {
+    ensureSize(width, height)
+    curated.tick(dtMs)
+
+    const activeEffects = stack.getActivePasses()
+    if (!activeEffects.length) {
+      copyMat.uniforms.uSrc.value = inputTex
+      renderer.setRenderTarget(outputRT)
+      renderer.render(copyScene, fsCam)
+      return outputRT ? outputRT.texture : null
+    }
+
+    // Apply live audio/LFO modulations non-destructively for this frame
+    const restores = []
+    if (signalBus && typeof signalBus.getModulatedValue === "function") {
+      for (const eff of activeEffects) {
+        const pfx = `${keyPrefix}:${eff}:`
+        for (const [k, def] of paramDefs.entries()) {
+          if (!k.startsWith(pfx)) continue
+          const base = Number(def.object[def.property])
+          const modVal = signalBus.getModulatedValue(k, base, def.lo, def.hi)
+          if (modVal !== base) {
+            restores.push([def, base])
+            def.object[def.property] = modVal
+          }
+        }
+      }
+    }
+
+    let curTex = inputTex
+    for (let i = 0; i < activeEffects.length; i++) {
+      const isLast = i === activeEffects.length - 1
+      const target = isLast ? outputRT : (i % 2 === 0 ? pingRT : pongRT)
+      const ok = renderSingleEffect(activeEffects[i], curTex, renderer, target)
+      if (ok && target) curTex = target.texture
+    }
+
+    // Restore base parameter values after render
+    for (const [def, base] of restores) {
+      def.object[def.property] = base
+    }
+    return outputRT ? outputRT.texture : curTex
+  }
+
+  function setParam(key, rawVal) {
+    const def = paramDefs.get(String(key || ""))
+    if (!def) return false
+    const v = Number(rawVal)
+    if (!Number.isFinite(v)) return false
+    def.object[def.property] = Math.max(def.lo, Math.min(def.hi, v))
+    return true
+  }
+
+  function getParam(key) {
+    const def = paramDefs.get(String(key || ""))
+    return def ? Number(def.object[def.property]) : null
+  }
+
+  function resetEffectParams(effId = null) {
+    const targetId = effId || stack.getSelectedEffect()
+    if (!targetId || targetId === "none") return
+    const pfx = `${keyPrefix}:${targetId}:`
+    for (const [k, def] of paramDefs.entries()) {
+      if (k.startsWith(pfx) && paramDefaults.has(k)) {
+        def.object[def.property] = paramDefaults.get(k)
+      }
+    }
+    if (curated.has(targetId)) curated.resetColors(targetId)
+  }
+
+  function resetAllParams() {
+    for (const [k, def] of paramDefs.entries()) {
+      if (paramDefaults.has(k)) def.object[def.property] = paramDefaults.get(k)
+    }
+    for (const id of curated.ids) curated.resetColors(id)
+  }
+
+  function getParamsList(effId = null, signalBus = null) {
+    const targetId = effId || stack.getSelectedEffect()
+    if (!targetId || targetId === "none") return []
+    const pfx = `${keyPrefix}:${targetId}:`
+    const out = []
+    for (const [k, def] of paramDefs.entries()) {
+      if (!k.startsWith(pfx)) continue
+      const val = Number(def.object[def.property])
+      const mod = signalBus && typeof signalBus.getParamMod === "function" ? signalBus.getParamMod(k) : null
+      const liveValue = signalBus && typeof signalBus.getModulatedValue === "function"
+        ? signalBus.getModulatedValue(k, val, def.lo, def.hi)
+        : val
+      out.push({
+        key: k,
+        label: def.displayLabel || def.label || k,
+        min: def.lo,
+        max: def.hi,
+        step: def.step || (def.hi - def.lo >= 10 ? 0.1 : 0.01),
+        value: val,
+        liveValue,
+        defaultVal: paramDefaults.get(k) ?? val,
+        mod,
+      })
+    }
+    return out
+  }
+
+  function getRenderTargets() {
+    return [pingRT, pongRT, fbRead, fbWrite].filter(Boolean)
+  }
+
+  function dispose() {
+    if (pingRT) pingRT.dispose()
+    if (pongRT) pongRT.dispose()
+    if (fbRead) fbRead.dispose()
+    if (fbWrite) fbWrite.dispose()
+    asciiAtlas.tex.dispose()
+  }
+
+  return {
+    stack,
+    curated,
+    keyPrefix,
+    options: ALL_POSTFX_OPTIONS,
+    renderStack,
+    setParam,
+    getParam,
+    resetEffectParams,
+    resetAllParams,
+    getParamsList,
+    getColors: effId => {
+      const id = effId || stack.getSelectedEffect()
+      return id && curated.has(id) ? curated.getColors(id) : null
+    },
+    setColor: (effId, slot, hex) => curated.setColor(effId || stack.getSelectedEffect(), slot, hex),
+    getCatalog: () => curated.getCatalog(),
+    getRenderTargets,
+    dispose,
+  }
+}

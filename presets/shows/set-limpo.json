@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "id": "set-limpo",
+  "name": "Set Limpo (Base Zerada)",
+  "config": {
+    "hydraScale": 0.65,
+    "crossfadeMs": 280,
+    "bpm": 120,
+    "manualSaveOnly": true
+  },
+  "tracks": [
+    { "sceneId": "limpo-chaos1",         "name": "CHAOS1",         "type": "hydra",    "script": "CHAOS1",             "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-chaos2",         "name": "CHAOS2",         "type": "hydra",    "script": "CHAOS2",             "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-chaos3",         "name": "CHAOS3",         "type": "hydra",    "script": "CHAOS3",             "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-chaos4",         "name": "CHAOS4",         "type": "hydra",    "script": "CHAOS4",             "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-entidade",       "name": "ENTIDADE",       "type": "hydra",    "script": "ENTIDADE",           "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-neon1",          "name": "NEON1",          "type": "hydra",    "script": "NEON1",              "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-triangles1",     "name": "TRIANGLES1",     "type": "hydra",    "script": "TRIANGLES1",         "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-p5-rings",       "name": "P5 RINGS",       "type": "p5",       "sketch": "PELICULA_RINGS",     "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-p5-metaballs",   "name": "P5 METABALLS",   "type": "p5",       "sketch": "METABALLS",          "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-p5-lissajous",   "name": "P5 LISSAJOUS",   "type": "p5",       "sketch": "LISSAJOUS",          "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-p5-monoliths",   "name": "P5 MONOLITHS",   "type": "p5",       "sketch": "MONOLITHS",          "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-p5-moire",       "name": "P5 MOIRE",       "type": "p5",       "sketch": "MOIRE_WAVES",        "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-p5-filotaxia",   "name": "P5 FILOTAXIA",   "type": "p5",       "sketch": "PHYLLOTAXIS",        "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-p5-slit-scan",   "name": "P5 SLIT-SCAN",   "type": "p5",       "sketch": "SLIT_CURTAINS",      "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-p5-voronoi",     "name": "P5 VORONOI",     "type": "p5",       "sketch": "VORONOI_CELLS",      "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-p5-tunel-3d",    "name": "P5 TUNEL 3D",    "type": "p5",       "sketch": "PERSPECTIVE_TUNNEL", "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-p5-enxame",      "name": "P5 ENXAME",      "type": "p5",       "sketch": "MAGNETIC_SWARM",     "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-p5-origami",     "name": "P5 ORIGAMI",     "type": "p5",       "sketch": "ORIGAMI_FACETS",     "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-p5-chladni",     "name": "P5 CHLADNI",     "type": "p5",       "sketch": "CHLADNI_PLATE",      "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-3d-toroide",     "name": "3D TOROIDE",     "type": "three",    "sketch": "TORUS_SCULPT",       "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-3d-mar-topo",    "name": "3D MAR TOPO",    "type": "three",    "sketch": "TOPO_SEA",           "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-3d-gimbals",     "name": "3D GIMBALS",     "type": "three",    "sketch": "GIMBAL_CATHEDRAL",   "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-3d-coroa-ondas", "name": "3D COROA ONDAS", "type": "three",    "sketch": "WAVE_CROWN",         "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-3d-tunel-hex",   "name": "3D TUNEL HEX",   "type": "three",    "sketch": "HEX_TUNNEL",         "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-3d-chladni",     "name": "3D CHLADNI",     "type": "three",    "sketch": "CHLADNI_3D",         "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-bl1",            "name": "BL1",            "type": "physarum", "preset": "presets/bl1.json",   "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-gr1",            "name": "GR1",            "type": "physarum", "preset": "presets/gr1.json",   "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-pb1",            "name": "PB1",            "type": "physarum", "preset": "presets/pb1.json",   "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-rd1",            "name": "RD1",            "type": "physarum", "preset": "presets/rd1.json",   "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "limpo-sl1",            "name": "SL1",            "type": "physarum", "preset": "presets/sl1.json",   "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true }
+  ]
+}

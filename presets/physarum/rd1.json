@@ -1,0 +1,183 @@
+{
+  "version": 1,
+  "createdAt": "2026-06-10T00:54:28.305Z",
+  "global": {
+    "trailW": 1280,
+    "trailH": 704,
+    "familyCount": 1,
+    "bgColor": "#000000",
+    "gamma": 1.14,
+    "blendMode": 0,
+    "theme": "monochrome"
+  },
+  "families": [
+    {
+      "params": {
+        "preset": "36-network",
+        "SD0": 2,
+        "SDE": 5,
+        "SDA": 0.25,
+        "SA0": 0.35,
+        "SAE": 8,
+        "SAA": 1.1,
+        "RA0": 0.45,
+        "RAE": 3,
+        "RAA": 0.45,
+        "MD0": 0.6,
+        "MDE": 6,
+        "MDA": 0.12,
+        "SB1": -8.976377952755906,
+        "SB2": 0.7874015748031482,
+        "SF": 50.39370078740157,
+        "DEPOSIT": 0.2543307086614173,
+        "DECAY": 0.8948818897637795,
+        "reinitSegment": 0.012280314960629922,
+        "exposure": 1.15,
+        "initMode": "scatter",
+        "color": "#ffffff",
+        "windAngle": 0,
+        "windStrength": 0,
+        "centerPull": 0,
+        "wander": 0,
+        "boundaryRepel": 0,
+        "boundaryMargin": 80,
+        "senseR": 1,
+        "senseG": 0,
+        "senseB": 0,
+        "senseA": 0
+      }
+    }
+  ],
+  "animations": [],
+  "postFX": {
+    "effect": "ascii",
+    "ascii": {
+      "charset": "classic",
+      "cellSize": 3,
+      "edgeThreshold": 0.18503937007874016,
+      "edgeBoost": 0.25,
+      "bgPattern": 0,
+      "stratify": 1,
+      "colorMode": 0,
+      "monoColor": "#fe9ab8"
+    },
+    "halftone": {
+      "cellSize": 10,
+      "angle": 0.2617993877991494,
+      "dotScale": 1,
+      "shape": 0,
+      "invert": 0,
+      "contrast": 1.2,
+      "colorMode": 1,
+      "dotColor": "#ffffff",
+      "bgColor": "#000000"
+    },
+    "contours": {
+      "contours": 12,
+      "lineWidth": 0.08,
+      "lineColor": "#000000",
+      "fillMode": 0,
+      "lowColor": "#0a1428",
+      "highColor": "#fff6c0",
+      "altColor": "#c04830",
+      "bgColor": "#000000",
+      "intensityScale": 1,
+      "bgMix": 0
+    },
+    "relief": {
+      "heightScale": 40,
+      "sampleStride": 2,
+      "azimuth": 0.7853981633974483,
+      "elevation": 1.0995574287564276,
+      "ambient": 0.15,
+      "rimStrength": 0.4,
+      "rimPower": 3,
+      "specStrength": 0.3,
+      "specPower": 24,
+      "colorMode": 0,
+      "matColor": "#eeeeee",
+      "lowColor": "#1a2030",
+      "highColor": "#fff0c0",
+      "bgColor": "#000000",
+      "bgFade": 0.5
+    }
+  },
+  "media": {
+    "aspectMode": 0,
+    "rotation": 0,
+    "scale": 1,
+    "repeatX": 1,
+    "repeatY": 1,
+    "kaleid": 0,
+    "scrollSpeedX": 0,
+    "scrollSpeedY": 0,
+    "invert": 0,
+    "posterize": 0,
+    "threshold": 0,
+    "contrast": 1,
+    "brightness": 0,
+    "saturation": 1,
+    "hueShift": 0,
+    "selfMod": 0,
+    "simMod": 0,
+    "videoModSim": 0,
+    "blendMode": 0,
+    "opacity": 1,
+    "colorMix": 0,
+    "senseStrength": 0,
+    "senseChannel": 0,
+    "depositInfluence": 0
+  },
+  "midiMap": [
+    {
+      "key": "0:SF",
+      "cc": 30,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "0:SB2",
+      "cc": 31,
+      "min": -20,
+      "max": 20
+    },
+    {
+      "key": "0:SB1",
+      "cc": 32,
+      "min": -20,
+      "max": 20
+    },
+    {
+      "key": "0:DEPOSIT",
+      "cc": 33,
+      "min": 0.1,
+      "max": 5
+    },
+    {
+      "key": "0:DECAY",
+      "cc": 34,
+      "min": 0.85,
+      "max": 1
+    },
+    {
+      "key": "0:reinitSegment",
+      "cc": 35,
+      "min": 0.0001,
+      "max": 0.05
+    }
+  ],
+  "audio": {
+    "bins": 5,
+    "scale": 4,
+    "smooth": 0.8,
+    "cutoff": 0.1,
+    "binScale": [
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "bindings": []
+  }
+}

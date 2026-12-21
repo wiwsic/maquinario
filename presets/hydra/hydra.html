@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hydra Scene</title>
+  <style>
+    html, body { margin: 0; padding: 0; background: #000; overflow: hidden; }
+    #hydra-canvas {
+      position: fixed; top: 0; left: 0;
+      width: 100vw !important; height: 100vh !important;
+      display: block; z-index: 1;
+    }
+    #err {
+      position: fixed; bottom: 8px; left: 8px; z-index: 10;
+      color: #f55; font: 12px/1.4 monospace; background: rgba(0,0,0,.6);
+      padding: 6px 8px; border-radius: 4px; max-width: 80vw; display: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="hydra-canvas"></canvas>
+  <div id="err"></div>
+
+  <!-- Hydra + hydra-midi (vendored local para funcionar offline) -->
+  <script src="../vendor/hydra-synth.js"></script>
+  <script src="../vendor/hydra-midi.js"></script>
+  <!-- Biblioteca de scripts do set -->
+  <script src="./scripts.js"></script>
+
+  <script>
+    // ─── Cena Hydra genérica ──────────────────────────────────────────────────
+    // Lê ?id=NOME da URL e roda window.HYDRA_SCRIPTS[NOME]. Cada cena é uma
+    // instância Hydra isolada na sua própria página (o host troca o iframe).
+    // MIDI (_cc) e configuração base de áudio são inicializados uma única vez
+    // aqui antes do eval do script. Em modo palco (?set=1), a UI de debug do
+    // Hydra (a.hide / midi.hide) fica oculta; use ?debug=1 para exibi-la.
+
+    const params = new URLSearchParams(location.search);
+    const id = params.get("id");
+    const isSetMode = params.has("set") && params.get("set") !== "0";
+    const showDebug = !isSetMode && params.has("debug");
+
+    function showError(msg) {
+      const el = document.getElementById("err");
+      el.textContent = msg;
+      el.style.display = "block";
+      console.error("[hydra-scene]", msg);
+    }
+
+    function pickCode() {
+      const lib = window.HYDRA_SCRIPTS || {};
+      if (id && lib[id]) return lib[id];
+      if (id) showError("Script '" + id + "' não encontrado — usando fallback.");
+      return window.HYDRA_FALLBACK || "osc(10).out(o0)";
+    }
+
+    function applyHydraAudioDefaults() {
+      if (!window.a) return;
+      if (!Array.isArray(a.bins) || a.bins.length !== 5) a.setBins(5);
+      a.setSmooth(0.8);
+      a.setScale(4);
+      a.setCutoff(0.1);
+    }
+
+    function syncHydraDebugUI() {
+      if (showDebug) {
+        if (window.a && typeof a.show === "function") a.show();
+        if (window.midi && typeof midi.show === "function") midi.show();
+      } else {
+        if (window.a && typeof a.hide === "function") a.hide();
+        if (window.midi && typeof midi.hide === "function") midi.hide();
+      }
+    }
+
+    function start() {
+      const canvas = document.getElementById("hydra-canvas");
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+
+      // Instância Hydra em tela cheia, com detecção de áudio.
+      window.hydra = new Hydra({
+        canvas: canvas,
+        detectAudio: true,
+        width: window.innerWidth,
+        height: window.innerHeight,
+        autoLoop: true,
+      });
+
+      // Inicialização única de MIDI e áudio base (fora dos scripts individuais).
+      if (window.midi && typeof midi.start === "function") {
+        try {
+          Promise.resolve(midi.start({ channel: "*", input: "*" })).catch((err) => {
+            console.warn("[hydra-scene] midi.start falhou:", err);
+          });
+        } catch (err) {
+          console.warn("[hydra-scene] midi.start erro:", err);
+        }
+      }
+      applyHydraAudioDefaults();
+      syncHydraDebugUI();
+
+      window.addEventListener("resize", () => {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        hydra.setResolution(window.innerWidth, window.innerHeight);
+      });
+
+      try {
+        hush();
+        eval(pickCode());
+        if (isSetMode) syncHydraDebugUI();
+        // Sinaliza ao host que a cena montou (para crossfade suave).
+        try { parent.postMessage({ type: "scene-ready", id }, "*"); } catch (e) {}
+      } catch (error) {
+        showError("Erro no script: " + error.message);
+      }
+    }
+
+    window.addEventListener("load", start);
+  </script>
+</body>
+</html>

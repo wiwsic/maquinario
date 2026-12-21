@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "curadoria-shaders",
+  "name": "Curadoria Shaders · 4 Malhas Fluidas Finais",
+  "config": {
+    "hydraScale": 0.65,
+    "crossfadeMs": 280,
+    "bpm": 120,
+    "manualSaveOnly": true
+  },
+  "tracks": [
+    { "sceneId": "shd-01-malha-solta",       "name": "MALHA SOLTA",        "type": "three", "sketch": "SHD_01_MALHA_SOLTA",       "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "shd-03-isolinhas-fluidas", "name": "ISOLINHAS FLUIDAS",  "type": "three", "sketch": "SHD_03_ISOLINHAS_FLUIDAS", "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "shd-04-tecelagem-fase",    "name": "TECELAGEM DE FASE",  "type": "three", "sketch": "SHD_04_TECELAGEM_FASE",    "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true },
+    { "sceneId": "shd-08-grade-polar",       "name": "GRADE POLAR FLUIDA", "type": "three", "sketch": "SHD_08_GRADE_POLAR",       "fx": "none", "colorIndex": 0, "layers": [], "followMasterFx": true }
+  ]
+}
