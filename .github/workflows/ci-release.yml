@@ -1,0 +1,66 @@
+name: Maquinário CI & Multi-Platform Desktop Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    name: Unit, Integration & Rust Tests (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: cd packages/native && cargo test
+
+  release-desktop:
+    name: Build Desktop (${{ matrix.os }})
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            distCmd: dist:win
+            rustOut: target/release/maquinario_native.dll
+            cargoFlags: "--features midi-hw"
+          - os: macos-latest
+            distCmd: dist:mac
+            rustOut: target/release/libmaquinario_native.dylib
+            cargoFlags: "--features midi-hw"
+          - os: ubuntu-latest
+            distCmd: dist:linux
+            rustOut: target/release/libmaquinario_native.so
+            cargoFlags: ""
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - name: Compile Rust Native Addon (napi-rs)
+        shell: bash
+        run: |
+          cd packages/native
+          cargo build --release ${{ matrix.cargoFlags }}
+          cp ${{ matrix.rustOut }} maquinario-native.node
+      - run: npm run build
+      - run: npm --workspace=@maquinario/desktop run ${{ matrix.distCmd }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maquinario-${{ matrix.os }}
+          path: release/*

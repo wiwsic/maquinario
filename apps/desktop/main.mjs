@@ -1,0 +1,302 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// apps/desktop/main.mjs
+//
+// Processo Principal do Maquinário Desktop (Electron):
+//   - Aplica flags nativas de performance de palco (ZERO background throttling,
+//     GPU dedicada forçada, WebGL2 desbloqueado) ANTES de `app.whenReady()`.
+//   - Bloqueia suspensão/escurecimento de tela durante o show (`powerSaveBlocker`).
+//   - Sobe o servidor local embarcado (`startMaquinarioServer({ port: 0 })`)
+//     com UserData limpo em `~/Documents/Maquinario`.
+//   - Gerencia Multi-Monitor HDMI nativo (`screen.getAllDisplays()`) abrindo
+//     a janela de Projeção borderless fullscreen direto no Monitor 2 (sem
+//     popup, sem barra de navegador e sem F11!).
+//   - Carrega opcionalmente o addon nativo em Rust (`@maquinario/native`)
+//     para MIDI hot-plug, OSC, Ableton Link e Spout2/Syphon.
+// ═══════════════════════════════════════════════════════════════════════════
+import { app, BrowserWindow, ipcMain, powerSaveBlocker, screen, shell } from "electron"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { startMaquinarioServer } from "../web/server.mjs"
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
+const PRELOAD_PATH = join(__dirname, "preload.cjs")
+
+// ─── 1. Performance & Anti-Throttling GPU Flags (MUST run before ready!) ────
+app.commandLine.appendSwitch("disable-renderer-backgrounding")
+app.commandLine.appendSwitch("disable-background-timer-throttling")
+app.commandLine.appendSwitch("disable-backgrounding-occluded-windows")
+app.commandLine.appendSwitch("force_high_performance_gpu")
+app.commandLine.appendSwitch("ignore-gpu-blocklist")
+app.commandLine.appendSwitch("enable-webgl")
+app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required")
+if (process.env.MAQUINARIO_SWIFTSHADER === "1") {
+  app.commandLine.appendSwitch("use-gl", "angle")
+  app.commandLine.appendSwitch("use-angle", "swiftshader")
+}
+
+let serverInfo = null
+let cockpitWin = null
+let projectorWin = null
+let powerBlockerId = null
+let selectedDisplayId = null
+let nativeAddon = null
+
+async function tryLoadNativeAddon() {
+  try {
+    const mod = await import("@maquinario/native")
+    nativeAddon = mod.default || mod
+    console.log("[maquinario/desktop] Addon Rust nativo carregado:", nativeAddon.getCapabilities ? nativeAddon.getCapabilities() : "ok")
+  } catch (err) {
+    nativeAddon = null
+    console.log("[maquinario/desktop] Addon Rust nativo opcional não compilado ainda (modo fallback JS).")
+  }
+}
+
+function serializeDisplays() {
+  const primary = screen.getPrimaryDisplay()
+  const all = screen.getAllDisplays()
+  return all.map((d, idx) => ({
+    id: d.id,
+    index: idx + 1,
+    label: d.label || (d.id === primary.id ? `Monitor ${idx + 1} (Principal)` : `Monitor ${idx + 1} (Externo HDMI)`),
+    primary: d.id === primary.id,
+    bounds: d.bounds,
+    scaleFactor: d.scaleFactor || 1,
+    refreshRate: d.displayFrequency || 60,
+  }))
+}
+
+function resolveTargetDisplay() {
+  const all = screen.getAllDisplays()
+  const primary = screen.getPrimaryDisplay()
+  if (selectedDisplayId !== null) {
+    const found = all.find(d => d.id === selectedDisplayId)
+    if (found) return found
+  }
+  // Auto-prefer first external display (HDMI projector!) when connected
+  const ext = all.find(d => d.id !== primary.id)
+  return ext || primary
+}
+
+function broadcastDisplays() {
+  if (cockpitWin && !cockpitWin.isDestroyed()) {
+    cockpitWin.webContents.send("desktop:displaysChanged", serializeDisplays())
+  }
+}
+
+function createCockpitWindow(baseUrl) {
+  const primary = screen.getPrimaryDisplay()
+  const { width, height } = primary.workAreaSize
+
+  cockpitWin = new BrowserWindow({
+    width: Math.min(1600, width),
+    height: Math.min(960, height),
+    minWidth: 1120,
+    minHeight: 700,
+    title: "Maquinário — Estação Visual Modular",
+    backgroundColor: "#141210",
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: PRELOAD_PATH,
+      contextIsolation: true,
+      nodeIntegration: false,
+      backgroundThrottling: false,
+      sandbox: false,
+    },
+  })
+
+  // Intercept `window.open("./projector.html")` from Cockpit so Projector gets
+  // BOTH native Electron multi-monitor borderless fullscreen AND direct
+  // same-origin `window.opener` zero-encode MediaStream access!
+  cockpitWin.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.includes("projector.html")) {
+      const target = resolveTargetDisplay()
+      const isExternal = target.id !== screen.getPrimaryDisplay().id
+      return {
+        action: "allow",
+        overrideBrowserWindowOptions: {
+          title: "Maquinário — Projeção (PGM)",
+          x: isExternal ? target.bounds.x : target.bounds.x + 80,
+          y: isExternal ? target.bounds.y : target.bounds.y + 60,
+          width: isExternal ? target.bounds.width : Math.min(1280, target.bounds.width - 120),
+          height: isExternal ? target.bounds.height : Math.min(720, target.bounds.height - 100),
+          frame: !isExternal,
+          fullscreen: isExternal,
+          alwaysOnTop: isExternal,
+          backgroundColor: "#000000",
+          autoHideMenuBar: true,
+          webPreferences: {
+            preload: PRELOAD_PATH,
+            contextIsolation: true,
+            nodeIntegration: false,
+            backgroundThrottling: false,
+            sandbox: false,
+          },
+        },
+      }
+    }
+    shell.openExternal(url).catch(() => {})
+    return { action: "deny" }
+  })
+
+  cockpitWin.webContents.on("did-create-window", childWin => {
+    projectorWin = childWin
+    childWin.on("closed", () => {
+      if (projectorWin === childWin) projectorWin = null
+    })
+  })
+
+  const showQp = process.env.MAQUINARIO_INITIAL_SHOW ? `?show=${encodeURIComponent(process.env.MAQUINARIO_INITIAL_SHOW)}` : ""
+  cockpitWin.loadURL(`${baseUrl}/console/${showQp}`)
+
+  cockpitWin.on("closed", () => {
+    if (projectorWin && !projectorWin.isDestroyed()) projectorWin.close()
+    cockpitWin = null
+  })
+}
+
+let oscPollTimer = null
+
+function startOscPolling() {
+  if (oscPollTimer) clearInterval(oscPollTimer)
+  oscPollTimer = setInterval(() => {
+    if (!nativeAddon || typeof nativeAddon.pollOscMessages !== "function") return
+    try {
+      const msgs = nativeAddon.pollOscMessages()
+      if (Array.isArray(msgs) && msgs.length && cockpitWin && !cockpitWin.isDestroyed()) {
+        for (const m of msgs) {
+          cockpitWin.webContents.send("native:osc", {
+            address: m.address,
+            args: JSON.parse(m.argsJson || "[]"),
+          })
+        }
+      }
+    } catch {}
+  }, 16)
+}
+
+function registerIpcHandlers() {
+  ipcMain.handle("desktop:getInfo", () => ({
+    version: app.getVersion(),
+    electron: process.versions.electron,
+    chrome: process.versions.chrome,
+    platform: process.platform,
+    arch: process.arch,
+    serverUrl: serverInfo ? serverInfo.url : "",
+    userDataDir: serverInfo ? serverInfo.userData.root : "",
+    powerSaveActive: powerBlockerId !== null && powerSaveBlocker.isStarted(powerBlockerId),
+    projectorOpen: Boolean(projectorWin && !projectorWin.isDestroyed()),
+    hasNativeRust: Boolean(nativeAddon),
+  }))
+
+  ipcMain.handle("desktop:getDisplays", () => ({
+    displays: serializeDisplays(),
+    selectedDisplayId: resolveTargetDisplay().id,
+  }))
+
+  ipcMain.handle("desktop:setTargetDisplay", (_ev, displayId) => {
+    selectedDisplayId = Number(displayId)
+    const target = resolveTargetDisplay()
+    if (projectorWin && !projectorWin.isDestroyed()) {
+      const isExternal = target.id !== screen.getPrimaryDisplay().id
+      projectorWin.setFullScreen(false)
+      projectorWin.setBounds(
+        isExternal
+          ? target.bounds
+          : { x: target.bounds.x + 80, y: target.bounds.y + 60, width: 1280, height: 720 }
+      )
+      if (isExternal) projectorWin.setFullScreen(true)
+    }
+    return { ok: true, selectedDisplayId: target.id }
+  })
+
+  ipcMain.handle("desktop:closeProjector", () => {
+    if (projectorWin && !projectorWin.isDestroyed()) projectorWin.close()
+    projectorWin = null
+    return { ok: true }
+  })
+
+  ipcMain.handle("desktop:openUserDataDir", async () => {
+    if (serverInfo && serverInfo.userData.root) {
+      await shell.openPath(serverInfo.userData.root)
+      return { ok: true, path: serverInfo.userData.root }
+    }
+    return { ok: false }
+  })
+
+  // Native Rust addon IPC endpoints (graceful fallback when addon not compiled yet)
+  ipcMain.handle("native:getStatus", () => {
+    if (!nativeAddon || typeof nativeAddon.getCapabilities !== "function") {
+      return { loaded: false, midi: false, osc: false, link: false, spout: false, syphon: false }
+    }
+    return { loaded: true, ...nativeAddon.getCapabilities() }
+  })
+
+  ipcMain.handle("native:listMidiInputs", () => {
+    if (!nativeAddon || typeof nativeAddon.listMidiInputs !== "function") return []
+    try { return nativeAddon.listMidiInputs() } catch { return [] }
+  })
+
+  ipcMain.handle("native:startMidi", (_ev, portName) => {
+    if (!nativeAddon || typeof nativeAddon.startMidiInput !== "function") return { ok: false, reason: "native-unavailable" }
+    try {
+      const ok = nativeAddon.startMidiInput(String(portName || ""), (ch, cc, val) => {
+        if (cockpitWin && !cockpitWin.isDestroyed()) {
+          cockpitWin.webContents.send("native:midiCC", { ch, cc, val })
+        }
+      })
+      return { ok }
+    } catch (err) {
+      return { ok: false, error: err.message }
+    }
+  })
+
+  ipcMain.handle("native:startOsc", (_ev, port = 9000) => {
+    if (!nativeAddon || typeof nativeAddon.startOscServer !== "function") return { ok: false, reason: "native-unavailable" }
+    try {
+      const boundPort = nativeAddon.startOscServer(Number(port) || 0)
+      startOscPolling()
+      return { ok: true, port: boundPort }
+    } catch (err) {
+      return { ok: false, error: err.message }
+    }
+  })
+
+  ipcMain.handle("native:setLinkEnabled", (_ev, enabled) => {
+    if (!nativeAddon || typeof nativeAddon.setLinkEnabled !== "function") return { ok: false, reason: "native-unavailable" }
+    return { ok: nativeAddon.setLinkEnabled(Boolean(enabled)) }
+  })
+
+  ipcMain.handle("native:setSpoutEnabled", (_ev, { enabled, senderName = "Maquinario PGM" } = {}) => {
+    if (!nativeAddon || typeof nativeAddon.setSpoutEnabled !== "function") return { ok: false, reason: "native-unavailable" }
+    return { ok: nativeAddon.setSpoutEnabled(Boolean(enabled), String(senderName)) }
+  })
+}
+
+app.whenReady().then(async () => {
+  // Prevent OS screen sleep / screensaver during live shows
+  powerBlockerId = powerSaveBlocker.start("prevent-display-sleep")
+
+  await tryLoadNativeAddon()
+  serverInfo = await startMaquinarioServer({ port: 0, host: "127.0.0.1" })
+  console.log(`[maquinario/desktop] Servidor embarcado em ${serverInfo.url} (UserData: ${serverInfo.userData.root})`)
+
+  registerIpcHandlers()
+  createCockpitWindow(serverInfo.url)
+
+  screen.on("display-added", broadcastDisplays)
+  screen.on("display-removed", broadcastDisplays)
+  screen.on("display-metrics-changed", broadcastDisplays)
+})
+
+app.on("window-all-closed", async () => {
+  if (oscPollTimer) { clearInterval(oscPollTimer); oscPollTimer = null }
+  if (nativeAddon && typeof nativeAddon.stopOscServer === "function") {
+    try { nativeAddon.stopOscServer() } catch {}
+  }
+  if (powerBlockerId !== null && powerSaveBlocker.isStarted(powerBlockerId)) {
+    powerSaveBlocker.stop(powerBlockerId)
+  }
+  if (serverInfo) await serverInfo.close()
+  if (process.platform !== "darwin") app.quit()
+})

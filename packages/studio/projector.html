@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Maquinário — Projeção (PGM)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #000000;
+      cursor: none;
+    }
+    body.show-cursor { cursor: default; }
+    video {
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      object-fit: contain;
+      background: #000000;
+    }
+    #status {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      padding: 4px 10px;
+      border-radius: 4px;
+      background: rgba(14, 13, 11, 0.8);
+      border: 1px solid rgba(242, 236, 226, 0.18);
+      color: #f2ece2;
+      font: 600 11px/1.3 'JetBrains Mono', ui-monospace, monospace;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 180ms ease;
+    }
+    #status.visible { opacity: 1; }
+  </style>
+</head>
+<body>
+  <video id="pgm-video" autoplay muted playsinline></video>
+  <div id="status">MAQUINÁRIO · PROJEÇÃO PGM</div>
+  <script type="module">
+    const video = document.getElementById('pgm-video');
+    const statusEl = document.getElementById('status');
+    const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('maquinario-projector') : null;
+
+    let hudVisible = false;
+    let cursorTimer = null;
+    let frames = 0;
+    let lastReportAt = performance.now();
+
+    function attachStream() {
+      try {
+        const stream = window.opener && window.opener.__MAQUINARIO_PGM_STREAM__;
+        if (stream) {
+          video.srcObject = stream;
+          video.play().catch(() => {});
+          if (bc) bc.postMessage({ type: 'projector-ready', w: window.innerWidth, h: window.innerHeight });
+          return true;
+        }
+      } catch {}
+      return false;
+    }
+
+    if (!attachStream()) {
+      const retry = setInterval(() => {
+        if (attachStream()) clearInterval(retry);
+      }, 150);
+      setTimeout(() => clearInterval(retry), 10000);
+    }
+
+    // Effective wall-clock Projector FPS telemetry
+    function onFrame() {
+      frames++;
+      const now = performance.now();
+      if (now - lastReportAt >= 1000) {
+        const fps = Math.round((frames * 1000) / (now - lastReportAt));
+        frames = 0;
+        lastReportAt = now;
+        if (hudVisible) statusEl.textContent = `MAQUINÁRIO · PROJEÇÃO ${window.innerWidth}×${window.innerHeight} · ${fps} FPS`;
+        if (bc) bc.postMessage({ type: 'projector-fps', fps, w: window.innerWidth, h: window.innerHeight });
+      }
+      if ('requestVideoFrameCallback' in video) {
+        video.requestVideoFrameCallback(onFrame);
+      } else {
+        requestAnimationFrame(onFrame);
+      }
+    }
+    if ('requestVideoFrameCallback' in video) video.requestVideoFrameCallback(onFrame);
+    else requestAnimationFrame(onFrame);
+
+    window.addEventListener('mousemove', () => {
+      document.body.classList.add('show-cursor');
+      if (cursorTimer) clearTimeout(cursorTimer);
+      cursorTimer = setTimeout(() => document.body.classList.remove('show-cursor'), 1800);
+    });
+    window.addEventListener('dblclick', () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+      else document.exitFullscreen?.().catch(() => {});
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'h' || e.key === 'H') {
+        hudVisible = !hudVisible;
+        statusEl.classList.toggle('visible', hudVisible);
+      } else if (e.key === 'Escape' && !document.fullscreenElement) {
+        window.close();
+      }
+    });
+    window.addEventListener('beforeunload', () => {
+      if (bc) bc.postMessage({ type: 'projector-closed' });
+    });
+  </script>
+</body>
+</html>

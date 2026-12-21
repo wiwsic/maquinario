@@ -17,6 +17,17 @@
   let textDraft = $state('MAQUINÁRIO');
   let selectedFont = $state('anton');
 
+  // Desktop Electron & Multi-Monitor Projector state
+  let isDesktop = $state(false);
+  let displays = $state<any[]>([]);
+  let selectedDisplayId = $state<number | null>(null);
+  let projectorOpen = $state(false);
+  let projectorFps = $state(0);
+  let projectorWinRef: Window | null = null;
+  let projectorChannel: BroadcastChannel | null = null;
+  let nativeStatus = $state<any>({ loaded: false });
+  let unsubDesktop: Array<() => void> = [];
+
   let editTarget = $derived<'A' | 'B'>(st?.editTarget === 'B' ? 'B' : 'A');
   let activeDeckSnap = $derived(editTarget === 'B' ? st?.deckB : st?.deckA);
   let fxCatalog = $derived<any[]>(Array.isArray(st?.fxCatalog) ? st.fxCatalog : []);
@@ -92,6 +103,59 @@
 
   onMount(async () => {
     window.addEventListener('keydown', handleKeydown);
+    const desk = (window as any).maquinarioDesktop;
+    if (desk && desk.isDesktop) {
+      isDesktop = true;
+      try {
+        const dRes = await desk.getDisplays();
+        displays = dRes.displays || [];
+        selectedDisplayId = dRes.selectedDisplayId ?? null;
+        nativeStatus = await desk.nativeGetStatus();
+      } catch {}
+      unsubDesktop.push(
+        desk.onDisplaysChanged((next: any[]) => { displays = next || []; }),
+        desk.onNativeMidiCC((msg: any) => {
+          if (runtime && msg && typeof msg.cc === 'number') {
+            runtime.stage.setCC(msg.cc, (msg.val || 0) / 127);
+          }
+        }),
+        desk.onNativeOsc((msg: any) => {
+          if (!runtime || !msg) return;
+          if (msg.address === '/maquinario/tbar' && typeof msg.args?.[0] === 'number') {
+            send('setMix', msg.args[0]);
+          } else if (msg.address === '/maquinario/autofade') {
+            send('autoFade', Number(msg.args?.[0]) || fadeDurationMs);
+          } else if (msg.address === '/maquinario/cut') {
+            send('cut');
+          } else if (msg.address === '/maquinario/bpm' && typeof msg.args?.[0] === 'number') {
+            send('setBpm', msg.args[0]);
+          }
+        }),
+        desk.onNativeLinkBeat((msg: any) => {
+          if (runtime && msg && typeof msg.bpm === 'number') {
+            send('setBpm', msg.bpm);
+          }
+        })
+      );
+    }
+
+    if (typeof BroadcastChannel !== 'undefined') {
+      projectorChannel = new BroadcastChannel('maquinario-projector');
+      projectorChannel.onmessage = (ev) => {
+        const d = ev.data || {};
+        if (d.type === 'projector-ready') {
+          projectorOpen = true;
+        } else if (d.type === 'projector-fps') {
+          projectorOpen = true;
+          projectorFps = d.fps || 0;
+        } else if (d.type === 'projector-closed') {
+          projectorOpen = false;
+          projectorFps = 0;
+          projectorWinRef = null;
+        }
+      };
+    }
+
     try {
       const qs = new URLSearchParams(window.location.search);
       const initialShow = qs.get('show') || 'physarium-v2';
@@ -107,6 +171,9 @@
         onState: (nextState: any) => { st = nextState; },
         onToast: (msg: string, acc: string) => showToast(msg, acc),
       });
+      if (pgmCanvasEl && typeof pgmCanvasEl.captureStream === 'function') {
+        (window as any).__MAQUINARIO_PGM_STREAM__ = pgmCanvasEl.captureStream(60);
+      }
       st = runtime.getState();
     } catch (err: any) {
       bootError = (err && err.message) || String(err);
@@ -115,8 +182,48 @@
 
   onDestroy(() => {
     window.removeEventListener('keydown', handleKeydown);
+    for (const fn of unsubDesktop) { try { fn(); } catch {} }
+    if (projectorChannel) projectorChannel.close();
+    if (projectorWinRef && !projectorWinRef.closed) projectorWinRef.close();
     if (runtime) runtime.dispose();
   });
+
+  function toggleProjector() {
+    if (projectorOpen && projectorWinRef && !projectorWinRef.closed) {
+      projectorWinRef.close();
+      projectorWinRef = null;
+      projectorOpen = false;
+      projectorFps = 0;
+      const desk = (window as any).maquinarioDesktop;
+      if (desk?.closeProjector) desk.closeProjector();
+      return;
+    }
+    if (pgmCanvasEl && typeof pgmCanvasEl.captureStream === 'function' && !(window as any).__MAQUINARIO_PGM_STREAM__) {
+      (window as any).__MAQUINARIO_PGM_STREAM__ = pgmCanvasEl.captureStream(60);
+    }
+    projectorWinRef = window.open('./projector.html', 'maquinario-projector', 'width=1280,height=720');
+    if (projectorWinRef) {
+      projectorOpen = true;
+      showToast(isDesktop ? 'PROJEÇÃO MULTI-MONITOR ABERTA' : 'JANELA DE PROJEÇÃO ABERTA', 'blue');
+    } else {
+      showToast('POPUP BLOQUEADO — PERMITA JANELAS PARA PROJEÇÃO', 'purple');
+    }
+  }
+
+  function changeTargetDisplay(idVal: string) {
+    const id = Number(idVal);
+    selectedDisplayId = id;
+    const desk = (window as any).maquinarioDesktop;
+    if (desk?.setTargetDisplay) {
+      desk.setTargetDisplay(id);
+      showToast('MONITOR DE PROJEÇÃO ATUALIZADO', 'blue');
+    }
+  }
+
+  function openUserDataFolder() {
+    const desk = (window as any).maquinarioDesktop;
+    if (desk?.openUserDataDir) desk.openUserDataDir();
+  }
 
   function addQuickText(scope: 'scene' | 'global') {
     send('layerAdd', {
@@ -169,6 +276,33 @@
       <button type="button" class="mq-btn mini" onclick={() => send('tapTempo')}>
         {Math.round(st?.bpm ?? 120)} BPM
       </button>
+
+      {#if isDesktop && displays.length > 0}
+        <select
+          class="mq-select"
+          value={String(selectedDisplayId ?? '')}
+          onchange={(e) => changeTargetDisplay((e.currentTarget as HTMLSelectElement).value)}
+          title="Escolher monitor de saída para a Projeção"
+        >
+          {#each displays as d}
+            <option value={String(d.id)}>{d.label} ({d.bounds.width}×{d.bounds.height})</option>
+          {/each}
+        </select>
+      {/if}
+      <button
+        type="button"
+        class="mq-btn mini {projectorOpen ? 'gold-active' : 'primary'}"
+        onclick={toggleProjector}
+        title="Abrir / fechar janela de projeção dedicada (borderless fullscreen no 2º monitor no Desktop)"
+      >{projectorOpen ? `■ Proj ON${projectorFps ? ` · ${projectorFps} FPS` : ''}` : '↗ Projeção'}</button>
+      {#if isDesktop}
+        <button
+          type="button"
+          class="mq-btn mini"
+          onclick={openUserDataFolder}
+          title="Abrir pasta de Sets, Cenas e Mídias (Documentos/Maquinario)"
+        >📁 Sets</button>
+      {/if}
     </div>
 
     <div class="mq-row">

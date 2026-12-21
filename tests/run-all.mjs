@@ -138,4 +138,31 @@ await test("Servidor Web + Separação UserData (CRUD /api/scenes, /api/sets, /a
   }
 })
 
+await test("Addon Nativo Rust (napi-rs): Capabilities, MIDI CC, Link BPM/Fase e OSC UDP real", async () => {
+  const native = await import("../packages/native/index.mjs")
+  const caps = native.getCapabilities()
+  assert.equal(caps.osc, true)
+  assert.equal(caps.link, true)
+
+  const cc = JSON.parse(native.parseMidiCcJson([0xB0, 74, 127]))
+  assert.deepEqual(cc, { channel: 1, cc: 74, value: 127 })
+
+  native.setLinkEnabled(true)
+  native.setLinkBpm(136)
+  const lState = native.getLinkState()
+  assert.equal(lState.enabled, true)
+  assert.equal(lState.bpm, 136)
+
+  const port = native.startOscServer(0)
+  assert.ok(port > 0, `Porta OSC esperada > 0, obteve ${port}`)
+  native.sendOscFloat("127.0.0.1", port, "/maquinario/tbar", 0.42)
+  await new Promise(r => setTimeout(r, 80))
+  const msgs = native.pollOscMessages()
+  native.stopOscServer()
+  assert.equal(msgs.length, 1)
+  assert.equal(msgs[0].address, "/maquinario/tbar")
+  const args = JSON.parse(msgs[0].argsJson)
+  assert.ok(Math.abs(args[0] - 0.42) < 1e-3)
+})
+
 console.log(`[maquinario/test] ${passed}/${passed} testes passaram!`)

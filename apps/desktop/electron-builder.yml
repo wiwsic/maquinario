@@ -1,0 +1,41 @@
+appId: io.maquinario.studio
+productName: Maquinário
+copyright: Copyright © 2026 Maquinário Contributors
+directories:
+  output: ../../release
+files:
+  - main.mjs
+  - preload.cjs
+  - package.json
+  - from: ../web
+    to: ../web
+    filter:
+      - "**/*"
+  - from: ../../presets
+    to: ../../presets
+    filter:
+      - "**/*"
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+mac:
+  category: public.app-category.video
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+linux:
+  category: AudioVideo
+  target:
+    - AppImage
+    - deb

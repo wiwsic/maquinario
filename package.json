@@ -8,16 +8,21 @@
   "workspaces": [
     "packages/engine",
     "packages/studio",
+    "packages/native",
     "apps/web",
     "apps/desktop"
   ],
   "scripts": {
     "build:engine": "npm --workspace=@maquinario/engine run build",
     "build:studio": "npm --workspace=@maquinario/studio run build",
+    "build:native": "npm --workspace=@maquinario/native run build:rs",
     "build": "npm run build:engine && npm run build:studio",
     "dev:web": "node apps/web/server.mjs",
     "dev:desktop": "npm --workspace=@maquinario/desktop run dev",
     "test": "node tests/run-all.mjs",
+    "test:e2e": "node tests/e2e-dual-deck.mjs",
+    "test:desktop": "xvfb-run -a node tests/e2e-desktop.mjs",
+    "test:rust": "npm --workspace=@maquinario/native run test:rs",
     "import:legacy": "node scripts/import-legacy.mjs"
   },
   "engines": {

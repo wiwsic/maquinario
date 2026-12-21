@@ -3,6 +3,7 @@ dist/
 out/
 release/
 target/
+*.node
 *.log
 .DS_Store
 Thumbs.db
