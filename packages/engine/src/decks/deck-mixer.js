@@ -216,6 +216,7 @@ export function createDeckMixer() {
       from: mixValue,
       to,
       elapsedMs: 0,
+      lastNow: typeof performance !== "undefined" ? performance.now() : 0,
       durationMs: dur,
       onComplete,
     }
@@ -227,7 +228,11 @@ export function createDeckMixer() {
 
   function tick(dtMs) {
     if (!autoFadeState) return false
-    autoFadeState.elapsedMs += Math.max(0, Number(dtMs) || 0)
+    const now = typeof performance !== "undefined" ? performance.now() : 0
+    const wallDt = autoFadeState.lastNow && now > autoFadeState.lastNow ? now - autoFadeState.lastNow : 0
+    autoFadeState.lastNow = now
+    const stepMs = Math.max(Math.max(0, Number(dtMs) || 0), wallDt)
+    autoFadeState.elapsedMs += stepMs
     const p = Math.min(1, autoFadeState.elapsedMs / autoFadeState.durationMs)
     // Smooth easeInOutCubic for Resolume-like silky T-Bar motion
     const eased = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2

@@ -132,6 +132,32 @@ await test("Servidor Web + Separação UserData (CRUD /api/scenes, /api/sets, /a
 
     const rDel = await fetch(`${srv.url}/api/layer-presets/lp-teste`, { method: "DELETE" })
     assert.equal(rDel.status, 200)
+
+    // 5. Media Upload -> /api/assets -> Backup Snapshot & List (100% inside UserData!)
+    const rUp = await fetch(`${srv.url}/api/media/upload`, {
+      method: "POST",
+      headers: { "Content-Type": "image/svg+xml", "X-File-Name": "logo-teste.svg" },
+      body: "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'></svg>",
+    })
+    assert.equal(rUp.status, 200)
+    const jUp = await rUp.json()
+    assert.equal(jUp.ok, true)
+    assert.equal(jUp.src, "/userdata/media/logo-teste.svg")
+
+    const rAssets = await fetch(`${srv.url}/api/assets`)
+    const jAssets = await rAssets.json()
+    assert.ok(jAssets.images.includes("/userdata/media/logo-teste.svg"))
+
+    const rBkp = await fetch(`${srv.url}/api/backup/snapshot`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ label: "CI Test" }),
+    })
+    const jBkp = await rBkp.json()
+    assert.equal(jBkp.ok, true)
+    const rBkpList = await fetch(`${srv.url}/api/backup/list`)
+    const jBkpList = await rBkpList.json()
+    assert.equal(jBkpList.snapshots.length, 1)
   } finally {
     await srv.close()
     rmSync(tmpData, { recursive: true, force: true })

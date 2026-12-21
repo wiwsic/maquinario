@@ -124,8 +124,10 @@ export function createDualStage({
     resolvePresetUrl,
     resolveAssetUrl,
     getCC,
-    initialWidth: Math.round(pgmWidth * pvwScale),
-    initialHeight: Math.round(pgmHeight * pvwScale),
+    // Keep Deck B at the EXACT same resolution as Deck A so transitions NEVER
+    // dispose/reallocate FBOs or clear Hydra/p5 canvases mid-fade!
+    initialWidth: pgmWidth,
+    initialHeight: pgmHeight,
   })
 
   const mixer = createDeckMixer()
@@ -190,11 +192,9 @@ export function createDualStage({
   }
 
   function syncDeckResolutions() {
+    // Both decks stay locked to pgmWidth × pgmHeight (zero mid-fade reallocation!)
     deckA.resize(pgmWidth, pgmHeight)
-    const bNeedsFull = mixer.mix > 0.001 || mixer.fading
-    const bW = bNeedsFull ? pgmWidth : Math.max(320, Math.round(pgmWidth * pvwScale))
-    const bH = bNeedsFull ? pgmHeight : Math.max(180, Math.round(pgmHeight * pvwScale))
-    deckB.resize(bW, bH)
+    deckB.resize(pgmWidth, pgmHeight)
   }
 
   function resize(newW, newH) {
@@ -215,25 +215,33 @@ export function createDualStage({
   }
 
   /**
-   * Troca instantânea Zero-Drop: Deck B (já quente!) vira o novo Deck A (PGM),
-   * e o antigo Deck A passa para o Deck B (PVW), zerando o T-Bar no mesmo frame.
+   * Troca instantânea Zero-Drop: Deck B (já quente na resolução exata!) vira o
+   * novo Deck A (PGM), e o antigo Deck A passa para o Deck B (PVW), atualizando
+   * os IDs de slot ("A"/"B") e zerando o T-Bar no mesmo frame.
    */
   function swapDecks() {
+    mixer.cancelAutoFade()
     const prevA = deckA
     deckA = deckB
     deckB = prevA
+    deckA.setSlotId("A")
+    deckB.setSlotId("B")
     mixer.setMix(0.0)
     swapCount++
-    syncDeckResolutions()
     return { swapCount, pgmName: deckA.entry?.name || "", pvwName: deckB.entry?.name || "" }
   }
 
   function autoFadeToB(durationMs = 650, onDone = null) {
-    deckB.resize(pgmWidth, pgmHeight)
+    if (mixer.mix >= 0.995) {
+      const info = swapDecks()
+      if (typeof onDone === "function") onDone(info)
+      return true
+    }
     mixer.startAutoFade(1.0, durationMs, () => {
       const info = swapDecks()
       if (typeof onDone === "function") onDone(info)
     })
+    return true
   }
 
   function cutToB() {
@@ -248,7 +256,6 @@ export function createDualStage({
     masterSignalBus.tick(dt)
     masterLayers.advanceClock(dt)
     mixer.tick(dt)
-    syncDeckResolutions()
 
     if (freeze && freezeCaptured) {
       finalMat.uniforms.uSrc.value = frozenRT.texture
@@ -304,44 +311,50 @@ export function createDualStage({
     perfMonitor.recordFrame(performance.now())
   }
 
+  // Reusable readback target so live PVW mirror NEVER allocates/disposes FBOs per frame
+  let readbackRT = null
+  let readbackW = 0
+  let readbackH = 0
+  let readbackBuf = null
+
+  function ensureReadbackRT(sampleW, sampleH) {
+    if (readbackRT && readbackW === sampleW && readbackH === sampleH) return readbackRT
+    if (readbackRT) readbackRT.dispose()
+    readbackW = sampleW
+    readbackH = sampleH
+    readbackRT = new THREE.WebGLRenderTarget(sampleW, sampleH, {
+      type: THREE.UnsignedByteType,
+      format: THREE.RGBAFormat,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      depthBuffer: false,
+    })
+    readbackBuf = new Uint8Array(sampleW * sampleH * 4)
+    return readbackRT
+  }
+
   /**
    * Captura um frame RGBA de um Deck específico (A ou B) ou da saída final —
    * útil para preview PVW/PGM no Cockpit e testes automatizados de isolamento A↔B!
    */
   function readDeckPixels(which = "A", sampleW = 32, sampleH = 18) {
     const dk = which === "B" ? deckB : deckA
-    const rt = new THREE.WebGLRenderTarget(sampleW, sampleH, {
-      type: THREE.UnsignedByteType,
-      format: THREE.RGBAFormat,
-      minFilter: THREE.LinearFilter,
-      magFilter: THREE.LinearFilter,
-      depthBuffer: false,
-    })
+    const rt = ensureReadbackRT(sampleW, sampleH)
     pvwBlitMat.uniforms.uSrc.value = dk.outputTexture
     renderer.setRenderTarget(rt)
     renderer.render(pvwBlitScene, fsCam)
-    const buf = new Uint8Array(sampleW * sampleH * 4)
-    renderer.readRenderTargetPixels(rt, 0, 0, sampleW, sampleH, buf)
+    renderer.readRenderTargetPixels(rt, 0, 0, sampleW, sampleH, readbackBuf)
     renderer.setRenderTarget(null)
-    rt.dispose()
-    return buf
+    return new Uint8Array(readbackBuf)
   }
 
   function readFinalPixels(sampleW = 32, sampleH = 18) {
-    const rt = new THREE.WebGLRenderTarget(sampleW, sampleH, {
-      type: THREE.UnsignedByteType,
-      format: THREE.RGBAFormat,
-      minFilter: THREE.LinearFilter,
-      magFilter: THREE.LinearFilter,
-      depthBuffer: false,
-    })
+    const rt = ensureReadbackRT(sampleW, sampleH)
     renderer.setRenderTarget(rt)
     renderer.render(finalScene, fsCam)
-    const buf = new Uint8Array(sampleW * sampleH * 4)
-    renderer.readRenderTargetPixels(rt, 0, 0, sampleW, sampleH, buf)
+    renderer.readRenderTargetPixels(rt, 0, 0, sampleW, sampleH, readbackBuf)
     renderer.setRenderTarget(null)
-    rt.dispose()
-    return buf
+    return new Uint8Array(readbackBuf)
   }
 
   function estimateVramMb() {
@@ -401,6 +414,7 @@ export function createDualStage({
     mixedRT.dispose()
     masterFxRT.dispose()
     frozenRT.dispose()
+    if (readbackRT) readbackRT.dispose()
     finalMat.dispose()
     pvwBlitMat.dispose()
     renderer.dispose()

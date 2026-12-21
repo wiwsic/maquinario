@@ -1,17 +1,31 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // packages/engine/src/stage-runtime.js
 //
-// Runtime do Palco Dual-Engine do Maquinário (usado tanto no Web quanto no
-// Electron Desktop):
-//   - Instancia `createDualStage` (Deck A PGM + Deck B PVW + Mixer 16-bit).
-//   - Carrega biblioteca de cenas + sets do UserData (`/api/sets`, `/api/scenes`,
-//     `/api/layer-presets`) + coleções curadas em `/presets/shows/`.
-//   - Expõe `mountMaquinarioStage({ pgmCanvas, pvwCanvas, onState })` com API
-//     de comandos unificada para o Cockpit Svelte 5 e para testes E2E.
+// Runtime Completo do Palco Dual-Engine do Maquinário (Web + Electron Desktop):
+//   - Instancia `createDualStage` (Deck A PGM + Deck B PVW + Mixer 16-bit HDR).
+//   - Expõe TODAS as APIs do Cockpit completo:
+//       · Deck A / B independentes + Mixer 8 transições + T-Bar + Random Cena/Cue
+//       · Biblioteca de Cenas + Sets + Modos/Cues (com Padrão) + Salvar Cena Modal
+//       · Camadas Unificadas (Cena + ★ Master) + Presets Salvos (No Set & ★ Global)
+//       · Acervo / Upload Mídia (`/api/assets`) + Câmeras UVC (com ⇄ Espelhar)
+//       · Áudio 5 Bandas FFT + Mesa de Som Focusrite + Click-to-Modulate + Matriz
+//       · Virtual MIDI Auto-Map + XY Morph Pad + Hardware MIDI Learn (WebMIDI+Rust)
+//       · ★ Master Templates (`Tudo` / `Só Camadas` / `Só FX`) + Live Code Hot-Reload
 // ═══════════════════════════════════════════════════════════════════════════
 import { createDualStage } from "./decks/dual-stage.js"
 import { createSceneStore, CURATED_SHOW_COLLECTIONS } from "./core/scene-store.js"
-import { normalizeLegacyTrackToScene, sceneToSetTrackEntry } from "./core/scene-schema.js"
+import { listEngines } from "./core/engine-registry.js"
+import {
+  createScene,
+  cloneSceneAsCopy,
+  createSetManifest,
+  normalizeLegacyTrackToScene,
+  sceneToSetTrackEntry,
+  slugifyId,
+} from "./core/scene-schema.js"
+
+const LS_MASTER_TEMPLATES_KEY = "maquinario:master-templates:v1"
+const LS_MIDI_BINDINGS_KEY = "maquinario:midi-bindings:v1"
 
 const loadedScripts = new Map()
 function loadScriptOnce(url) {
@@ -26,6 +40,27 @@ function loadScriptOnce(url) {
   })
   loadedScripts.set(url, p)
   return p
+}
+
+function deepClone(obj) {
+  try { return JSON.parse(JSON.stringify(obj)) } catch { return obj }
+}
+
+function readLocalJson(key, fallback) {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return fallback
+    const raw = window.localStorage.getItem(key)
+    return raw ? JSON.parse(raw) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function writeLocalJson(key, value) {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return
+    window.localStorage.setItem(key, JSON.stringify(value))
+  } catch {}
 }
 
 export async function mountMaquinarioStage({
@@ -61,15 +96,241 @@ export async function mountMaquinarioStage({
   let setList = []
   let activeShowId = ""
   let activeShowName = ""
+  let activeSetManifest = null
   let indexA = 0
   let indexB = 1
   let autoAdvanceB = true
   let rafId = 0
   let lastFrameTs = performance.now()
   let lastStatePushTs = 0
+  let trailingStateTimer = null
   let lastPvwBlitTs = 0
+  let autoAdvanceSeq = 0
 
-  // Lightweight 2D context for live Deck B PVW mirror
+  // ─── Media Assets & Cameras ───────────────────────────────────────────────
+  let mediaAssets = { images: [], videos: [] }
+  let cameraDevices = []
+  let activeCameraDeviceId = ""
+
+  async function refreshMediaAssets() {
+    try {
+      const r = await fetch("/api/assets", { cache: "no-store" })
+      if (r.ok) {
+        const data = await r.json()
+        mediaAssets = {
+          images: Array.isArray(data.images) ? data.images : [],
+          videos: Array.isArray(data.videos) ? data.videos : [],
+        }
+        emitState(true)
+      }
+    } catch {}
+  }
+
+  async function refreshCameraDevices() {
+    try {
+      if (typeof navigator !== "undefined" && navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+        const list = await navigator.mediaDevices.enumerateDevices()
+        cameraDevices = list
+          .filter(d => d.kind === "videoinput")
+          .map((d, idx) => ({
+            deviceId: d.deviceId || "",
+            label: d.label || `Câmera ${idx + 1}`,
+          }))
+      }
+    } catch {}
+    emitState(true)
+  }
+
+  // ─── ★ Master Templates ───────────────────────────────────────────────────
+  let masterTemplates = readLocalJson(LS_MASTER_TEMPLATES_KEY, [])
+  if (!Array.isArray(masterTemplates)) masterTemplates = []
+  let activeMasterTemplateId = ""
+
+  function persistMasterTemplates() {
+    writeLocalJson(LS_MASTER_TEMPLATES_KEY, masterTemplates)
+    if (activeSetManifest) {
+      activeSetManifest.masterTemplates = deepClone(masterTemplates)
+    }
+  }
+
+  function captureMasterState() {
+    const stackSnap = stage.masterFx.stack.snapshot()
+    const fxParams = {}
+    const fxColorsByEffect = {}
+    for (const lyr of stackSnap.layers || []) {
+      for (const p of stage.masterFx.getParamsList(lyr.effect, stage.masterSignalBus)) {
+        fxParams[p.key] = p.value
+      }
+      const cols = stage.masterFx.getColors(lyr.effect)
+      if (cols) fxColorsByEffect[lyr.effect] = { bg: cols.bg, fg: cols.fg, accent: cols.accent }
+    }
+    return {
+      fxEnabled: stage.getSnapshot().master.fxEnabled,
+      fxStack: stackSnap.layers || [],
+      fxParams,
+      fxColorsByEffect,
+      layers: stage.masterLayers.getSnapshotState().global || [],
+      globalEnabled: stage.masterLayers.globalEnabled,
+    }
+  }
+
+  function applyMasterTemplate(tpl, scope = "all") {
+    if (!tpl) return
+    if (scope === "all" || scope === "fx") {
+      stage.masterFx.resetAllParams()
+      stage.masterFx.stack.setFromLegacyOrStack(tpl.fxStack || [], tpl.fx || "none")
+      if (tpl.fxParams) {
+        for (const [k, v] of Object.entries(tpl.fxParams)) stage.masterFx.setParam(k, v)
+      }
+      if (tpl.fxColorsByEffect) {
+        for (const [eid, fc] of Object.entries(tpl.fxColorsByEffect)) {
+          if (fc && fc.bg) stage.masterFx.setColor(eid, "bg", fc.bg)
+          if (fc && fc.fg) stage.masterFx.setColor(eid, "fg", fc.fg)
+          if (fc && fc.accent) stage.masterFx.setColor(eid, "accent", fc.accent)
+        }
+      }
+      stage.setMasterFxEnabled(Boolean(tpl.fxEnabled && (tpl.fxStack || []).length > 0))
+    }
+    if (scope === "all" || scope === "layers") {
+      const lyrs = Array.isArray(tpl.layers) ? deepClone(tpl.layers) : []
+      stage.masterLayers.setGlobalLayers(lyrs)
+      stage.masterLayers.setGlobalEnabled(lyrs.length > 0 || Boolean(tpl.globalEnabled))
+    }
+    activeMasterTemplateId = tpl.id
+    toast(`★ MASTER TEMPLATE: ${tpl.name}`, "purple")
+    emitState(true)
+  }
+
+  // ─── Hardware MIDI Learn + Virtual MIDI + Live Monitor ────────────────────
+  let midiBindings = readLocalJson(LS_MIDI_BINDINGS_KEY, [])
+  if (!Array.isArray(midiBindings)) midiBindings = []
+  let midiMuted = false
+  let midiLearningKey = ""
+  let midiLearningLabel = ""
+  let midiPorts = []
+  let midiAccess = null
+  const midiMonitor = []
+  const ccLive = new Array(128).fill(64)
+
+  function persistMidiBindings() {
+    writeLocalJson(LS_MIDI_BINDINGS_KEY, midiBindings)
+  }
+
+  function pushMidiMonitor(entry) {
+    midiMonitor.unshift({ ...entry, ts: Date.now() })
+    if (midiMonitor.length > 16) midiMonitor.length = 16
+  }
+
+  function applyParamByTargetKey(targetKey, norm01, deckOverride = null) {
+    const n = Math.max(0, Math.min(1, Number(norm01) || 0))
+    if (targetKey === "mixer:tbar") {
+      stage.mixer.setMix(n)
+      return true
+    }
+    if (targetKey === "master:dimmer") {
+      stage.setDimmer(n)
+      return true
+    }
+    if (targetKey.startsWith("mfx:")) {
+      const p = stage.masterFx.getParamsList(null, stage.masterSignalBus).find(x => x.key === targetKey)
+      if (p) {
+        stage.masterFx.setParam(targetKey, p.min + n * (p.max - p.min))
+        return true
+      }
+      return false
+    }
+    const dk = stage.getDeck(deckOverride || stage.editTarget)
+    if (targetKey.startsWith("fx:")) {
+      // Check active FX params on edited deck
+      const parts = targetKey.split(":")
+      const effId = parts[1] || null
+      const p = dk.postFx.getParamsList(effId, dk.signalBus).find(x => x.key === targetKey)
+      if (p) {
+        dk.postFx.setParam(targetKey, p.min + n * (p.max - p.min))
+        return true
+      }
+      return false
+    }
+    if (targetKey.startsWith("scene:")) {
+      const p = dk.signalBus.getSceneParamsList().find(x => x.key === targetKey)
+      if (p) {
+        dk.signalBus.setSceneParamValue(targetKey, p.min + n * (p.max - p.min))
+        return true
+      }
+      return false
+    }
+    return false
+  }
+
+  function handleIncomingMidiCC(channel, cc, val127, sourceName = "MIDI", isVirtual = false) {
+    const ccIdx = Math.max(0, Math.min(127, Math.round(Number(cc) || 0)))
+    const v127 = Math.max(0, Math.min(127, Math.round(Number(val127) || 0)))
+    const norm = v127 / 127
+    ccLive[ccIdx] = v127
+    stage.setCC(ccIdx, norm)
+    stage.deckA.signalBus.setMidiCC(ccIdx, norm)
+    stage.deckB.signalBus.setMidiCC(ccIdx, norm)
+    stage.masterSignalBus.setMidiCC(ccIdx, norm)
+
+    if (!isVirtual) {
+      pushMidiMonitor({ source: sourceName, channel, cc: ccIdx, value: v127 })
+      if (midiLearningKey) {
+        // Bind this hardware CC to midiLearningKey
+        midiBindings = midiBindings.filter(b => b.targetKey !== midiLearningKey)
+        midiBindings.push({
+          id: `cc-${channel}-${ccIdx}-${midiLearningKey}`,
+          channel,
+          cc: ccIdx,
+          targetKey: midiLearningKey,
+          label: midiLearningLabel || midiLearningKey,
+        })
+        persistMidiBindings()
+        toast(`MIDI MAPEADO: CC ${ccIdx} → ${midiLearningLabel || midiLearningKey}`, "purple")
+        midiLearningKey = ""
+        midiLearningLabel = ""
+        emitState(true)
+        return
+      }
+      if (midiMuted) {
+        emitState()
+        return
+      }
+      for (const b of midiBindings) {
+        if (b.cc === ccIdx && (b.channel === 0 || b.channel === channel)) {
+          applyParamByTargetKey(b.targetKey, norm)
+        }
+      }
+    }
+    emitState()
+  }
+
+  async function initWebMidi() {
+    if (typeof navigator === "undefined" || typeof navigator.requestMIDIAccess !== "function") return
+    try {
+      midiAccess = await navigator.requestMIDIAccess({ sysex: false })
+      const bindInputs = () => {
+        const list = []
+        for (const inp of midiAccess.inputs.values()) {
+          list.push({ id: inp.id, name: inp.name || "MIDI Input", state: inp.state })
+          inp.onmidimessage = ev => {
+            const d = ev.data
+            if (!d || d.length < 3) return
+            const status = d[0] & 0xf0
+            const ch = (d[0] & 0x0f) + 1
+            if (status === 0xb0) {
+              handleIncomingMidiCC(ch, d[1], d[2], inp.name || "HW MIDI", false)
+            }
+          }
+        }
+        midiPorts = list
+        emitState(true)
+      }
+      bindInputs()
+      midiAccess.onstatechange = bindInputs
+    } catch {}
+  }
+
+  // ─── Lightweight 2D context for live Deck B PVW mirror ────────────────────
   const pvwCtx = pvwCanvas ? pvwCanvas.getContext("2d") : null
   let pvwBuf = null
   let pvwImgData = null
@@ -87,7 +348,6 @@ export async function mountMaquinarioStage({
       pvwImgData = pvwCtx.createImageData(W, H)
     }
     const px = stage.readDeckPixels("B", W, H)
-    // WebGL readPixels is bottom-up; flip Y cleanly into ImageData
     const dst = pvwImgData.data
     const rowBytes = W * 4
     for (let y = 0; y < H; y++) {
@@ -97,28 +357,219 @@ export async function mountMaquinarioStage({
     pvwCtx.putImageData(pvwImgData, 0, 0)
   }
 
+  function captureThumbnail(deckId = stage.editTarget) {
+    try {
+      const W = 320, H = 180
+      const px = stage.readDeckPixels(deckId, W, H)
+      const c = document.createElement("canvas")
+      c.width = W
+      c.height = H
+      const ctx = c.getContext("2d")
+      const img = ctx.createImageData(W, H)
+      const rowBytes = W * 4
+      for (let y = 0; y < H; y++) {
+        img.data.set(px.subarray((H - 1 - y) * rowBytes, (H - y) * rowBytes), y * rowBytes)
+      }
+      ctx.putImageData(img, 0, 0)
+      return c.toDataURL("image/jpeg", 0.78)
+    } catch {
+      return ""
+    }
+  }
+
   function toast(msg, accent = "blue") {
     if (typeof onToast === "function") onToast(msg, accent)
   }
 
+  function getActiveDeckSceneObj(dk = stage.getDeck(stage.editTarget)) {
+    const sid = dk && dk.entry ? dk.entry.sceneId : ""
+    return (sid && store.getScene(sid)) || (dk && dk.entry && dk.entry._scene) || null
+  }
+
   function buildFullState() {
     const snap = stage.getSnapshot()
+    const editedDk = stage.getDeck(stage.editTarget)
+    const editedSnap = stage.editTarget === "B" ? snap.deckB : snap.deckA
+    const activeSc = getActiveDeckSceneObj(editedDk)
+    const activeModes = activeSc && Array.isArray(activeSc.modes) ? activeSc.modes : []
+    const setLayerPresets = activeSetManifest && Array.isArray(activeSetManifest.layerPresets)
+      ? activeSetManifest.layerPresets
+      : []
+
+    const ah = stage.audioHub
+    const tel = ah ? ah.telemetry : {}
+    const ha = ah ? ah.hydraAudio : { fft: [0, 0, 0, 0, 0] }
+
+    const allShows = Array.from(new Set([
+      ...store.listSets().map(s => s.id),
+      ...Object.keys(CURATED_SHOW_COLLECTIONS),
+    ]))
+
     return {
       ...snap,
       showId: activeShowId,
       showName: activeShowName,
+      shows: allShows,
       indexA,
       indexB,
+      activeTrackIndex: stage.editTarget === "B" ? indexB : indexA,
+      setIndex: stage.editTarget === "B" ? indexB : indexA,
       autoAdvanceB,
-      setList: setList.map((t, i) => ({
-        index: i,
-        sceneId: t.sceneId || "",
-        name: t.name,
-        type: t.type,
-        preset: t.preset || "",
-        autoAgents: t.autoAgents || null,
-        fx: t.fx || "none",
-      })),
+      engines: listEngines(),
+
+      // Top-level aliases pointing to the currently edited Deck (for ported Apofenia components!)
+      sourceMode: editedSnap.engineType,
+      activeScene: activeSc
+        ? {
+            id: activeSc.id,
+            name: activeSc.name,
+            engineType: activeSc.engine?.type || editedSnap.engineType,
+            builtin: Boolean(activeSc.builtin),
+            thumbnail: activeSc.thumbnail || "",
+            tags: activeSc.tags || [],
+          }
+        : {
+            id: editedSnap.sceneId || "",
+            name: editedSnap.name || "Vazio",
+            engineType: editedSnap.engineType || "media",
+            builtin: true,
+            thumbnail: "",
+            tags: [],
+          },
+      layers: {
+        ...(editedSnap.layers || {}),
+        scene: editedSnap.layers?.sceneLayers || editedSnap.layers?.scene || [],
+        sceneLayers: editedSnap.layers?.sceneLayers || editedSnap.layers?.scene || [],
+        global: snap.master.layers?.globalLayers || snap.master.layers?.global || [],
+        globalLayers: snap.master.layers?.globalLayers || snap.master.layers?.global || [],
+        globalEnabled: Boolean(stage.masterLayers.globalEnabled),
+        presets: {
+          set: setLayerPresets,
+          global: store.listGlobalLayerPresets(),
+        },
+      },
+      layerPresets: {
+        set: setLayerPresets,
+        global: store.listGlobalLayerPresets(),
+      },
+      media: {
+        assets: mediaAssets,
+      },
+      mediaAssets,
+      camera: {
+        devices: cameraDevices,
+        activeDeviceId: activeCameraDeviceId,
+        active: Boolean(stage.cameraAdapter && stage.cameraAdapter.ready),
+      },
+      cameras: {
+        devices: cameraDevices,
+        activeDeviceId: activeCameraDeviceId,
+        active: Boolean(stage.cameraAdapter && stage.cameraAdapter.ready),
+      },
+      audio: {
+        active: Boolean(ah && ah.enabled),
+        enabled: Boolean(ah && ah.enabled),
+        muted: Boolean(ah && ah.muted),
+        status: ah ? ah.status : "off",
+        gain: ah ? ah.inputGain : 1.0,
+        fft: Array.isArray(ha.fft) ? ha.fft.slice(0, 5) : [0, 0, 0, 0, 0],
+        rms: tel.rms || 0,
+        beat: tel.beat || 0,
+        peak: tel.peak || 0,
+        peakDb: tel.peakDb ?? -80,
+        clipping: Boolean(tel.clipping),
+        hardwareClip: Boolean(tel.hardwareClip),
+        gated: Boolean(tel.gated),
+        left: tel.left || 0,
+        right: tel.right || 0,
+        devices: ah ? ah.devices : [],
+        activeDeviceId: ah ? ah.activeDeviceId : "",
+        activeDeviceLabel: ah ? ah.activeDeviceLabel : "Padrão do sistema",
+        profileId: ah ? ah.profileId : "mic",
+        channelMode: ah ? ah.channelMode : "stereo",
+        padDb: ah ? ah.padDb : 0,
+        hpfHz: ah ? ah.hpfHz : 0,
+        noiseGate: ah ? ah.noiseGate : 0,
+        autoLevel: Boolean(ah && ah.autoLevel),
+        calibrating: Boolean(ah && ah.calibrating),
+      },
+      signals: {
+        scope: editedDk.signalBus.scope,
+        routes: editedDk.signalBus.getEntries().map(e => ({
+          ...e.config,
+          raw: e.raw,
+          norm: e.norm,
+          value: e.value,
+        })),
+      },
+      paramMods: {
+        ...editedSnap.paramMods,
+        ...stage.masterSignalBus.getAllParamMods(),
+      },
+      sceneParams: editedSnap.sceneParams,
+      fx: editedSnap.fx,
+      fxStack: editedSnap.fxStack,
+      fxParams: editedSnap.fxParams,
+      fxColors: editedSnap.fxColors,
+      masterFx: {
+        enabled: snap.master.fxEnabled,
+        stack: snap.master.fxStack,
+        params: snap.master.fxParams,
+        colors: snap.master.fxColors,
+      },
+      sceneModes: {
+        sceneId: activeSc ? activeSc.id : "",
+        activeModeId: editedSnap.activeModeId || "",
+        defaultModeId: activeSc ? activeSc.defaultModeId || "" : "",
+        items: activeModes.map(m => ({
+          id: m.id,
+          name: m.name,
+          fx: (m.render && m.render.fx) || "none",
+          fxCount: Array.isArray(m.render?.fxStack) ? m.render.fxStack.length : 0,
+          layersCount: Array.isArray(m.layers) ? m.layers.length : 0,
+          updatedAt: m.updatedAt || "",
+        })),
+      },
+      masterTemplates: {
+        activeId: activeMasterTemplateId,
+        items: masterTemplates.map(t => ({
+          id: t.id,
+          name: t.name,
+          fxCount: Array.isArray(t.fxStack) ? t.fxStack.length : 0,
+          layersCount: Array.isArray(t.layers) ? t.layers.length : 0,
+          updatedAt: t.updatedAt || "",
+        })),
+      },
+      midi: {
+        muted: midiMuted,
+        learningKey: midiLearningKey,
+        learningLabel: midiLearningLabel,
+        ports: midiPorts,
+        bindings: midiBindings,
+        monitor: midiMonitor.slice(0, 12),
+        ccValues: ccLive.slice(),
+      },
+      liveCode: {
+        supported: ["hydra", "p5", "three"].includes(editedSnap.engineType),
+        mode: editedSnap.engineType,
+        name: editedSnap.name,
+        code: editedSnap.code || "",
+        error: editedSnap.error || "",
+      },
+      setList: setList.map((t, i) => {
+        const scObj = t.sceneId ? store.getScene(t.sceneId) : null
+        return {
+          index: i,
+          sceneId: t.sceneId || "",
+          name: t.name,
+          type: t.type,
+          preset: t.preset || "",
+          autoAgents: t.autoAgents || null,
+          fx: t.fx || (scObj && scObj.render && scObj.render.fx) || "none",
+          thumbnail: (scObj && scObj.thumbnail) || t.thumbnail || "",
+          modesCount: scObj && Array.isArray(scObj.modes) ? scObj.modes.length : 0,
+        }
+      }),
       library: store.listScenes().map(sc => ({
         id: sc.id,
         name: sc.name,
@@ -126,6 +577,9 @@ export async function mountMaquinarioStage({
         tags: sc.tags || [],
         builtin: Boolean(sc.builtin),
         fx: (sc.render && sc.render.fx) || "none",
+        thumbnail: sc.thumbnail || "",
+        modesCount: Array.isArray(sc.modes) ? sc.modes.length : 0,
+        updatedAt: sc.updatedAt || "",
       })),
       sets: store.listSets().map(st => ({
         id: st.id,
@@ -135,23 +589,34 @@ export async function mountMaquinarioStage({
       curatedCollections: CURATED_SHOW_COLLECTIONS,
       fxOptions: stage.deckA.postFx.options,
       fxCatalog: stage.deckA.postFx.getCatalog(),
-      layerPresets: {
-        global: store.listGlobalLayerPresets(),
-      },
     }
   }
 
   function emitState(force = false) {
     if (typeof onState !== "function") return
     const now = performance.now()
-    if (!force && now - lastStatePushTs < 120) return
-    lastStatePushTs = now
-    onState(buildFullState())
+    if (force) {
+      if (trailingStateTimer) { clearTimeout(trailingStateTimer); trailingStateTimer = null }
+      lastStatePushTs = now
+      onState(buildFullState())
+      return
+    }
+    const elapsed = now - lastStatePushTs
+    if (elapsed >= 50) {
+      if (trailingStateTimer) { clearTimeout(trailingStateTimer); trailingStateTimer = null }
+      lastStatePushTs = now
+      onState(buildFullState())
+    } else if (!trailingStateTimer) {
+      trailingStateTimer = setTimeout(() => {
+        trailingStateTimer = null
+        lastStatePushTs = performance.now()
+        onState(buildFullState())
+      }, Math.max(16, 50 - elapsed))
+    }
   }
 
   async function loadCuratedCatalogs() {
     await store.loadAll()
-    // Seed all curated open-source collections from /presets/shows/*.json
     const curatedManifests = []
     for (const id of Object.keys(CURATED_SHOW_COLLECTIONS)) {
       try {
@@ -160,7 +625,6 @@ export async function mountMaquinarioStage({
       } catch {}
     }
     store.seedCuratedShows(curatedManifests)
-    // Ensure base setlist scripts are loaded in background if needed
     await loadScriptOnce("/presets/setlist.js").catch(() => {})
     if (Array.isArray(window.VJ_SETLIST)) {
       window.VJ_SETLIST.forEach((tr, i) => {
@@ -168,6 +632,51 @@ export async function mountMaquinarioStage({
         if (norm) store.seedBuiltin({ ...norm, tags: Array.from(new Set([...(norm.tags || []), "base"])) })
       })
     }
+  }
+
+  function resolveTracksFromManifest(manifest) {
+    if (!manifest) return []
+    const rawTracks = Array.isArray(manifest.tracks) && manifest.tracks.length > 0
+      ? manifest.tracks
+      : (Array.isArray(manifest.slots) ? manifest.slots : [])
+    const out = []
+    for (let i = 0; i < rawTracks.length; i++) {
+      const t = rawTracks[i]
+      if (!t) continue
+      const existing = t.sceneId ? store.getScene(t.sceneId) : null
+      if (existing) {
+        out.push(sceneToSetTrackEntry(existing, t))
+      } else {
+        const norm = normalizeLegacyTrackToScene(t, i)
+        if (!norm) continue
+        const seeded = store.seedBuiltin({ ...norm, tags: Array.from(new Set([...(norm.tags || []), manifest.id || "custom"])) })
+        out.push(sceneToSetTrackEntry(seeded))
+      }
+    }
+    return out
+  }
+
+  async function persistCurrentSetManifest() {
+    if (!activeShowId) return
+    const nextManifest = createSetManifest({
+      ...(activeSetManifest || {}),
+      id: activeShowId,
+      name: activeShowName || activeShowId,
+      tracks: setList.map(t => ({
+        sceneId: t.sceneId,
+        name: t.name,
+        type: t.type,
+        fx: t.fx,
+        script: t.script,
+        sketch: t.sketch,
+        preset: t.preset,
+        autoAgents: t.autoAgents,
+      })),
+      slots: setList.map(t => ({ sceneId: t.sceneId })),
+      layerPresets: activeSetManifest?.layerPresets || [],
+      masterTemplates: deepClone(masterTemplates),
+    })
+    activeSetManifest = await store.saveSet(nextManifest)
   }
 
   async function loadShow(showId) {
@@ -181,16 +690,17 @@ export async function mountMaquinarioStage({
     if (!manifest) {
       activeShowId = "base"
       activeShowName = "Catálogo Base"
+      activeSetManifest = createSetManifest({ id: "base", name: "Catálogo Base" })
       setList = (window.VJ_SETLIST || []).map((t, i) => sceneToSetTrackEntry(normalizeLegacyTrackToScene(t, i)))
     } else {
-      activeShowId = manifest.id || showId
-      activeShowName = manifest.name || activeShowId
-      const rawTracks = Array.isArray(manifest.tracks) ? manifest.tracks : []
-      setList = rawTracks.map((t, i) => {
-        const norm = normalizeLegacyTrackToScene(t, i)
-        const seeded = store.seedBuiltin({ ...norm, tags: Array.from(new Set([...(norm.tags || []), activeShowId])) })
-        return sceneToSetTrackEntry(seeded)
-      })
+      activeSetManifest = createSetManifest(manifest)
+      activeShowId = activeSetManifest.id
+      activeShowName = activeSetManifest.name
+      setList = resolveTracksFromManifest(manifest)
+      if (Array.isArray(activeSetManifest.masterTemplates) && activeSetManifest.masterTemplates.length > 0 && masterTemplates.length === 0) {
+        masterTemplates = deepClone(activeSetManifest.masterTemplates)
+        persistMasterTemplates()
+      }
     }
 
     indexA = 0
@@ -205,14 +715,17 @@ export async function mountMaquinarioStage({
     if (!setList.length) return
     const idx = ((trackIndex % setList.length) + setList.length) % setList.length
     const entry = setList[idx]
+    // Always hydrate latest saved scene version from store if available
+    const latest = entry.sceneId ? store.getScene(entry.sceneId) : null
+    const hydrated = latest ? sceneToSetTrackEntry(latest) : entry
     if (deckId === "B") {
       indexB = idx
-      await stage.deckB.loadScene(entry)
-      toast(`DECK B (PRÉVIA): ${entry.name}`, "purple")
+      await stage.deckB.loadScene(hydrated)
+      toast(`DECK B (PRÉVIA): ${hydrated.name}`, "purple")
     } else {
       indexA = idx
-      await stage.deckA.loadScene(entry)
-      toast(`DECK A (NO AR): ${entry.name}`, "blue")
+      await stage.deckA.loadScene(hydrated)
+      toast(`DECK A (NO AR): ${hydrated.name}`, "blue")
     }
     emitState(true)
   }
@@ -239,10 +752,120 @@ export async function mountMaquinarioStage({
       const nextIdx = (indexA + 1) % setList.length
       if (nextIdx !== indexB) {
         indexB = nextIdx
-        stage.deckB.loadScene(setList[indexB]).then(() => emitState(true))
+        const myAdv = ++autoAdvanceSeq
+        const entry = setList[indexB]
+        const latest = entry && entry.sceneId ? store.getScene(entry.sceneId) : null
+        stage.deckB.loadScene(latest ? sceneToSetTrackEntry(latest) : entry).then(() => {
+          if (myAdv === autoAdvanceSeq) emitState(true)
+        })
       }
     }
     emitState(true)
+  }
+
+  async function handleSaveSceneModal(p) {
+    const dk = stage.getDeck(stage.editTarget)
+    const curSc = getActiveDeckSceneObj(dk)
+    const captured = dk.captureRenderState()
+    const thumb = p.thumbnail || captureThumbnail(stage.editTarget)
+    const baseName = String(p.name || (curSc && curSc.name) || dk.entry?.name || "Minha Cena").trim()
+    const existingIds = new Set(store.listScenes().map(s => s.id))
+
+    const basePayload = curSc
+      ? deepClone(curSc.engine.payload)
+      : { code: dk.getSnapshot().code || "" }
+    if (["hydra", "p5", "three"].includes(dk.engineType) && dk.getSnapshot().code) {
+      basePayload.code = dk.getSnapshot().code
+    }
+
+    let savedScene
+    if (p.action === "copy" || !curSc || curSc.builtin) {
+      const template = curSc
+        ? cloneSceneAsCopy(curSc, baseName, existingIds)
+        : createScene({
+            name: baseName,
+            engine: { type: dk.engineType, payload: basePayload },
+          })
+      savedScene = await store.saveScene({
+        ...template,
+        name: baseName,
+        thumbnail: thumb,
+        engine: { type: dk.engineType, payload: basePayload },
+        render: { ...(template.render || {}), ...captured.render },
+        layers: captured.layers,
+        modes: curSc && Array.isArray(curSc.modes) ? deepClone(curSc.modes) : [],
+        defaultModeId: curSc ? curSc.defaultModeId || "" : "",
+      })
+    } else {
+      savedScene = await store.saveScene({
+        ...curSc,
+        name: baseName,
+        thumbnail: thumb,
+        engine: { type: dk.engineType, payload: basePayload },
+        render: { ...(curSc.render || {}), ...captured.render },
+        layers: captured.layers,
+      })
+    }
+
+    const trackEntry = sceneToSetTrackEntry(savedScene)
+    const dest = p.destination || "current-set"
+    if (dest === "current-set") {
+      const curIdx = stage.editTarget === "B" ? indexB : indexA
+      const existingSlot = setList.findIndex(t => t.sceneId === savedScene.id)
+      if (existingSlot >= 0) {
+        setList[existingSlot] = trackEntry
+      } else if (p.replaceCurrentSlot && curIdx >= 0 && curIdx < setList.length) {
+        setList[curIdx] = trackEntry
+      } else {
+        setList.push(trackEntry)
+        if (stage.editTarget === "B") indexB = setList.length - 1
+        else indexA = setList.length - 1
+      }
+      await persistCurrentSetManifest()
+    } else if (dest === "existing-set" && p.targetSetId) {
+      const target = store.listSets().find(s => s.id === p.targetSetId)
+      if (target) {
+        const nextTracks = Array.isArray(target.tracks) ? deepClone(target.tracks) : []
+        if (!nextTracks.some(t => t.sceneId === savedScene.id)) {
+          nextTracks.push({ sceneId: savedScene.id, name: savedScene.name, type: savedScene.engine.type })
+        }
+        await store.saveSet({ ...target, tracks: nextTracks })
+      }
+    } else if (dest === "new-set" && p.newSetName) {
+      const newSet = createSetManifest({
+        name: p.newSetName,
+        tracks: [{ sceneId: savedScene.id, name: savedScene.name, type: savedScene.engine.type }],
+        slots: [{ sceneId: savedScene.id }],
+      })
+      await store.saveSet(newSet)
+      if (!p.stayInCurrentSet) {
+        await loadShow(newSet.id)
+        toast(`NOVO SET CRIADO: ${newSet.name}`, "purple")
+        return
+      }
+    }
+
+    // Attach updated scene reference to the edited deck without interrupting playback!
+    if (dk.entry) {
+      dk.entry.sceneId = savedScene.id
+      dk.entry.name = savedScene.name
+      dk.entry._scene = savedScene
+    }
+    toast(`CENA SALVA: ${savedScene.name}`, "blue")
+    emitState(true)
+  }
+
+  function downloadJsonFile(filename, dataObj) {
+    if (typeof document === "undefined") return
+    const blob = new Blob([JSON.stringify(dataObj, null, 2) + "\n"], { type: "application/json" })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = filename
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
   function dispatch(action, payload = null) {
@@ -250,6 +873,7 @@ export async function mountMaquinarioStage({
     const dk = stage.getDeck(targetDeckId)
 
     switch (action) {
+      // ─── Deck A/B & Mixer ─────────────────────────────────────────────────
       case "setEditTarget":
         stage.setEditTarget(String(payload || "A"))
         emitState(true)
@@ -259,17 +883,56 @@ export async function mountMaquinarioStage({
         break
       case "loadTrack":
         if (payload && typeof payload === "object") {
-          loadTrackIntoDeck(payload.deck || stage.editTarget, Number(payload.index))
+          const target = payload.deck || stage.editTarget
+          if (payload.focus !== false) stage.setEditTarget(target)
+          autoAdvanceSeq++
+          loadTrackIntoDeck(target, Number(payload.index))
         }
+        break
+      case "goToTrack":
+        autoAdvanceSeq++
+        loadTrackIntoDeck(stage.editTarget, Number(payload))
         break
       case "loadScene":
         if (payload && typeof payload === "object") {
-          loadSceneByIdIntoDeck(payload.deck || stage.editTarget, String(payload.sceneId || ""))
+          const target = payload.deck || stage.editTarget
+          if (payload.focus !== false) stage.setEditTarget(target)
+          autoAdvanceSeq++
+          loadSceneByIdIntoDeck(target, String(payload.sceneId || ""))
         }
         break
+      case "scenePlay":
+        autoAdvanceSeq++
+        loadSceneByIdIntoDeck(stage.editTarget, String(payload || ""))
+        break
+      case "randomScene": {
+        if (!setList.length) break
+        const target = (payload && payload.deck) || "B"
+        const randomMode = Boolean(payload && payload.randomMode)
+        const currentIdx = target === "B" ? indexB : indexA
+        let pick = Math.floor(Math.random() * setList.length)
+        if (setList.length > 1 && pick === currentIdx) {
+          pick = (pick + 1 + Math.floor(Math.random() * (setList.length - 1))) % setList.length
+        }
+        autoAdvanceSeq++
+        loadTrackIntoDeck(target, pick).then(() => {
+          if (randomMode) {
+            const targetDk = stage.getDeck(target)
+            const sc = getActiveDeckSceneObj(targetDk)
+            if (sc && Array.isArray(sc.modes) && sc.modes.length > 0) {
+              const mode = sc.modes[Math.floor(Math.random() * sc.modes.length)]
+              targetDk.applyRenderState(mode.render, mode.layers)
+              targetDk.setActiveModeId(mode.id)
+              toast(`🎲 DECK ${target}: ${sc.name} · CUE "${mode.name}"`, "purple")
+              emitState(true)
+            }
+          }
+        })
+        break
+      }
       case "setMix":
         stage.mixer.setMix(Number(payload))
-        emitState()
+        emitState(true)
         break
       case "setTransition":
         stage.mixer.setTransition(String(payload || "crossfade"))
@@ -277,7 +940,7 @@ export async function mountMaquinarioStage({
         break
       case "setTransitionSoftness":
         stage.mixer.setSoftness(Number(payload))
-        emitState()
+        emitState(true)
         break
       case "autoFade": {
         const ms = Number((payload && payload.durationMs) || payload || 650)
@@ -297,6 +960,8 @@ export async function mountMaquinarioStage({
         autoAdvanceB = Boolean(payload)
         emitState(true)
         break
+
+      // ─── Post-FX (Deck A/B) ───────────────────────────────────────────────
       case "setFx": {
         const eff = typeof payload === "object" ? payload.effect : String(payload || "none")
         const append = Boolean(payload && payload.append)
@@ -318,6 +983,12 @@ export async function mountMaquinarioStage({
         dk.postFx.stack.toggle(Number(payload && typeof payload === "object" ? payload.index : payload))
         emitState(true)
         break
+      case "fxStackMove":
+        if (payload && typeof payload.from === "number" && typeof payload.to === "number") {
+          dk.postFx.stack.move(payload.from, payload.to)
+          emitState(true)
+        }
+        break
       case "setFxParam":
         if (payload && payload.key) {
           dk.postFx.setParam(payload.key, payload.value)
@@ -334,12 +1005,150 @@ export async function mountMaquinarioStage({
         dk.postFx.resetEffectParams(payload && payload.effect)
         emitState(true)
         break
+
+      // ─── ★ Master Post-FX & Templates ─────────────────────────────────────
+      case "masterSetFx": {
+        const eff = typeof payload === "object" ? payload.effect : String(payload || "none")
+        const append = Boolean(payload && payload.append)
+        if (eff === "none") {
+          stage.masterFx.stack.clear()
+          stage.setMasterFxEnabled(false)
+        } else {
+          if (append) stage.masterFx.stack.add(eff)
+          else stage.masterFx.stack.replaceSelected(eff)
+          stage.setMasterFxEnabled(true)
+        }
+        emitState(true)
+        break
+      }
+      case "masterFxStackRemove":
+        stage.masterFx.stack.remove(Number(payload && typeof payload === "object" ? payload.index : payload))
+        if (stage.masterFx.stack.snapshot().layers.length === 0) stage.setMasterFxEnabled(false)
+        emitState(true)
+        break
+      case "masterFxStackSelect":
+        stage.masterFx.stack.select(Number(payload && typeof payload === "object" ? payload.index : payload))
+        emitState(true)
+        break
+      case "masterFxStackToggle":
+        stage.masterFx.stack.toggle(Number(payload && typeof payload === "object" ? payload.index : payload))
+        emitState(true)
+        break
+      case "masterSetFxEnabled":
+        stage.setMasterFxEnabled(Boolean(payload))
+        emitState(true)
+        break
+      case "masterSetFxParam":
+        if (payload && payload.key) {
+          stage.masterFx.setParam(payload.key, payload.value)
+          emitState()
+        }
+        break
+      case "setMasterFxColor":
+      case "masterSetFxColor":
+        if (payload && payload.slot && payload.hex) {
+          stage.masterFx.setColor(payload.effect || null, payload.slot, payload.hex)
+          emitState(true)
+        }
+        break
+      case "masterResetFxParams":
+        stage.masterFx.resetEffectParams(payload && payload.effect)
+        emitState(true)
+        break
+      case "masterAllOff":
+        stage.masterFx.stack.clear()
+        stage.setMasterFxEnabled(false)
+        stage.masterLayers.setGlobalEnabled(false)
+        activeMasterTemplateId = ""
+        toast("★ MASTER: FX + CAMADAS DESLIGADOS", "red")
+        emitState(true)
+        break
+      case "masterTemplateSave": {
+        const nm = String((payload && payload.name) || "").trim() || `Template ${masterTemplates.length + 1}`
+        const tpl = {
+          id: `mt-${Date.now().toString(36)}`,
+          name: nm,
+          updatedAt: new Date().toISOString(),
+          ...captureMasterState(),
+        }
+        masterTemplates.push(tpl)
+        activeMasterTemplateId = tpl.id
+        persistMasterTemplates()
+        toast(`★ TEMPLATE SALVO: ${nm}`, "purple")
+        emitState(true)
+        break
+      }
+      case "masterTemplateUpdate": {
+        const id = String((payload && payload.id) || activeMasterTemplateId || "")
+        const idx = masterTemplates.findIndex(t => t.id === id)
+        if (idx >= 0) {
+          masterTemplates[idx] = {
+            ...masterTemplates[idx],
+            ...(payload && payload.name ? { name: String(payload.name).trim() } : {}),
+            updatedAt: new Date().toISOString(),
+            ...captureMasterState(),
+          }
+          persistMasterTemplates()
+          toast(`★ TEMPLATE ATUALIZADO: ${masterTemplates[idx].name}`, "blue")
+          emitState(true)
+        }
+        break
+      }
+      case "masterTemplateRecall": {
+        const id = typeof payload === "string" ? payload : String(payload && payload.id || "")
+        const scope = (payload && payload.scope) || "all"
+        const tpl = masterTemplates.find(t => t.id === id)
+        if (tpl) applyMasterTemplate(tpl, scope)
+        break
+      }
+      case "masterTemplateDelete": {
+        const id = String(payload || "")
+        masterTemplates = masterTemplates.filter(t => t.id !== id)
+        if (activeMasterTemplateId === id) activeMasterTemplateId = ""
+        persistMasterTemplates()
+        emitState(true)
+        break
+      }
+
+      // ─── Scene Params, Click-to-Modulate & Signal Matrix ──────────────────
       case "setSceneParam":
         if (payload && payload.key) {
           dk.signalBus.setSceneParamValue(payload.key, payload.value)
           emitState()
         }
         break
+      case "setParamMod":
+        if (payload && payload.key) {
+          const isMasterKey = String(payload.key).startsWith("mfx:")
+          const bus = isMasterKey ? stage.masterSignalBus : dk.signalBus
+          bus.setParamMod(payload.key, payload)
+          emitState(true)
+        }
+        break
+      case "signalAddRoute":
+        if (payload && payload.name) {
+          dk.signalBus.addRoute(payload.name, payload)
+          emitState(true)
+        }
+        break
+      case "signalUpdateRoute":
+        if (payload && payload.name) {
+          dk.signalBus.updateRoute(payload.name, payload.patch || payload)
+          emitState(true)
+        }
+        break
+      case "signalRemoveRoute":
+        if (payload) {
+          dk.signalBus.removeRoute(String(payload))
+          emitState(true)
+        }
+        break
+      case "signalReset":
+        dk.signalBus.resetScope()
+        emitState(true)
+        break
+
+      // ─── Unified Layers + Saved Layer Presets (`No Set` & `★ Global`) ─────
       case "layerAdd":
         if (payload && typeof payload === "object") {
           const isMaster = payload.scope === "global"
@@ -365,6 +1174,22 @@ export async function mountMaquinarioStage({
           emitState(true)
         }
         break
+      case "layerMove":
+        if (payload && payload.id) {
+          const isMaster = payload.scope === "global"
+          const comp = isMaster ? stage.masterLayers : dk.layers
+          comp.moveLayer(payload.id, Number(payload.delta) || 0, isMaster ? "global" : "scene")
+          emitState(true)
+        }
+        break
+      case "layerDuplicate":
+        if (payload && payload.id) {
+          const isMaster = payload.scope === "global"
+          const comp = isMaster ? stage.masterLayers : dk.layers
+          comp.duplicateLayer(payload.id, isMaster ? "global" : "scene")
+          emitState(true)
+        }
+        break
       case "layerClear": {
         const isMaster = payload && payload.scope === "global"
         const comp = isMaster ? stage.masterLayers : dk.layers
@@ -372,28 +1197,441 @@ export async function mountMaquinarioStage({
         emitState(true)
         break
       }
-      case "masterSetFx": {
-        const eff = typeof payload === "object" ? payload.effect : String(payload || "none")
-        if (eff === "none") {
-          stage.masterFx.stack.clear()
-          stage.setMasterFxEnabled(false)
-        } else {
-          stage.masterFx.stack.replaceSelected(eff)
-          stage.setMasterFxEnabled(true)
+      case "layersSetGlobalEnabled":
+        stage.masterLayers.setGlobalEnabled(Boolean(payload))
+        emitState(true)
+        break
+      case "layersPromoteToGlobal": {
+        const sceneLyrs = dk.layers.getSnapshotState().scene || []
+        const list = payload && payload.layerId
+          ? sceneLyrs.filter(l => l.id === payload.layerId)
+          : sceneLyrs
+        if (payload && payload.replace) stage.masterLayers.clearLayers("global")
+        for (const l of list) {
+          const copy = deepClone(l)
+          delete copy.id
+          stage.masterLayers.addLayer(copy, "global")
         }
+        stage.masterLayers.setGlobalEnabled(true)
+        toast(`★ PROMOVIDO PARA MASTER (${list.length} camadas)`, "purple")
         emitState(true)
         break
       }
-      case "masterSetFxEnabled":
-        stage.setMasterFxEnabled(Boolean(payload))
+      case "layerPresetSave": {
+        if (!payload) break
+        const targetScope = payload.targetScope === "global" ? "global" : "set"
+        const sourceBank = payload.sourceBank === "global" ? "global" : "scene"
+        const sourceLayers = sourceBank === "global"
+          ? stage.masterLayers.getSnapshotState().global || []
+          : dk.layers.getSnapshotState().scene || []
+        const layersToSave = payload.layerId
+          ? sourceLayers.filter(l => l.id === payload.layerId)
+          : sourceLayers
+        if (!layersToSave.length) {
+          toast("NENHUMA CAMADA PARA SALVAR", "red")
+          break
+        }
+        const presetName = String(payload.name || "Camadas").trim() || "Camadas"
+        if (targetScope === "global") {
+          store.saveGlobalLayerPreset({ name: presetName, layers: deepClone(layersToSave) }).then(() => {
+            toast(`★ CAMADAS SALVAS GLOBAL: ${presetName}`, "purple")
+            emitState(true)
+          })
+        } else {
+          if (!activeSetManifest) activeSetManifest = createSetManifest({ id: activeShowId || "custom", name: activeShowName || "Set" })
+          if (!Array.isArray(activeSetManifest.layerPresets)) activeSetManifest.layerPresets = []
+          activeSetManifest.layerPresets.unshift({
+            id: `slp-${Date.now().toString(36)}`,
+            name: presetName,
+            scope: "set",
+            updatedAt: new Date().toISOString(),
+            layers: deepClone(layersToSave),
+          })
+          persistCurrentSetManifest().then(() => {
+            toast(`CAMADAS SALVAS NO SET: ${presetName}`, "blue")
+            emitState(true)
+          })
+        }
+        break
+      }
+      case "layerPresetApply": {
+        if (!payload || !payload.id) break
+        const isGlobalPreset = payload.presetScope === "global"
+        const preset = isGlobalPreset
+          ? store.listGlobalLayerPresets().find(p => p.id === payload.id)
+          : (activeSetManifest?.layerPresets || []).find(p => p.id === payload.id)
+        if (!preset || !Array.isArray(preset.layers)) break
+        const targetBank = payload.targetBank === "global" ? "global" : "scene"
+        const comp = targetBank === "global" ? stage.masterLayers : dk.layers
+        if (payload.mode === "replace") comp.clearLayers(targetBank)
+        for (const l of preset.layers) {
+          const copy = deepClone(l)
+          delete copy.id
+          comp.addLayer(copy, targetBank)
+        }
+        if (targetBank === "global") stage.masterLayers.setGlobalEnabled(true)
+        toast(`CAMADAS APLICADAS: ${preset.name}`, "blue")
         emitState(true)
         break
-      case "masterSetFxParam":
-        if (payload && payload.key) {
-          stage.masterFx.setParam(payload.key, payload.value)
+      }
+      case "layerPresetDelete": {
+        if (!payload || !payload.id) break
+        if (payload.presetScope === "global") {
+          store.deleteGlobalLayerPreset(payload.id).then(() => emitState(true))
+        } else if (activeSetManifest && Array.isArray(activeSetManifest.layerPresets)) {
+          activeSetManifest.layerPresets = activeSetManifest.layerPresets.filter(p => p.id !== payload.id)
+          persistCurrentSetManifest().then(() => emitState(true))
+        }
+        break
+      }
+      case "mediaRefreshAssets":
+        refreshMediaAssets()
+        break
+      case "cameraRefreshDevices":
+        refreshCameraDevices()
+        break
+      case "cameraSelectDevice":
+        activeCameraDeviceId = String(payload || "")
+        if (stage.cameraAdapter) {
+          stage.cameraAdapter.start(activeCameraDeviceId || undefined).then(() => emitState(true)).catch(() => {})
+        }
+        emitState(true)
+        break
+
+      // ─── AudioHub 5-Band FFT + Mesa de Som Focusrite ──────────────────────
+      case "audioToggle":
+        if (stage.audioHub.enabled) {
+          stage.audioHub.setMuted(!stage.audioHub.muted)
+          emitState(true)
+        } else {
+          stage.audioHub.enable().then(ok => {
+            if (ok) toast("ÁUDIO ATIVO (5 BANDAS FFT + MESA)", "blue")
+            else toast("NÃO FOI POSSÍVEL ABRIR O MICROFONE / MESA", "red")
+            emitState(true)
+          })
+        }
+        break
+      case "audioMute":
+        stage.audioHub.setMuted(Boolean(payload))
+        emitState(true)
+        break
+      case "audioSetGain":
+        stage.audioHub.setInputGain(Number(payload))
+        emitState()
+        break
+      case "audioSelectDevice":
+        stage.audioHub.selectDevice(String(payload || "")).then(() => emitState(true))
+        break
+      case "audioSetProfile":
+        stage.audioHub.applyProfile(String(payload || "mic"))
+        emitState(true)
+        break
+      case "audioSetChannel":
+        stage.audioHub.setChannelMode(String(payload || "stereo"))
+        emitState(true)
+        break
+      case "audioSetPad":
+        stage.audioHub.setPadDb(Number(payload) || 0)
+        emitState(true)
+        break
+      case "audioSetHpf":
+        stage.audioHub.setHpfHz(Number(payload) || 0)
+        emitState(true)
+        break
+      case "audioSetGate":
+        stage.audioHub.setNoiseGate(Number(payload) || 0)
+        emitState()
+        break
+      case "audioSetAutoLevel":
+        stage.audioHub.setAutoLevel(Boolean(payload))
+        emitState(true)
+        break
+      case "audioCalibrateNoise":
+        stage.audioHub.calibrateNoiseFloor(2000).then(() => {
+          toast("NOISE GATE CALIBRADO AUTOMATICAMENTE", "blue")
+          emitState(true)
+        })
+        emitState(true)
+        break
+      case "audioRefreshDevices":
+        stage.audioHub.refreshDevices().then(() => emitState(true))
+        break
+
+      // ─── Virtual MIDI + Hardware MIDI Learn ───────────────────────────────
+      case "virtualMidiCC":
+        if (payload && typeof payload === "object") {
+          const val127 = Number(payload.value ?? 64)
+          handleIncomingMidiCC(1, Number(payload.cc ?? 0), val127, "Virtual MIDI", true)
+          if (payload.targetKey) applyParamByTargetKey(payload.targetKey, val127 / 127, payload.deck)
+        }
+        break
+      case "virtualMidiBatch":
+        if (Array.isArray(payload)) {
+          for (const item of payload) {
+            if (!item) continue
+            const v127 = Number(item.value ?? 64)
+            handleIncomingMidiCC(1, Number(item.cc ?? 0), v127, "Virtual MIDI", true)
+            if (item.targetKey) applyParamByTargetKey(item.targetKey, v127 / 127, item.deck)
+          }
           emitState()
         }
         break
+      case "hardwareMidiCC":
+        if (payload && typeof payload === "object") {
+          handleIncomingMidiCC(
+            Number(payload.channel || 1),
+            Number(payload.cc || 0),
+            Number(payload.value || 0),
+            String(payload.source || "Rust MIDI"),
+            false
+          )
+        }
+        break
+      case "midiLearnStart":
+        if (payload && payload.targetKey) {
+          midiLearningKey = String(payload.targetKey)
+          midiLearningLabel = String(payload.label || payload.targetKey)
+          toast(`MIDI LEARN: MOVA UM KNOB PARA "${midiLearningLabel}"`, "purple")
+          emitState(true)
+        }
+        break
+      case "midiLearnCancel":
+        midiLearningKey = ""
+        midiLearningLabel = ""
+        emitState(true)
+        break
+      case "midiUnbind":
+        midiBindings = midiBindings.filter(b => b.id !== payload && b.targetKey !== payload)
+        persistMidiBindings()
+        emitState(true)
+        break
+      case "midiClearAll":
+        midiBindings = []
+        persistMidiBindings()
+        toast("TODOS OS MAPEAMENTOS MIDI HARDWARE ZERADOS (VIRTUAL INTACTO)", "red")
+        emitState(true)
+        break
+      case "midiSetMuted":
+        midiMuted = Boolean(payload)
+        emitState(true)
+        break
+      case "midiRefreshPorts":
+        initWebMidi()
+        break
+
+      // ─── Scenes, Sets, Cues/Modes, Save Modal, Live Code ──────────────────
+      case "sceneSaveModal":
+        if (payload && typeof payload === "object") handleSaveSceneModal(payload)
+        break
+      case "sceneSave":
+        handleSaveSceneModal({ action: "overwrite", destination: "current-set" })
+        break
+      case "sceneSaveCopy":
+        handleSaveSceneModal({
+          action: "copy",
+          name: payload && payload.name,
+          destination: "current-set",
+          replaceCurrentSlot: false,
+        })
+        break
+      case "sceneCreate": {
+        const sc = createScene({
+          name: (payload && payload.name) || "Nova Cena",
+          engine: { type: (payload && payload.engineType) || "hydra" },
+          builtin: false,
+        })
+        store.saveScene(sc).then(saved => {
+          const entry = sceneToSetTrackEntry(saved)
+          if (payload && payload.addToSet !== false) {
+            setList.push(entry)
+            persistCurrentSetManifest()
+          }
+          loadSceneByIdIntoDeck(stage.editTarget, saved.id)
+        })
+        break
+      }
+      case "sceneDelete": {
+        const id = String(payload || "")
+        if (!id) break
+        store.deleteScene(id).then(() => {
+          toast("CENA REMOVIDA DA BIBLIOTECA", "red")
+          emitState(true)
+        })
+        break
+      }
+      case "sceneImport": {
+        if (!payload || typeof payload !== "object") break
+        const sc = createScene({ ...payload, builtin: false })
+        store.saveScene(sc).then(saved => {
+          toast(`CENA IMPORTADA: ${saved.name}`, "purple")
+          emitState(true)
+        })
+        break
+      }
+      case "sceneExport": {
+        const sc = payload ? store.getScene(String(payload)) : getActiveDeckSceneObj(dk)
+        if (sc) {
+          downloadJsonFile(`${sc.id}.json`, sc)
+          toast(`EXPORTADO: ${sc.id}.json`, "blue")
+        }
+        break
+      }
+      case "reloadLibraryFromDisk":
+        loadCuratedCatalogs().then(() => emitState(true))
+        break
+      case "setAddScene": {
+        const sc = store.getScene(String(payload || ""))
+        if (!sc) break
+        setList.push(sceneToSetTrackEntry(sc))
+        persistCurrentSetManifest().then(() => {
+          toast(`+ SET: ${sc.name}`, "blue")
+          emitState(true)
+        })
+        break
+      }
+      case "setRemoveSlot": {
+        const idx = Number(payload)
+        if (!Number.isInteger(idx) || idx < 0 || idx >= setList.length || setList.length <= 1) break
+        setList.splice(idx, 1)
+        if (indexA >= setList.length) indexA = setList.length - 1
+        if (indexB >= setList.length) indexB = Math.max(0, setList.length - 1)
+        persistCurrentSetManifest().then(() => emitState(true))
+        break
+      }
+      case "setMoveSlot": {
+        const from = Number(payload && payload.from)
+        const to = Number(payload && payload.to)
+        if (from < 0 || from >= setList.length || to < 0 || to >= setList.length || from === to) break
+        const [item] = setList.splice(from, 1)
+        setList.splice(to, 0, item)
+        persistCurrentSetManifest().then(() => emitState(true))
+        break
+      }
+      case "setSave": {
+        const nm = String((payload && payload.name) || activeShowName || "Novo Set").trim()
+        const id = slugifyId(nm, "custom-set")
+        activeShowId = id
+        activeShowName = nm
+        persistCurrentSetManifest().then(() => {
+          toast(`SET SALVO: ${nm}`, "blue")
+          emitState(true)
+        })
+        break
+      }
+      case "setCreateCleanCopy": {
+        const nm = String((payload && payload.name) || `${activeShowName} · Limpo`).trim()
+        const cleanSet = createSetManifest({
+          name: nm,
+          config: { manualSaveOnly: true },
+          tracks: setList.map(t => ({ sceneId: t.sceneId, name: t.name, type: t.type, fx: "none" })),
+        })
+        store.saveSet(cleanSet).then(saved => loadShow(saved.id))
+        break
+      }
+      case "exportShow": {
+        const bundle = {
+          ...(activeSetManifest || createSetManifest({ id: activeShowId, name: activeShowName })),
+          tracks: setList.map(t => ({ sceneId: t.sceneId, name: t.name, type: t.type })),
+          scenes: setList.map(t => (t.sceneId ? store.getScene(t.sceneId) : null)).filter(Boolean),
+        }
+        downloadJsonFile(`${activeShowId || "set"}-pack.json`, bundle)
+        toast(`PACOTE EXPORTADO: ${activeShowId}.json`, "blue")
+        break
+      }
+
+      // ─── Scene Modes / Cues (per Scene, with Default Mode!) ───────────────
+      case "sceneModeSave": {
+        const sc = getActiveDeckSceneObj(dk)
+        if (!sc) break
+        const nm = String((payload && payload.name) || "").trim() || `Modo ${(sc.modes?.length || 0) + 1}`
+        const cap = dk.captureRenderState()
+        const mode = {
+          id: `mode-${Date.now().toString(36)}`,
+          name: nm,
+          updatedAt: new Date().toISOString(),
+          render: cap.render,
+          layers: cap.layers,
+        }
+        const nextModes = [...(sc.modes || []), mode]
+        store.saveScene({ ...sc, modes: nextModes }).then(saved => {
+          if (dk.entry) dk.entry._scene = saved
+          dk.setActiveModeId(mode.id)
+          toast(`CUE SALVO: ${nm}`, "purple")
+          emitState(true)
+        })
+        break
+      }
+      case "sceneModeUpdate": {
+        const sc = getActiveDeckSceneObj(dk)
+        const id = String((payload && payload.id) || dk.activeModeId || "")
+        if (!sc || !id) break
+        const cap = dk.captureRenderState()
+        const nextModes = (sc.modes || []).map(m =>
+          m.id === id
+            ? {
+                ...m,
+                ...(payload && payload.name ? { name: String(payload.name).trim() } : {}),
+                updatedAt: new Date().toISOString(),
+                render: cap.render,
+                layers: cap.layers,
+              }
+            : m
+        )
+        store.saveScene({ ...sc, modes: nextModes }).then(saved => {
+          if (dk.entry) dk.entry._scene = saved
+          toast("CUE ATUALIZADO", "blue")
+          emitState(true)
+        })
+        break
+      }
+      case "sceneModeRecall": {
+        const sc = getActiveDeckSceneObj(dk)
+        const id = String(typeof payload === "string" ? payload : payload && payload.id || "")
+        const mode = sc && Array.isArray(sc.modes) ? sc.modes.find(m => m.id === id) : null
+        if (!mode) break
+        dk.applyRenderState(mode.render, mode.layers)
+        dk.setActiveModeId(mode.id)
+        toast(`CUE DECK ${dk.id}: ${mode.name}`, "purple")
+        emitState(true)
+        break
+      }
+      case "sceneModeDelete": {
+        const sc = getActiveDeckSceneObj(dk)
+        const id = String(payload || "")
+        if (!sc || !id) break
+        const nextModes = (sc.modes || []).filter(m => m.id !== id)
+        const nextDef = sc.defaultModeId === id ? "" : sc.defaultModeId
+        store.saveScene({ ...sc, modes: nextModes, defaultModeId: nextDef }).then(saved => {
+          if (dk.entry) dk.entry._scene = saved
+          if (dk.activeModeId === id) dk.setActiveModeId("")
+          emitState(true)
+        })
+        break
+      }
+      case "sceneModeSetDefault": {
+        const sc = getActiveDeckSceneObj(dk)
+        const id = String(payload || "")
+        if (!sc) break
+        const nextDef = sc.defaultModeId === id ? "" : id
+        store.saveScene({ ...sc, defaultModeId: nextDef }).then(saved => {
+          if (dk.entry) dk.entry._scene = saved
+          toast(nextDef ? "CUE DEFINIDO COMO PADRÃO DA CENA" : "CUE PADRÃO REMOVIDO", "blue")
+          emitState(true)
+        })
+        break
+      }
+
+      // ─── Live Code Hot-Reload ─────────────────────────────────────────────
+      case "liveCodeApply": {
+        const codeStr = typeof payload === "string" ? payload : String(payload && payload.code || "")
+        const res = dk.applyLiveCode(codeStr)
+        if (res.ok) toast(`LIVE CODE APLICADO NO DECK ${dk.id}`, "blue")
+        else toast(`ERRO NO LIVE CODE: ${res.error}`, "red")
+        emitState(true)
+        break
+      }
+
+      // ─── Stage Master Controls & BPM ──────────────────────────────────────
       case "setDimmer": stage.setDimmer(payload); emitState(); break
       case "setBlackout": stage.setBlackout(payload); emitState(true); break
       case "setInvert": stage.setInvert(payload); emitState(true); break
@@ -418,7 +1656,7 @@ export async function mountMaquinarioStage({
     const dt = Math.min(100, Math.max(1, now - lastFrameTs))
     lastFrameTs = now
     stage.step(dt)
-    if (pvwCanvas && now - lastPvwBlitTs >= 33) {
+    if (pvwCanvas && now - lastPvwBlitTs >= 50) {
       lastPvwBlitTs = now
       blitDeckBToPreview()
     }
@@ -427,20 +1665,24 @@ export async function mountMaquinarioStage({
 
   await loadCuratedCatalogs()
   await loadShow(initialShow)
+  refreshMediaAssets()
+  refreshCameraDevices()
+  initWebMidi()
   lastFrameTs = performance.now()
   rafId = requestAnimationFrame(loop)
 
-  // Expose debug handle for automated Chromium QA (pixel isolation tests!)
   const handle = {
     stage,
     store,
     dispatch,
     getState: buildFullState,
+    captureThumbnail,
     loadTrackIntoDeck,
     loadSceneByIdIntoDeck,
     loadShow,
     dispose() {
       cancelAnimationFrame(rafId)
+      if (trailingStateTimer) clearTimeout(trailingStateTimer)
       stage.dispose()
     },
   }

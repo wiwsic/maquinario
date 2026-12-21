@@ -26,7 +26,7 @@ const PRELOAD_PATH = join(__dirname, "preload.cjs")
 async function loadServerModule() {
   const packagedPath = join(__dirname, "server", "server.mjs")
   const devPath = join(__dirname, "..", "web", "server.mjs")
-  const chosen = existsSync(packagedPath) ? packagedPath : devPath
+  const chosen = app.isPackaged && existsSync(packagedPath) ? packagedPath : devPath
   return import(pathToFileURL(chosen).href)
 }
 

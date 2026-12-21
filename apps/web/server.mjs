@@ -9,9 +9,9 @@
 //     UserData (`~/Documents/Maquinario` ou `MAQUINARIO_DATA_DIR`).
 // ═══════════════════════════════════════════════════════════════════════════
 import http from "node:http"
-import { createReadStream } from "node:fs"
+import { createReadStream, createWriteStream } from "node:fs"
 import { mkdir, readdir, readFile, stat, unlink, writeFile } from "node:fs/promises"
-import { dirname, extname, join, normalize, resolve } from "node:path"
+import { basename, dirname, extname, join, normalize, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { ensureUserDataLayout } from "./userdata.mjs"
 
@@ -21,7 +21,10 @@ const PUBLIC_DIR = join(__dirname, "public")
 const PRESETS_DIR = join(REPO_ROOT, "presets")
 
 const SAFE_ID_RE = /^[a-z0-9][a-z0-9_-]{0,80}$/i
+const SAFE_FILE_RE = /^[a-z0-9][a-z0-9_.-]{0,95}\.json$/i
 const MAX_JSON_BYTES = 16 * 1024 * 1024
+const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"])
+const VIDEO_EXTS = new Set([".mp4", ".webm", ".mov"])
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -82,16 +85,104 @@ function readBody(req) {
   })
 }
 
-async function handleJsonCollection(req, res, p, baseRoute, dir, listKey) {
-  if (p === baseRoute && req.method === "GET") {
-    await mkdir(dir, { recursive: true })
-    const files = (await readdir(dir)).filter(f => f.endsWith(".json")).sort()
+function compactTimestamp() {
+  return new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)
+}
+
+async function listJsonDir(dirPath) {
+  try {
+    await mkdir(dirPath, { recursive: true })
+    const files = (await readdir(dirPath)).filter(f => !f.startsWith(".") && f.endsWith(".json")).sort()
     const items = []
     for (const f of files) {
       try {
-        items.push(JSON.parse(await readFile(join(dir, f), "utf8")))
+        const parsed = JSON.parse(await readFile(join(dirPath, f), "utf8"))
+        if (parsed && typeof parsed === "object") {
+          if (!parsed.id) parsed.id = f.replace(/\.json$/i, "")
+          items.push(parsed)
+        }
       } catch {}
     }
+    return items
+  } catch {
+    return []
+  }
+}
+
+async function createAutoBackupIfExists(backupsDir, kind, id, filePath) {
+  try {
+    const existing = await readFile(filePath, "utf8")
+    if (!existing) return
+    const subDir = join(backupsDir, "auto", kind)
+    await mkdir(subDir, { recursive: true })
+    await writeFile(join(subDir, `${id}__${compactTimestamp()}.json`), existing, "utf8")
+    const all = (await readdir(subDir)).filter(f => f.startsWith(`${id}__`) && f.endsWith(".json")).sort()
+    while (all.length > 25) {
+      const oldest = all.shift()
+      if (oldest) await unlink(join(subDir, oldest)).catch(() => {})
+    }
+  } catch {}
+}
+
+async function buildFullBackupBundle(userData, label = "") {
+  const [scenes, sets, layerPresets] = await Promise.all([
+    listJsonDir(userData.scenes),
+    listJsonDir(userData.shows),
+    listJsonDir(userData.layerPresets),
+  ])
+  return {
+    schemaVersion: 1,
+    app: "maquinario",
+    createdAt: new Date().toISOString(),
+    label: String(label || "").trim() || "Backup Completo",
+    counts: { sets: sets.length, scenes: scenes.length, layerPresets: layerPresets.length },
+    sets,
+    scenes,
+    layerPresets,
+  }
+}
+
+async function saveFullBackupSnapshot(userData, label = "") {
+  const bundle = await buildFullBackupBundle(userData, label)
+  const snapDir = join(userData.backups, "snapshots")
+  await mkdir(snapDir, { recursive: true })
+  const slug = String(label || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 28)
+  const file = `maquinario-bkp-${compactTimestamp()}${slug ? "-" + slug : ""}.json`
+  await writeFile(join(snapDir, file), JSON.stringify(bundle, null, 2) + "\n", "utf8")
+  return { file, bundle }
+}
+
+async function listBackupSnapshots(userData) {
+  try {
+    const snapDir = join(userData.backups, "snapshots")
+    await mkdir(snapDir, { recursive: true })
+    const entries = await readdir(snapDir)
+    const files = entries.filter(f => SAFE_FILE_RE.test(f)).sort().reverse()
+    const out = []
+    for (const f of files.slice(0, 50)) {
+      try {
+        const full = join(snapDir, f)
+        const st = await stat(full)
+        const parsed = JSON.parse(await readFile(full, "utf8"))
+        out.push({
+          file: f,
+          label: parsed.label || f,
+          createdAt: parsed.createdAt || st.mtime.toISOString(),
+          setsCount: Array.isArray(parsed.sets) ? parsed.sets.length : 0,
+          scenesCount: Array.isArray(parsed.scenes) ? parsed.scenes.length : 0,
+          sizeKb: Math.max(1, Math.round(st.size / 1024)),
+        })
+      } catch {}
+    }
+    return out
+  } catch {
+    return []
+  }
+}
+
+async function handleJsonCollection(req, res, p, baseRoute, dir, listKey, backupsDir) {
+  if (p === baseRoute && req.method === "GET") {
+    const items = await listJsonDir(dir)
     sendJson(res, 200, { ok: true, [listKey]: items })
     return true
   }
@@ -104,7 +195,9 @@ async function handleJsonCollection(req, res, p, baseRoute, dir, listKey) {
         return true
       }
       await mkdir(dir, { recursive: true })
-      await writeFile(join(dir, `${id}.json`), JSON.stringify(body, null, 2) + "\n", "utf8")
+      const target = join(dir, `${id}.json`)
+      if (backupsDir) await createAutoBackupIfExists(backupsDir, listKey, id, target)
+      await writeFile(target, JSON.stringify(body, null, 2) + "\n", "utf8")
       sendJson(res, 200, { ok: true, id })
     } catch (err) {
       sendJson(res, 400, { ok: false, error: err.message })
@@ -118,7 +211,9 @@ async function handleJsonCollection(req, res, p, baseRoute, dir, listKey) {
       return true
     }
     try {
-      await unlink(join(dir, `${id}.json`))
+      const target = join(dir, `${id}.json`)
+      if (backupsDir) await createAutoBackupIfExists(backupsDir, listKey, id, target)
+      await unlink(target)
       sendJson(res, 200, { ok: true, deleted: id })
     } catch {
       sendJson(res, 404, { ok: false, error: "Não encontrado" })
@@ -198,10 +293,149 @@ export async function startMaquinarioServer({
         sendJson(res, 200, { ok: true, userData })
         return
       }
-      if (await handleJsonCollection(req, res, p, "/api/scenes", userData.scenes, "scenes")) return
-      if (await handleJsonCollection(req, res, p, "/api/sets", userData.shows, "sets")) return
-      if (await handleJsonCollection(req, res, p, "/api/layer-presets", userData.layerPresets, "presets")) return
+      if (await handleJsonCollection(req, res, p, "/api/scenes", userData.scenes, "scenes", userData.backups)) return
+      if (await handleJsonCollection(req, res, p, "/api/sets", userData.shows, "sets", userData.backups)) return
+      if (await handleJsonCollection(req, res, p, "/api/layer-presets", userData.layerPresets, "presets", userData.backups)) return
 
+      // Backups completos em UserData/backups/snapshots/
+      if (p === "/api/backup/bundle" && req.method === "GET") {
+        const bundle = await buildFullBackupBundle(userData, "Download Manual")
+        const filename = `maquinario-backup-${compactTimestamp()}.json`
+        res.writeHead(200, {
+          ...BASE_HEADERS,
+          "Content-Type": "application/json; charset=utf-8",
+          "Content-Disposition": `attachment; filename="${filename}"`,
+          "Cache-Control": "no-store",
+        })
+        res.end(JSON.stringify(bundle, null, 2) + "\n")
+        return
+      }
+      if (p === "/api/backup/list" && req.method === "GET") {
+        const snapshots = await listBackupSnapshots(userData)
+        sendJson(res, 200, { ok: true, snapshots })
+        return
+      }
+      if (p === "/api/backup/snapshot" && req.method === "POST") {
+        try {
+          const body = await readBody(req)
+          const { file, bundle } = await saveFullBackupSnapshot(userData, body.label || "")
+          sendJson(res, 200, { ok: true, file, createdAt: bundle.createdAt, counts: bundle.counts })
+        } catch (err) {
+          sendJson(res, 400, { ok: false, error: err.message })
+        }
+        return
+      }
+      if (p === "/api/backup/restore" && req.method === "POST") {
+        try {
+          const body = await readBody(req)
+          let bundle = body
+          if (body.file && SAFE_FILE_RE.test(String(body.file))) {
+            bundle = JSON.parse(await readFile(join(userData.backups, "snapshots", String(body.file)), "utf8"))
+          }
+          const sets = Array.isArray(bundle.sets) ? bundle.sets : []
+          const scenes = Array.isArray(bundle.scenes) ? bundle.scenes : []
+          const layerPresets = Array.isArray(bundle.layerPresets) ? bundle.layerPresets : []
+          if (!sets.length && !scenes.length && !layerPresets.length) {
+            sendJson(res, 400, { ok: false, error: "Backup sem sets ou cenas válidas" })
+            return
+          }
+          await saveFullBackupSnapshot(userData, "pre-restore")
+          await mkdir(userData.scenes, { recursive: true })
+          await mkdir(userData.shows, { recursive: true })
+          await mkdir(userData.layerPresets, { recursive: true })
+          let restoredScenes = 0, restoredSets = 0, restoredLayerPresets = 0
+          for (const sc of scenes) {
+            const id = String(sc && sc.id || "").trim()
+            if (!SAFE_ID_RE.test(id)) continue
+            await writeFile(join(userData.scenes, `${id}.json`), JSON.stringify(sc, null, 2) + "\n", "utf8")
+            restoredScenes++
+          }
+          for (const stObj of sets) {
+            const id = String(stObj && stObj.id || "").trim()
+            if (!SAFE_ID_RE.test(id)) continue
+            await writeFile(join(userData.shows, `${id}.json`), JSON.stringify(stObj, null, 2) + "\n", "utf8")
+            restoredSets++
+          }
+          for (const lp of layerPresets) {
+            const id = String(lp && lp.id || "").trim()
+            if (!SAFE_ID_RE.test(id)) continue
+            await writeFile(join(userData.layerPresets, `${id}.json`), JSON.stringify(lp, null, 2) + "\n", "utf8")
+            restoredLayerPresets++
+          }
+          sendJson(res, 200, { ok: true, restoredSets, restoredScenes, restoredLayerPresets })
+        } catch (err) {
+          sendJson(res, 400, { ok: false, error: err.message })
+        }
+        return
+      }
+
+      // Upload local de mídia (Imagens, GIFs, Vídeos) -> UserData/media/
+      if (p === "/api/media/upload" && req.method === "POST") {
+        try {
+          const rawName = decodeURIComponent(String(req.headers["x-file-name"] || "media.png"))
+          const base = basename(rawName).replace(/[^a-zA-Z0-9._ -]/g, "_").trim() || "media.png"
+          const ext = extname(base).toLowerCase()
+          const isImg = IMAGE_EXTS.has(ext)
+          const isVid = VIDEO_EXTS.has(ext)
+          if (!isImg && !isVid) {
+            sendJson(res, 400, { ok: false, error: `Extensão não suportada: ${ext || "desconhecida"}` })
+            return
+          }
+          await mkdir(userData.media, { recursive: true })
+          const targetPath = safeResolve(userData.media, base)
+          if (!targetPath) {
+            sendJson(res, 403, { ok: false, error: "Caminho inválido" })
+            return
+          }
+          const MAX_MEDIA_BYTES = 180 * 1024 * 1024
+          let written = 0
+          await new Promise((resolveUp, rejectUp) => {
+            const ws = createWriteStream(targetPath)
+            req.on("data", chunk => {
+              written += chunk.length
+              if (written > MAX_MEDIA_BYTES) {
+                ws.destroy()
+                req.destroy()
+                rejectUp(new Error("Arquivo excede limite de 180MB"))
+                return
+              }
+              ws.write(chunk)
+            })
+            req.on("end", () => ws.end(resolveUp))
+            req.on("error", err => { ws.destroy(); rejectUp(err) })
+            ws.on("error", rejectUp)
+          })
+          const kind = isVid ? "video" : ext === ".gif" ? "gif" : "image"
+          sendJson(res, 200, { ok: true, name: base, kind, src: `/userdata/media/${encodeURIComponent(base)}` })
+        } catch (err) {
+          sendJson(res, 400, { ok: false, error: err.message })
+        }
+        return
+      }
+
+      // Auto-descoberta de mídias do UserData + shows + scenes
+      if (p === "/api/assets" && req.method === "GET") {
+        await mkdir(userData.media, { recursive: true })
+        const mediaEntries = (await readdir(userData.media)).filter(f => !f.startsWith(".")).sort((a, b) => a.localeCompare(b))
+        const images = mediaEntries
+          .filter(f => IMAGE_EXTS.has(extname(f).toLowerCase()))
+          .map(f => `/userdata/media/${encodeURIComponent(f)}`)
+        const videos = mediaEntries
+          .filter(f => VIDEO_EXTS.has(extname(f).toLowerCase()))
+          .map(f => `/userdata/media/${encodeURIComponent(f)}`)
+        const shows = (await readdir(userData.shows).catch(() => []))
+          .filter(f => f.endsWith(".json")).map(f => f.replace(/\.json$/i, "")).sort()
+        const scenes = (await readdir(userData.scenes).catch(() => []))
+          .filter(f => f.endsWith(".json")).map(f => f.replace(/\.json$/i, "")).sort()
+        sendJson(res, 200, { ok: true, images, videos, shows, scenes })
+        return
+      }
+
+      if (p === "/favicon.ico") {
+        res.writeHead(204, BASE_HEADERS)
+        res.end()
+        return
+      }
       // Redirect root -> /console/
       if (p === "/" || p === "/index.html") {
         res.writeHead(302, { Location: "/console/" })

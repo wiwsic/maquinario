@@ -82,7 +82,7 @@ try {
   assert.ok(oscPort > 0, "Servidor OSC nativo em Rust deve abrir porta UDP")
   const nativeMod = await import("../packages/native/index.mjs")
   nativeMod.sendOscFloat("127.0.0.1", oscPort, "/maquinario/tbar", 0.65)
-  await win.waitForTimeout(300)
+  await win.waitForFunction(() => Math.abs(window.__MAQUINARIO__.getState().mixer.mix - 0.65) < 0.02, { timeout: 4000 })
   const mixAfterOsc = await win.evaluate(() => window.__MAQUINARIO__.getState().mixer.mix)
   console.log(`  ✓ Rust UDP OSC (porta ${oscPort}) → Electron IPC → T-Bar live:`, mixAfterOsc.toFixed(3))
   assert.ok(Math.abs(mixAfterOsc - 0.65) < 0.02, `T-Bar deveria ter ido para ~0.65 via OSC, está em ${mixAfterOsc}`)

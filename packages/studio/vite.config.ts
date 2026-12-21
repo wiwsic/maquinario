@@ -5,6 +5,11 @@ import { resolve } from 'node:path';
 export default defineConfig({
   plugins: [svelte()],
   base: './',
+  resolve: {
+    alias: {
+      $lib: resolve(__dirname, 'src/lib'),
+    },
+  },
   build: {
     outDir: '../../apps/web/public/console',
     emptyOutDir: true,

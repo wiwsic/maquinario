@@ -43,6 +43,7 @@ export function createDeckEngine({
 } = {}) {
   const fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   const dummyTex = makeDummyTexture()
+  let slotId = id === "B" ? "B" : "A"
 
   // Isolated per-deck SignalBus, PostFxRunner (16-bit) and Scene LayerCompositor
   const signalBus = createSignalBus({ audioHub, bpmClock })
@@ -74,6 +75,7 @@ export function createDeckEngine({
   let outputRT = createPipelineRenderTarget(width, height, { halfFloat })
 
   let activeEntry = null
+  let activeModeId = ""
   let engineType = "media"
   let loadSeq = 0
   let lastError = ""
@@ -308,7 +310,7 @@ export function createDeckEngine({
     }
 
     engineType = String(entry.type || "media").toLowerCase()
-    signalBus.setScope(entry.sceneId || entry.name || `${id}-${engineType}`)
+    signalBus.setScope(entry.sceneId || entry.name || `${slotId}-${engineType}`)
 
     // Restore scene layers & Post-FX stack
     layers.setSceneLayers(Array.isArray(entry.layers) ? entry.layers : [])
@@ -392,7 +394,86 @@ export function createDeckEngine({
       }
     }
 
+    // Auto-apply default Mode/Cue if the scene defines one
+    activeModeId = ""
+    const sc = entry._scene
+    if (sc && sc.defaultModeId && Array.isArray(sc.modes)) {
+      const defMode = sc.modes.find(m => m.id === sc.defaultModeId)
+      if (defMode) {
+        applyRenderState(defMode.render, defMode.layers)
+        activeModeId = defMode.id
+      }
+    }
+
     return { ok: !lastError, error: lastError }
+  }
+
+  function captureRenderState() {
+    const stackSnap = postFx.stack.snapshot()
+    const fxParams = {}
+    const fxColorsByEffect = {}
+    for (const lyr of stackSnap.layers || []) {
+      const params = postFx.getParamsList(lyr.effect, signalBus)
+      for (const p of params) fxParams[p.key] = p.value
+      const cols = postFx.getColors(lyr.effect)
+      if (cols) fxColorsByEffect[lyr.effect] = { bg: cols.bg, fg: cols.fg, accent: cols.accent }
+    }
+    const selEff = postFx.stack.getSelectedEffect()
+    const selCols = selEff && selEff !== "none" ? postFx.getColors(selEff) : null
+    const sceneParams = {}
+    for (const sp of signalBus.getSceneParamsList()) sceneParams[sp.key] = sp.value
+    return {
+      render: {
+        fx: selEff || "none",
+        fxStack: stackSnap.layers || [],
+        fxParams,
+        fxColors: selCols ? { bg: selCols.bg, fg: selCols.fg, accent: selCols.accent } : null,
+        fxColorsByEffect,
+        sceneParams,
+        paramMods: signalBus.getAllParamMods(),
+      },
+      layers: layers.getSnapshotState().scene || [],
+    }
+  }
+
+  function applyRenderState(render = null, layerList = null) {
+    if (render && typeof render === "object") {
+      postFx.resetAllParams()
+      if (Array.isArray(render.fxStack) || render.fx !== undefined) {
+        postFx.stack.setFromLegacyOrStack(render.fxStack, render.fx || "none")
+      }
+      if (render.fxParams && typeof render.fxParams === "object") {
+        for (const [k, v] of Object.entries(render.fxParams)) postFx.setParam(k, v)
+      }
+      if (render.fxColorsByEffect && typeof render.fxColorsByEffect === "object") {
+        for (const [eid, fc] of Object.entries(render.fxColorsByEffect)) {
+          if (fc && fc.bg) postFx.setColor(eid, "bg", fc.bg)
+          if (fc && fc.fg) postFx.setColor(eid, "fg", fc.fg)
+          if (fc && fc.accent) postFx.setColor(eid, "accent", fc.accent)
+        }
+      } else if (render.fxColors && typeof render.fxColors === "object") {
+        const eid = postFx.stack.getSelectedEffect()
+        if (eid && eid !== "none") {
+          if (render.fxColors.bg) postFx.setColor(eid, "bg", render.fxColors.bg)
+          if (render.fxColors.fg) postFx.setColor(eid, "fg", render.fxColors.fg)
+          if (render.fxColors.accent) postFx.setColor(eid, "accent", render.fxColors.accent)
+        }
+      }
+      if (render.sceneParams && typeof render.sceneParams === "object") {
+        for (const [k, v] of Object.entries(render.sceneParams)) {
+          signalBus.setSceneParamValue(k, v)
+        }
+      }
+      if (render.paramMods && typeof render.paramMods === "object") {
+        signalBus.clearParamMods()
+        for (const [k, modCfg] of Object.entries(render.paramMods)) {
+          if (!k.startsWith("mfx:") && modCfg && modCfg.source) signalBus.setParamMod(k, modCfg)
+        }
+      }
+    }
+    if (Array.isArray(layerList)) {
+      layers.setSceneLayers(layerList)
+    }
   }
 
   function renderSource(dtMs, timeSec) {
@@ -500,10 +581,11 @@ export function createDeckEngine({
 
   function getSnapshot() {
     return {
-      id,
+      id: slotId,
       engineType,
       name: activeEntry ? activeEntry.name : "Vazio",
       sceneId: activeEntry ? activeEntry.sceneId || "" : "",
+      activeModeId,
       width,
       height,
       precision: halfFloat ? "16-bit" : "8-bit",
@@ -514,10 +596,38 @@ export function createDeckEngine({
       fxColors: postFx.getColors(),
       sceneParams: signalBus.getSceneParamsList(),
       paramMods: signalBus.getAllParamMods(),
+      signalRoutes: typeof signalBus.getRoutesSnapshot === "function" ? signalBus.getRoutesSnapshot() : signalBus.routes || [],
       layers: layers.getSnapshotState(),
       code: activeCode,
       running,
     }
+  }
+
+  function setSlotId(nextId) {
+    slotId = nextId === "B" ? "B" : "A"
+  }
+
+  function applyLiveCode(codeStr) {
+    const clean = String(codeStr || "")
+    if (engineType === "hydra") {
+      const res = runHydraCode(clean)
+      lastError = res.ok ? "" : res.error
+      if (res.ok && activeEntry) activeEntry.code = clean
+      return res
+    }
+    if (engineType === "p5") {
+      const res = runP5Code(clean)
+      lastError = res.ok ? "" : res.error
+      if (res.ok && activeEntry) activeEntry.code = clean
+      return res
+    }
+    if (engineType === "three") {
+      const res = runThreeCode(clean)
+      lastError = res.ok ? "" : res.error
+      if (res.ok && activeEntry) activeEntry.code = clean
+      return res
+    }
+    return { ok: false, error: `Motor ${engineType} não usa Live Code` }
   }
 
   function dispose() {
@@ -536,7 +646,7 @@ export function createDeckEngine({
   }
 
   return {
-    get id() { return id },
+    get id() { return slotId },
     get engineType() { return engineType },
     get entry() { return activeEntry },
     get outputTexture() { return outputRT.texture },
@@ -549,7 +659,13 @@ export function createDeckEngine({
     postFx,
     layers,
     physarum,
+    get activeModeId() { return activeModeId },
+    setActiveModeId(id) { activeModeId = String(id || "") },
+    setSlotId,
     loadScene,
+    captureRenderState,
+    applyRenderState,
+    applyLiveCode,
     runHydraCode,
     runP5Code,
     runThreeCode,
