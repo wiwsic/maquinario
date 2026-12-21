@@ -1,7 +1,11 @@
 {
   "name": "@maquinario/desktop",
-  "version": "0.1.0",
-  "author": "Maquinário Contributors",
+  "version": "0.1.2",
+  "homepage": "https://github.com/wiwsic/maquinario",
+  "author": {
+    "name": "Maquinário Contributors",
+    "email": "maquinario@users.noreply.github.com"
+  },
   "description": "Maquinário Desktop — Electron Multi-Monitor VJ Workstation + Rust Native Bridge",
   "private": true,
   "type": "module",

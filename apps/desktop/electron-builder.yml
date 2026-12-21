@@ -39,6 +39,8 @@ mac:
         - x64
 linux:
   category: AudioVideo
+  maintainer: Maquinário Contributors <maquinario@users.noreply.github.com>
+  artifactName: Maquinario-${version}-linux-${arch}.${ext}
   target:
     - AppImage
     - deb
