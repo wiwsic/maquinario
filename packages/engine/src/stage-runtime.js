@@ -1482,18 +1482,45 @@ export async function mountMaquinarioStage({
         })
         break
       case "sceneCreate": {
+        const engType = String((payload && payload.engineType) || "hydra").toLowerCase()
+        const engLabels = {
+          hydra: "HYDRA",
+          physarum: "PHYSARUM",
+          p5: "P5.JS",
+          three: "3D",
+          camera: "CÂMERA",
+          media: "CAMADAS",
+        }
+        const existingIds = new Set(store.listScenes().map(s => s.id))
+        let baseName = String((payload && payload.name) || "").trim()
+        if (!baseName) {
+          const prefix = engLabels[engType] || engType.toUpperCase()
+          let n = 1
+          while (existingIds.has(slugifyId(`${prefix}-${String(n).padStart(2, "0")}`))) n++
+          baseName = `${prefix} ${String(n).padStart(2, "0")}`
+        }
+        let candidateId = slugifyId(baseName, `${engType}-scene`)
+        let suffix = 2
+        while (existingIds.has(candidateId)) candidateId = `${slugifyId(baseName, engType)}-${suffix++}`
+
         const sc = createScene({
-          name: (payload && payload.name) || "Nova Cena",
-          engine: { type: (payload && payload.engineType) || "hydra" },
+          id: candidateId,
+          name: baseName,
+          engine: { type: engType },
           builtin: false,
         })
         store.saveScene(sc).then(saved => {
           const entry = sceneToSetTrackEntry(saved)
-          if (payload && payload.addToSet !== false) {
+          const addToSet = !(payload && payload.addToSet === false)
+          if (addToSet) {
             setList.push(entry)
+            const newIdx = setList.length - 1
+            if (stage.editTarget === "B") indexB = newIdx
+            else indexA = newIdx
             persistCurrentSetManifest()
           }
           loadSceneByIdIntoDeck(stage.editTarget, saved.id)
+          toast(`+ NOVA CENA (${engLabels[engType] || engType.toUpperCase()}): ${saved.name}`, "purple")
         })
         break
       }

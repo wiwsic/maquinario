@@ -398,6 +398,36 @@
       {/each}
     </div>
 
+    <!-- + Nova cena por motor (recuperado do Apofenia!) -->
+    <div style="margin-top:6px; padding-top:7px; border-top:1px solid var(--line); display:flex; flex-direction:column; gap:5px;">
+      <div class="st-mono" style="font-size:9.5px; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em;">
+        + Nova cena por motor (Deck {editTarget})
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:4px;">
+        {#each [
+          { id: 'hydra',    label: '+ HYDRA',    tip: 'Criar cena Hydra modular' },
+          { id: 'physarum', label: '+ PHYSARUM', tip: 'Criar cena Physarum GPU' },
+          { id: 'p5',       label: '+ P5.JS',    tip: 'Criar cena p5.js modular' },
+          { id: 'three',    label: '+ 3D',       tip: 'Criar cena Three.js 3D' },
+          { id: 'camera',   label: '+ CÂMERA',   tip: 'Criar cena Câmera UVC ao vivo' },
+          { id: 'media',    label: '+ CAMADAS',  tip: 'Criar cena baseada em Camadas (Vídeo/Imagem/Texto/Câmera)' },
+        ] as eng (eng.id)}
+          <button
+            type="button"
+            class="mq-btn mini {eng.id === 'media' ? 'gold-active' : ''}"
+            title={eng.tip}
+            onclick={() => {
+              send('sceneCreate', { engineType: eng.id });
+              if (eng.id === 'media' || eng.id === 'camera') {
+                showAllMode = false;
+                activeTab = 'layers';
+              }
+            }}
+          >{eng.label}</button>
+        {/each}
+      </div>
+    </div>
+
   {:else if panelId === 'fx'}
     <div class="mq-row" style="justify-content:space-between;">
       <span class="mq-pill {editTarget === 'B' ? 'pvw' : 'pgm'}">Alvo: Deck {editTarget} · {activeDeck?.name || '—'}</span>
@@ -659,6 +689,13 @@
       class="mq-btn gold-active"
       onclick={() => send('layerAdd', { scope: 'scene', layer: { kind: 'camera', name: 'Câmera Ao Vivo', visible: true, opacity: 1, flipX: false } })}
     >+ Adicionar Camada de Câmera no Deck {editTarget}</button>
+    <a
+      href="/curadoria-ml.html"
+      target="_blank"
+      rel="noopener"
+      class="st-btn blue-accent"
+      style="text-align:center;"
+    >🧠 Abrir Curadoria Machine Learning & Visão (14 Labs ao Vivo) ↗</a>
     <div class="st-muted">
       Cada camada de câmera tem seu próprio botão <strong>⇄ Espelhar</strong>, blend mode, warp e chroma/luma key. Clique em <strong>✥ Preview</strong> para posicionar diretamente no monitor do Deck {editTarget}.
     </div>
