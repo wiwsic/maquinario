@@ -689,22 +689,13 @@
       class="mq-btn gold-active"
       onclick={() => send('layerAdd', { scope: 'scene', layer: { kind: 'camera', name: 'Câmera Ao Vivo', visible: true, opacity: 1, flipX: false } })}
     >+ Adicionar Camada de Câmera no Deck {editTarget}</button>
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
-      <a
-        href="/curadoria-ml.html"
-        target="_blank"
-        rel="noopener"
-        class="st-btn blue-accent"
-        style="text-align:center;"
-      >🧠 ML Curadoria R1 (01–14) ↗</a>
-      <a
-        href="/curadoria-ml-r2.html"
-        target="_blank"
-        rel="noopener"
-        class="st-btn gold-accent"
-        style="text-align:center;"
-      >🧠 ML Curadoria R2 (15–28) ↗</a>
-    </div>
+    <a
+      href="/curadoria-ml-final.html"
+      target="_blank"
+      rel="noopener"
+      class="st-btn gold-accent"
+      style="text-align:center;"
+    >🧠 Abrir Curadoria ML Definitiva (19 Labs · Câmera Real) ↗</a>
     <div class="st-muted">
       Cada camada de câmera tem seu próprio botão <strong>⇄ Espelhar</strong>, blend mode, warp e chroma/luma key. Clique em <strong>✥ Preview</strong> para posicionar diretamente no monitor do Deck {editTarget}.
     </div>

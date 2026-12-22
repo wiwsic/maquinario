@@ -1,0 +1,2022 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maquinário · Curadoria ML Definitiva (8 Escolhidos + 6 Corrigidos + 5 Novos)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #11100f;
+      --panel: #171513;
+      --card: #1d1b18;
+      --void: #0b0a09;
+      --line: rgba(237, 231, 220, 0.11);
+      --line-strong: rgba(237, 231, 220, 0.22);
+      --ink: #ede7dc;
+      --muted: #9b9183;
+      --dim: #6f675d;
+      --gold: #dfb06a;
+      --red: #d9624c;
+      --blue: #789cf5;
+      --purple: #b08af7;
+      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      --serif: "Instrument Serif", Georgia, "Times New Roman", serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg); color: var(--ink);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .topbar {
+      position: sticky; top: 0; z-index: 60;
+      background: #11100f;
+      border-bottom: 1px solid var(--line-strong);
+      padding: 10px 18px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .brand-tag {
+      background: var(--gold); color: #12100e;
+      font-family: var(--mono); font-size: 10px; font-weight: 800;
+      letter-spacing: 0.11em; padding: 4px 8px; border-radius: 4px; text-transform: uppercase;
+    }
+    .brand-title { font-family: var(--serif); font-size: 20px; font-weight: 400; letter-spacing: 0.01em; }
+    .brand-sub { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+
+    .top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .seg {
+      display: inline-flex; align-items: center; gap: 2px;
+      background: var(--void); border: 1px solid var(--line); border-radius: 7px; padding: 2px;
+    }
+    .btn {
+      appearance: none; background: var(--card); color: var(--ink);
+      border: 1px solid var(--line-strong); border-radius: 6px;
+      font-family: var(--mono); font-size: 10px; font-weight: 600;
+      letter-spacing: 0.05em; text-transform: uppercase;
+      padding: 6px 10px; cursor: pointer; transition: all 120ms ease;
+      text-decoration: none; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .btn:hover { border-color: var(--gold); color: var(--gold); }
+    .btn.primary { background: var(--ink); color: var(--void); border-color: var(--ink); }
+    .btn.primary:hover { background: var(--gold); border-color: var(--gold); color: var(--void); }
+    .btn.gold { background: rgba(223, 176, 106, 0.18); border-color: var(--gold); color: var(--gold); }
+    .btn.red { background: rgba(217, 98, 76, 0.18); border-color: var(--red); color: var(--red); }
+    .btn.blue { background: rgba(120, 156, 245, 0.18); border-color: var(--blue); color: var(--blue); }
+    .btn.purple { background: rgba(176, 138, 247, 0.18); border-color: var(--purple); color: var(--purple); }
+    .btn.seg-btn { border: none; background: transparent; color: var(--muted); padding: 5px 9px; border-radius: 5px; }
+    .btn.seg-btn:hover { color: var(--ink); }
+    .btn.seg-btn.active, .btn.seg-btn.active:hover { background: var(--ink); color: var(--void); border-color: transparent; }
+
+    select.sel {
+      background: var(--void); color: var(--ink); border: 1px solid var(--line-strong);
+      border-radius: 6px; padding: 5px 8px; font-family: var(--mono); font-size: 10px;
+    }
+
+    .wrap { max-width: 1560px; margin: 0 auto; padding: 14px 18px 90px; }
+
+    /* Real-time ML Engine Diagnostics Bar */
+    .diag-bar {
+      display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center;
+      padding: 10px 14px; margin-bottom: 12px;
+      background: var(--panel); border: 1px solid var(--line-strong); border-radius: 9px;
+    }
+    @media (max-width: 900px) { .diag-bar { grid-template-columns: 1fr; } }
+    .diag-cam-thumb {
+      position: relative; width: 144px; height: 81px; border-radius: 6px; overflow: hidden;
+      border: 1px solid var(--line-strong); background: var(--void); flex-shrink: 0;
+    }
+    .diag-cam-thumb canvas { width: 100%; height: 100%; display: block; }
+    .diag-cam-lbl {
+      position: absolute; bottom: 3px; left: 4px;
+      font-family: var(--mono); font-size: 8.5px; font-weight: 700;
+      padding: 1px 4px; border-radius: 3px; background: rgba(11,10,9,0.85); color: var(--gold);
+    }
+    .diag-right { display: flex; flex-direction: column; gap: 7px; }
+    .diag-title { font-size: 12px; color: var(--muted); line-height: 1.4; }
+    .diag-title strong { color: var(--ink); }
+    .diag-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .dpill {
+      font-family: var(--mono); font-size: 9.5px; font-weight: 600;
+      padding: 4px 8px; border-radius: 5px;
+      background: var(--void); border: 1px solid var(--line); color: var(--muted);
+    }
+    .dpill.loading { border-color: var(--blue); color: var(--blue); }
+    .dpill.ok { border-color: var(--gold); color: var(--gold); background: rgba(223,176,106,0.1); }
+    .dpill.live { border-color: var(--purple); color: var(--purple); background: rgba(176,138,247,0.14); }
+    .dpill.err { border-color: var(--red); color: var(--red); background: rgba(217,98,76,0.12); }
+
+    .filterbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 14px; margin-bottom: 16px;
+      background: var(--panel); border: 1px solid var(--line); border-radius: 9px;
+    }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+    .chip {
+      appearance: none; background: var(--card); color: var(--muted);
+      border: 1px solid var(--line); border-radius: 99px;
+      font-family: var(--mono); font-size: 10px; font-weight: 600;
+      letter-spacing: 0.05em; text-transform: uppercase;
+      padding: 5px 10px; cursor: pointer; transition: all 120ms ease;
+    }
+    .chip:hover { color: var(--ink); border-color: var(--line-strong); }
+    .chip.active { background: rgba(223, 176, 106, 0.16); border-color: var(--gold); color: var(--gold); }
+
+    .stats { font-family: var(--mono); font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 12px; }
+    .stats strong { color: var(--ink); }
+    .stats .st-gold { color: var(--gold); }
+
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    @media (max-width: 1180px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 740px)  { .grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+      overflow: hidden; display: flex; flex-direction: column;
+      transition: border-color 140ms ease, opacity 140ms ease;
+    }
+    .card:hover { border-color: var(--line-strong); }
+    .card.vote-want { border-color: rgba(223, 176, 106, 0.72); box-shadow: 0 0 0 1px rgba(223, 176, 106, 0.22); }
+    .card.vote-drop { opacity: 0.42; }
+
+    .stage-wrap {
+      position: relative; aspect-ratio: 16 / 9; background: var(--void);
+      cursor: pointer; overflow: hidden; border-bottom: 1px solid var(--line);
+    }
+    .stage-wrap canvas { width: 100%; height: 100%; display: block; }
+    .badge-num {
+      position: absolute; top: 8px; left: 8px;
+      font-family: var(--mono); font-size: 10px; font-weight: 700;
+      padding: 2px 6px; border-radius: 4px;
+      background: rgba(11, 10, 9, 0.86); border: 1px solid var(--line-strong); color: var(--ink);
+    }
+    .badge-group {
+      position: absolute; top: 8px; left: 38px;
+      font-family: var(--mono); font-size: 8.5px; font-weight: 700; letter-spacing: 0.05em;
+      padding: 2px 6px; border-radius: 4px; text-transform: uppercase;
+      background: rgba(11, 10, 9, 0.86); border: 1px solid var(--line);
+    }
+    .badge-group.chosen { color: var(--gold); border-color: rgba(223,176,106,0.45); }
+    .badge-group.fixed  { color: var(--blue); border-color: rgba(120,156,245,0.45); }
+    .badge-group.fresh  { color: var(--purple); border-color: rgba(176,138,247,0.5); }
+
+    .badge-tech {
+      position: absolute; top: 8px; right: 8px;
+      font-family: var(--mono); font-size: 9px; font-weight: 700; letter-spacing: 0.06em;
+      padding: 2px 7px; border-radius: 4px; text-transform: uppercase;
+      background: rgba(11, 10, 9, 0.86); border: 1px solid var(--line-strong); color: var(--muted);
+    }
+
+    .card-body { padding: 12px 13px 13px; display: flex; flex-direction: column; gap: 7px; flex: 1; }
+    .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+    .card-title { font-family: var(--serif); font-size: 19px; color: var(--ink); line-height: 1.12; }
+    .card-cat { font-family: var(--mono); font-size: 9px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--gold); white-space: nowrap; }
+    .card-ref { font-family: var(--mono); font-size: 10px; color: var(--dim); }
+    .card-desc { font-size: 12px; line-height: 1.46; color: var(--muted); flex: 1; }
+    .card-use {
+      font-size: 11px; line-height: 1.4; color: var(--ink);
+      background: rgba(237, 231, 220, 0.04); border: 1px solid var(--line);
+      border-radius: 6px; padding: 6px 8px;
+    }
+    .card-use span { color: var(--gold); font-weight: 600; }
+
+    .vote-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; margin-top: 4px; }
+    .vbtn {
+      appearance: none; background: var(--void); color: var(--muted);
+      border: 1px solid var(--line); border-radius: 6px;
+      font-family: var(--mono); font-size: 9.5px; font-weight: 700;
+      letter-spacing: 0.04em; text-transform: uppercase;
+      padding: 6px 4px; cursor: pointer; transition: all 120ms ease;
+    }
+    .vbtn:hover { color: var(--ink); border-color: var(--line-strong); }
+    .vbtn.want.on { background: rgba(223, 176, 106, 0.2); border-color: var(--gold); color: var(--gold); }
+    .vbtn.pending.on { background: rgba(120, 156, 245, 0.16); border-color: var(--blue); color: var(--blue); }
+    .vbtn.drop.on { background: rgba(217, 98, 76, 0.16); border-color: var(--red); color: var(--red); }
+
+    /* Inspector Modal */
+    .modal-bg {
+      position: fixed; inset: 0; z-index: 100;
+      background: rgba(8, 7, 6, 0.9);
+      display: none; align-items: center; justify-content: center; padding: 20px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal-card {
+      width: min(1140px, 96vw); max-height: 92vh; overflow: auto;
+      background: var(--panel); border: 1px solid var(--line-strong); border-radius: 12px;
+      display: grid; grid-template-columns: 1.55fr 1fr;
+    }
+    @media (max-width: 900px) { .modal-card { grid-template-columns: 1fr; } }
+    .modal-stage { background: var(--void); border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+    .modal-stage canvas { width: 100%; aspect-ratio: 16 / 9; display: block; background: #000; }
+    .modal-signals {
+      padding: 10px 14px; border-top: 1px solid var(--line);
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+      font-family: var(--mono); font-size: 9.5px; color: var(--muted);
+    }
+    .sig-box { display: flex; flex-direction: column; gap: 4px; }
+    .sig-bar-track { height: 5px; background: rgba(237,231,220,0.08); border-radius: 99px; overflow: hidden; }
+    .sig-bar-fill { height: 100%; background: linear-gradient(90deg, var(--blue), var(--gold), var(--red)); width: 0%; }
+
+    .modal-side { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+    .modal-title { font-family: var(--serif); font-size: 26px; line-height: 1.1; }
+    .slider-list { display: flex; flex-direction: column; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .s-row { display: grid; grid-template-columns: 130px 1fr 48px; align-items: center; gap: 8px; font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+    .s-row input[type="range"] { width: 100%; accent-color: var(--gold); }
+    .s-val { text-align: right; color: var(--ink); }
+
+    .toast {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%) translateY(16px);
+      background: var(--ink); color: var(--void);
+      font-family: var(--mono); font-size: 11px; font-weight: 700;
+      padding: 9px 16px; border-radius: 8px; opacity: 0; pointer-events: none;
+      transition: all 180ms ease; z-index: 200;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-tag">MAQUINÁRIO · ML DEFINITIVO</span>
+      <span class="brand-title">Curadoria ML Unificada · Câmera Real Corrigida (19 Labs)</span>
+      <span class="brand-sub">8 Escolhidos + 6 Pendentes Corrigidos + 5 Novos ML</span>
+    </div>
+
+    <div class="top-actions">
+      <div class="seg" role="group" aria-label="Fonte de Vídeo">
+        <button class="btn seg-btn active" id="src-webcam">📷 Ligar Minha Webcam (+ IA Auto)</button>
+        <button class="btn seg-btn" id="src-sim-stage">🎭 Exemplo Palco</button>
+      </div>
+      <select class="sel" id="cam-select" style="display:none;" aria-label="Escolher Câmera"></select>
+      <button class="btn gold" id="btn-mirror" title="Espelhar câmera horizontalmente">⇄ Espelhar</button>
+      <button class="btn" id="btn-boost" title="Aumentar brilho/contraste antes da IA (ajuda muito em quarto/palco escuro!)">☀️ Auto-Luz IA</button>
+      <button class="btn primary" id="btn-export">📋 Exportar Lista Final</button>
+      <a class="btn" href="/console/">← Cockpit</a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Live Real-Time Camera & MediaPipe Diagnostics -->
+    <section class="diag-bar">
+      <div class="diag-cam-thumb">
+        <canvas id="diag-thumb" width="160" height="90"></canvas>
+        <span class="diag-cam-lbl" id="diag-src-lbl">EXEMPLO</span>
+      </div>
+      <div class="diag-right">
+        <div class="diag-title" id="diag-msg">
+          <strong>Pipeline ML Corrigido para Câmera Real:</strong> Clique em <strong>📷 Ligar Minha Webcam (+ IA Auto)</strong> acima — as 5 redes neurais MediaPipe carregam <strong>automaticamente</strong> em sequência (GPU com fallback CPU, sem vazar memória WebGL e sem boneco fake!). Dica: clique em qualquer card para abrir o <strong>Inspetor Grande</strong> (roda só aquele módulo em altíssima taxa de quadros!).
+        </div>
+        <div class="diag-pills">
+          <span class="dpill" id="dp-seg">Segmenter 6-Class: Aguardando</span>
+          <span class="dpill" id="dp-pose">Pose 33pts: Aguardando</span>
+          <span class="dpill" id="dp-hand">Mãos + Gestos: Aguardando</span>
+          <span class="dpill" id="dp-coco">COCO 80 Obj: Aguardando</span>
+          <span class="dpill" id="dp-face">Face 52 Expr: Aguardando</span>
+          <span class="dpill" id="dp-fps">FPS: --</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="filterbar">
+      <div class="chip-row" id="cat-chips"></div>
+      <div class="stats" id="stats-bar"></div>
+    </section>
+
+    <section class="grid" id="cards-grid"></section>
+  </main>
+
+  <!-- Inspector Modal -->
+  <div class="modal-bg" id="inspector-modal">
+    <div class="modal-card">
+      <div class="modal-stage">
+        <canvas id="modal-canvas" width="640" height="360"></canvas>
+        <div class="modal-signals">
+          <div class="sig-box"><span>PESSOA / MÁSCARA <b id="sv-fg">0%</b></span><div class="sig-bar-track"><div class="sig-bar-fill" id="sb-fg"></div></div></div>
+          <div class="sig-box"><span>POSE / JUNTAS <b id="sv-pose">0</b></span><div class="sig-bar-track"><div class="sig-bar-fill" id="sb-pose"></div></div></div>
+          <div class="sig-box"><span>MÃOS / PINCH <b id="sv-pinch">—</b></span><div class="sig-bar-track"><div class="sig-bar-fill" id="sb-pinch"></div></div></div>
+          <div class="sig-box"><span>GESTO NEURAL <b id="sv-gest">—</b></span><div class="sig-bar-track"><div class="sig-bar-fill" id="sb-gest"></div></div></div>
+          <div class="sig-box"><span>BOCA / EXPRESSÃO <b id="sv-mouth">0%</b></span><div class="sig-bar-track"><div class="sig-bar-fill" id="sb-mouth"></div></div></div>
+          <div class="sig-box"><span>OBJETOS COCO <b id="sv-obj">0</b></span><div class="sig-bar-track"><div class="sig-bar-fill" id="sb-obj"></div></div></div>
+        </div>
+      </div>
+      <div class="modal-side">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+          <div>
+            <div class="card-cat" id="m-cat"></div>
+            <div class="modal-title" id="m-title"></div>
+            <div class="card-ref" id="m-ref" style="margin-top:4px;"></div>
+          </div>
+          <button class="btn" id="m-close">✕</button>
+        </div>
+        <div class="card-desc" id="m-desc"></div>
+        <div class="card-use" id="m-use"></div>
+        <div class="slider-list" id="m-sliders"></div>
+        <div class="vote-row" id="m-votes"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // ─── Categories & 19 Unified Labs (8 Escolhidos + 6 Pendentes Corrigidos + 5 Novos) ──
+    const GROUPS = [
+      { id: "all",    label: "Todos (19)" },
+      { id: "chosen", label: "★ Escolhidos (8)" },
+      { id: "fixed",  label: "• Pendentes Corrigidos (6)" },
+      { id: "fresh",  label: "✦ +5 Novos ML (5)" },
+    ];
+
+    const LABS = [
+      // === 8 ESCOLHIDOS (★ QUERO) ===
+      {
+        id: "ml-01-body-aura", num: "01", group: "chosen", groupLabel: "★ Escolhido", need: ["seg"],
+        name: "Recorte de Corpo · Aura Neon", badge: "ML · SEGMENTER",
+        ref: "MediaPipe 6-Class Segmenter (real) + Contorno Sobel",
+        desc: "Recorta seu corpo real do fundo da câmera e desenha uma aura editorial luminosa exata na silhueta, pronta para jogar Hydra/Physarum atrás.",
+        usage: "<span>Na câmera real:</span> Se mexa em frente à câmera — o recorte neural acompanha cabeça, ombros e braços sem pegar a parede atrás.",
+        params: [
+          { id: "p1", label: "Espessura Aura", min: 1, max: 6, step: 1, val: 3 },
+          { id: "p2", label: "Brilho Corpo",   min: 0, max: 1.4, step: 0.05, val: 0.85 },
+          { id: "p3", label: "Fundo Câmera",   min: 0, max: 0.6, step: 0.05, val: 0.08 },
+        ],
+      },
+      {
+        id: "ml-02-portal-silhouette", num: "02", group: "chosen", groupLabel: "★ Escolhido", need: ["seg"],
+        name: "Portal de Silhueta Dupla", badge: "ML · BODY MASK",
+        ref: "MediaPipe Body Mask (real) + Rutt-Etra / Grade Cinética",
+        desc: "Transforma o interior do seu corpo recortado num portal de linhas/ondas cinéticas e deixa o fundo preto puro (ou negativo).",
+        usage: "<span>Na câmera real:</span> Máscara alfa real dentro do corpo — no Maquinário você pode jogar qualquer shader dentro da silhueta.",
+        params: [
+          { id: "p1", label: "Linhas Portal",  min: 10, max: 44, step: 2, val: 22 },
+          { id: "p2", label: "Inverter Portal",min: 0, max: 1, step: 1, val: 0 },
+          { id: "p3", label: "Veloc. Onda",    min: 0.5, max: 4, step: 0.25, val: 1.8 },
+        ],
+      },
+      {
+        id: "ml-03-pose-skeleton", num: "03", group: "chosen", groupLabel: "★ Escolhido", need: ["pose"],
+        name: "Esqueleto Vetorial 33 Pontos", badge: "ML · POSE 33",
+        ref: "MediaPipe Pose Landmarker (33 articulações reais)",
+        desc: "Detecta cabeça, ombros, cotovelos, punhos, tronco e quadris em tempo real e desenha um rig arquitetônico limpo com telemetria de abertura.",
+        usage: "<span>Na câmera real:</span> Levante e abra os braços — acompanha suas articulações reais com suavização anti-tremedeira.",
+        params: [
+          { id: "p1", label: "Espess. Ossos",  min: 1, max: 6, step: 0.5, val: 2.6 },
+          { id: "p2", label: "Raio Juntas",    min: 2, max: 9, step: 0.5, val: 4.5 },
+          { id: "p3", label: "Fundo Câmera",   min: 0, max: 0.7, step: 0.05, val: 0.22 },
+        ],
+      },
+      {
+        id: "ml-21-pose-delaunay", num: "04", group: "chosen", groupLabel: "★ Escolhido", need: ["pose"],
+        name: "Esqueleto Poligonal · Delaunay Corporal", badge: "ML · POSE MESH",
+        ref: "MediaPipe Pose 33 Pontos (real) + Triangulação Bauhaus",
+        desc: "Converte suas articulações reais numa escultura geométrica facetada de triângulos translúcidos — arte construtivista pura controlada pelo corpo.",
+        usage: "<span>Na câmera real:</span> Funciona só com tronco e braços na webcam! Visual 100% geométrico sem depender de boa qualidade de imagem.",
+        params: [
+          { id: "p1", label: "Preenchimento",  min: 0, max: 1, step: 0.05, val: 0.55 },
+          { id: "p2", label: "Espess. Aresta", min: 0.8, max: 3.5, step: 0.2, val: 1.8 },
+          { id: "p3", label: "Fundo Câmera",   min: 0, max: 0.5, step: 0.05, val: 0.12 },
+        ],
+      },
+      {
+        id: "ml-05-hands-magnetic", num: "05", group: "chosen", groupLabel: "★ Escolhido", need: ["hand"],
+        name: "Mãos · Campo Magnético (Pinch)", badge: "ML · HANDS 21×2",
+        ref: "MediaPipe Hand/Gesture Landmarker (21 pontos × 2 mãos reais)",
+        desc: "Rastreia os 21 pontos de cada mão real, mede a pinça (polegar ↔ indicador) e desenha campos magnéticos e arcos de energia entre as duas mãos.",
+        usage: "<span>Na câmera real:</span> Mostre 1 ou 2 mãos na câmera e faça o movimento de pinça — o medidor `PINCH` reage instantaneamente!",
+        params: [
+          { id: "p1", label: "Arcos Campo",    min: 2, max: 10, step: 1, val: 6 },
+          { id: "p2", label: "Raio Aura Mão",  min: 14, max: 56, step: 2, val: 32 },
+          { id: "p3", label: "Fundo Câmera",   min: 0, max: 0.7, step: 0.05, val: 0.28 },
+        ],
+      },
+      {
+        id: "cv-09-temporal-ghost", num: "06", group: "chosen", groupLabel: "★ Escolhido", need: [],
+        name: "Fantasma Temporal (Frame-Diff)", badge: "CV · 60FPS",
+        ref: "Subtração Temporal + Acumulador Fosforescente",
+        desc: "Apaga 100% do que está parado (parede, estante, palco feio) e acende apenas o rastro fosforescente luminoso do movimento real.",
+        usage: "<span>Na câmera real:</span> Fique 1 segundo parado e balance a mão ou o corpo — zero fundo, só luz cinética pura!",
+        params: [
+          { id: "p1", label: "Limiar Corte",   min: 8, max: 55, step: 2, val: 18 },
+          { id: "p2", label: "Persistência",   min: 0.72, max: 0.96, step: 0.02, val: 0.88 },
+          { id: "p3", label: "Paleta (0-2)",   min: 0, max: 2, step: 1, val: 0 },
+        ],
+      },
+      {
+        id: "cv-10-blob-hud", num: "07", group: "chosen", groupLabel: "★ Escolhido", need: [],
+        name: "Rastreador de Blobs · HUD Tático", badge: "CV · MULTI-CORPO",
+        ref: "Connected-Components + Visão Térmica + Centróides",
+        desc: "Encontra automaticamente blocos em movimento no escuro, desenha caixas/miras de scanner e gera visualização térmica editorial.",
+        usage: "<span>Na câmera real:</span> Brilha em palco quase escuro ou quando várias pessoas entram no quadro ao mesmo tempo.",
+        params: [
+          { id: "p1", label: "Limiar Blob",    min: 10, max: 60, step: 2, val: 20 },
+          { id: "p2", label: "Máx. Alvos",     min: 1, max: 6, step: 1, val: 4 },
+          { id: "p3", label: "Visão Térmica",  min: 0, max: 1, step: 1, val: 1 },
+        ],
+      },
+      {
+        id: "cv-13-night-vision-ink", num: "08", group: "chosen", groupLabel: "★ Escolhido", need: [],
+        name: "Night Vision · Nanquim Limpo", badge: "CV · LOW-LIGHT",
+        ref: "Auto-Ganho Adaptativo + Denoise Temporal + Sobel Ink",
+        desc: "Salva webcams ruins no escuro: suaviza ruído ISO no tempo, puxa ganho automático e desenha traços nítidos de nanquim branco.",
+        usage: "<span>Na câmera real:</span> Pré-processador ideal antes de jogar a câmera para `Sobel Topo`, `ASCII` ou `Gravura`.",
+        params: [
+          { id: "p1", label: "Ganho Luz",      min: 1.0, max: 3.6, step: 0.1, val: 1.8 },
+          { id: "p2", label: "Denoise",        min: 0.2, max: 0.9, step: 0.05, val: 0.65 },
+          { id: "p3", label: "Traço Nanquim",  min: 0, max: 1, step: 0.05, val: 0.72 },
+        ],
+      },
+
+      // === 6 PENDENTES CORRIGIDOS PARA CÂMERA REAL ===
+      {
+        id: "ml-15-coco-detector", num: "09", group: "fixed", groupLabel: "• Corrigido", need: ["coco"],
+        name: "Detector Neural COCO · HUD Vigilância", badge: "ML · EFFICIENTDET",
+        ref: "MediaPipe ObjectDetector (EfficientDet-Lite0 · 80 classes reais)",
+        desc: "Classifica objetos reais na sua webcam (`PERSON`, `CELL PHONE`, `CUP`, `BOTTLE`, `CHAIR`, `LAPTOP`, `GUITAR`) com caixas táticas e grafo.",
+        usage: "<span>Teste real:</span> Segure um celular, copo ou garrafa na frente da câmera — a rede neural etiqueta e conecta os objetos ao vivo!",
+        params: [
+          { id: "p1", label: "Score Mínimo",   min: 0.18, max: 0.75, step: 0.05, val: 0.28 },
+          { id: "p2", label: "Grafo Conexão",  min: 0, max: 1, step: 1, val: 1 },
+          { id: "p3", label: "Fundo Câmera",   min: 0.1, max: 1, step: 0.05, val: 0.72 },
+        ],
+      },
+      {
+        id: "ml-16-multiclass-body", num: "10", group: "fixed", groupLabel: "• Corrigido", need: ["seg"],
+        name: "Segmentação Multi-Classe (Pele · Roupa · Cabelo)", badge: "ML · 6-CLASS REAL",
+        ref: "MediaPipe selfie_multiclass_256x256 (6 classes neurais reais!)",
+        desc: "Usa as 6 classes reais da rede neural: Cabelo (violeta), Rosto/Pele (ouro), Roupas (hachura terracota), Corpo (azul) e Fundo apagado.",
+        usage: "<span>Teste real:</span> Olhe como cabelo, rosto e camiseta recebem materiais completamente diferentes em tempo real!",
+        params: [
+          { id: "p1", label: "Hachura Roupa",  min: 0, max: 1, step: 0.05, val: 0.85 },
+          { id: "p2", label: "Brilho Pele",    min: 0.5, max: 1.6, step: 0.05, val: 1.15 },
+          { id: "p3", label: "Opac. Fundo",    min: 0, max: 0.45, step: 0.05, val: 0.08 },
+        ],
+      },
+      {
+        id: "ml-17-monocular-depth", num: "11", group: "fixed", groupLabel: "• Corrigido", need: ["seg", "pose"],
+        name: "Profundidade Monocular · Topografia Z", badge: "ML · DEPTH Z",
+        ref: "Segmenter Real + Distância Radial/Luminância Z-Slice",
+        desc: "Isola o corpo em primeiro plano usando a máscara neural real e constrói relevo topográfico Z com curvas de nível brancas.",
+        usage: "<span>Teste real:</span> Aproxime a mão ou o rosto da câmera — as isolinhas topográficas reagem ao volume do seu corpo sem vazar fundo!",
+        params: [
+          { id: "p1", label: "Corte Z",        min: 0.05, max: 0.8, step: 0.04, val: 0.25 },
+          { id: "p2", label: "Curvas Nível",   min: 4, max: 18, step: 1, val: 10 },
+          { id: "p3", label: "Mapa Térmico",   min: 0, max: 1, step: 1, val: 1 },
+        ],
+      },
+      {
+        id: "ml-18-lidar-pointcloud", num: "12", group: "fixed", groupLabel: "• Corrigido", need: ["seg"],
+        name: "Nuvem de Pontos LiDAR 2.5D", badge: "ML · LIDAR 3D",
+        ref: "Segmenter Real + Projeção Perspectiva 3D + Scanner Laser",
+        desc: "Projeta apenas os pontos do seu corpo recortado pela IA em 3D com rotação orbital e feixe laser terracota varrendo a silhueta.",
+        usage: "<span>Teste real:</span> Fundo totalmente limpo! Só a sua escultura de pontos 3D gira no espaço em tempo real.",
+        params: [
+          { id: "p1", label: "Órbita 3D",      min: 0, max: 1.4, step: 0.05, val: 0.65 },
+          { id: "p2", label: "Extrusão Z",     min: 12, max: 85, step: 2, val: 48 },
+          { id: "p3", label: "Tamanho Ponto",  min: 1.2, max: 3.6, step: 0.2, val: 2.0 },
+        ],
+      },
+      {
+        id: "ml-19-gesture-triggers", num: "13", group: "fixed", groupLabel: "• Corrigido", need: ["hand"],
+        name: "Reconhecedor de Gestos → Disparador", badge: "ML · 7 GESTOS",
+        ref: "MediaPipe GestureRecognizer (✊ ✋ ✌️ ☝️ 👍 👎 🤘 reais)",
+        desc: "Lê o gesto real da sua mão na câmera com barra de confirmação anti-ruído — pronto para disparar Blackout, Próxima Cue, Strobe ou Auto-Fade.",
+        usage: "<span>Teste real:</span> Faça ✊ (punho), ✋ (mão aberta), ✌️ (paz), ☝️ (apontar) ou 👍 (joinha) pra câmera e veja o disparo ao vivo!",
+        params: [
+          { id: "p1", label: "Tempo Hold",     min: 0.15, max: 1.0, step: 0.05, val: 0.35 },
+          { id: "p2", label: "Escala HUD",     min: 0.7, max: 1.4, step: 0.05, val: 1.0 },
+          { id: "p3", label: "Flash Disparo",  min: 0, max: 1, step: 1, val: 1 },
+        ],
+      },
+      {
+        id: "ml-20-silhouette-echoes", num: "14", group: "fixed", groupLabel: "• Corrigido", need: ["seg"],
+        name: "Eco Cronológico de Silhuetas", badge: "ML · BODY ECHO",
+        ref: "MediaPipe Segmenter Real + Ring Buffer de 8 Silhuetas",
+        desc: "Empilha até 8 recortes neurais passados do seu corpo em cascata colorida (creme, ouro, terracota, roxo, azul) sobre fundo preto puro.",
+        usage: "<span>Teste real:</span> Balance a cabeça ou os braços na frente da câmera — os ecos seguem sua silhueta limpa sem sujeira do quarto!",
+        params: [
+          { id: "p1", label: "Nº de Ecos",     min: 3, max: 9, step: 1, val: 6 },
+          { id: "p2", label: "Atraso",         min: 1, max: 4, step: 1, val: 2 },
+          { id: "p3", label: "Zoom Cascata",   min: -0.06, max: 0.1, step: 0.01, val: 0.03 },
+        ],
+      },
+
+      // === +5 NOVOS MÓDULOS DE ML REAL ===
+      {
+        id: "ml-new-01-topo-ripples", num: "15", group: "fresh", groupLabel: "✦ Novo ML", need: ["seg"],
+        name: "Anéis Topográficos do Corpo (SDF Ripples)", badge: "ML · BODY SDF",
+        ref: "MediaPipe Segmenter Real + Campo de Distância Concêntrico",
+        desc: "Irradia anéis topográficos concêntricos que nascem da borda exata do seu corpo recortado e pulsam para fora (estética Joy Division / Sobel Topo).",
+        usage: "<span>Uso no Maquinário:</span> Sua silhueta vira o centro de ondas gráficas puras — combina absurdamente com o resto da estética do seu set!",
+        params: [
+          { id: "p1", label: "Nº de Anéis",    min: 2, max: 8, step: 1, val: 5 },
+          { id: "p2", label: "Espaço Anel",    min: 3, max: 12, step: 1, val: 6 },
+          { id: "p3", label: "Corpo Sólido",   min: 0, max: 1, step: 0.1, val: 0.7 },
+        ],
+      },
+      {
+        id: "ml-new-02-constellation", num: "16", group: "fresh", groupLabel: "✦ Novo ML", need: ["pose", "hand"],
+        name: "Constelação Neural · Teia de 75 Pontos", badge: "ML · POSE+HANDS",
+        ref: "Fusão Pose (33pts) + 2 Mãos (42pts) + Rede de Proximidade",
+        desc: "Combina os 33 pontos do corpo + 42 pontos das mãos numa teia constelação vetorial dinâmica onde cada ponto conecta aos vizinhos próximos.",
+        usage: "<span>Uso no Maquinário:</span> Arte generativa pura (zero câmera crua) que acompanha até o movimento fino dos dedos no escuro!",
+        params: [
+          { id: "p1", label: "Raio Conexão",   min: 24, max: 110, step: 4, val: 62 },
+          { id: "p2", label: "Brilho Nós",     min: 1.5, max: 6, step: 0.5, val: 3.5 },
+          { id: "p3", label: "Fundo Câmera",   min: 0, max: 0.45, step: 0.05, val: 0.08 },
+        ],
+      },
+      {
+        id: "ml-new-03-cutout-fx", num: "17", group: "fresh", groupLabel: "✦ Novo ML", need: ["seg"],
+        name: "Recorte Editorial · Fundo Destruído", badge: "ML · BG FX",
+        ref: "MediaPipe Segmenter Real + Fundo Halftone / Scanlines / Void",
+        desc: "Mantém você nítido em alto contraste editorial na frente enquanto destrói o fundo atrás em retícula halftone, scanlines P&B ou vazio gráfico.",
+        usage: "<span>Uso no Maquinário:</span> Resolve 100% o problema de fundo feio/bagunçado na webcam — o músico salta para fora da tela!",
+        params: [
+          { id: "p1", label: "Modo Fundo (0-2)",min: 0, max: 2, step: 1, val: 0 },
+          { id: "p2", label: "Escala Trama",   min: 4, max: 14, step: 1, val: 7 },
+          { id: "p3", label: "Contraste Corpo",min: 0.8, max: 2.0, step: 0.1, val: 1.3 },
+        ],
+      },
+      {
+        id: "ml-new-04-hand-theremin", num: "18", group: "fresh", groupLabel: "✦ Novo ML", need: ["hand"],
+        name: "Theremin Aéreo 2 Mãos (4 Eixos Reais)", badge: "ML · MIDI AÉREO",
+        ref: "MediaPipe Hand Landmarker (21×2) → 4 Eixos Contínuos CC",
+        desc: "Transforma suas duas mãos reais num controlador aéreo de 4 canais (`Pinch Esq`, `Pinch Dir`, `Distância`, `Inclinação`) com caixa vetorial 3D ao vivo.",
+        usage: "<span>Uso no Maquinário:</span> Vira um Virtual MIDI no ar — abra as mãos para abrir o Zoom/Warp, feche a pinça para subir o Glitch!",
+        params: [
+          { id: "p1", label: "Sensib. Pinch",  min: 0.6, max: 2.0, step: 0.1, val: 1.2 },
+          { id: "p2", label: "Grade 3D",       min: 0, max: 1, step: 1, val: 1 },
+          { id: "p3", label: "Fundo Câmera",   min: 0, max: 0.7, step: 0.05, val: 0.3 },
+        ],
+      },
+      {
+        id: "ml-new-05-face-blendshapes", num: "19", group: "fresh", groupLabel: "✦ Novo ML", need: ["face"],
+        name: "Rosto & Expressão Neural (52 Blendshapes)", badge: "ML · BLENDSHAPES",
+        ref: "MediaPipe FaceLandmarker + 52 Blendshapes (Boca, Piscada, Sobrancelha)",
+        desc: "Mede abertura real da boca (grito!), piscadas esquerda/direita e sobrancelhas com precisão cirúrgica + contorno editorial minimalista de olhos e lábios.",
+        usage: "<span>Teste real:</span> Abra a boca, pisque ou levante as sobrancelhas pra câmera — dispara flash/pulso para close de vocalista!",
+        params: [
+          { id: "p1", label: "Limiar Grito",   min: 0.12, max: 0.7, step: 0.04, val: 0.28 },
+          { id: "p2", label: "Flash Expressão",min: 0, max: 1, step: 1, val: 1 },
+          { id: "p3", label: "Fundo Câmera",   min: 0, max: 0.75, step: 0.05, val: 0.32 },
+        ],
+      },
+    ];
+
+    const VOTE_KEY = "maquinario_ml_curadoria_final_v1";
+    const votes = JSON.parse(localStorage.getItem(VOTE_KEY) || "{}");
+    // Pre-mark the 8 already chosen as 'want' on first visit so user starts from their actual picks!
+    for (const l of LABS) {
+      if (!votes[l.id]) votes[l.id] = l.group === "chosen" ? "want" : "pending";
+    }
+    const getVote = (id) => votes[id] || "pending";
+    const setVote = (id, v) => { votes[id] = v; localStorage.setItem(VOTE_KEY, JSON.stringify(votes)); };
+
+    const paramState = {};
+    for (const l of LABS) {
+      paramState[l.id] = {};
+      for (const p of l.params) paramState[l.id][p.id] = p.val;
+    }
+
+    let activeGroup = "all";
+    let sourceMode = "sim-stage"; // starts in sim-stage until user clicks Ligar Webcam (auto-starts ML!)
+    let mirrorInput = true;
+    let boostLight = false;
+    let openModalId = null;
+
+    // ─── Shared Analysis & Dedicated MediaPipe Input Canvases ────────────────
+    // Key fix: MediaPipe runs on a clean, properly-sized mirrored canvas (384x216)
+    // with strictly monotonic integer timestamps and proper result.close() cleanup!
+    const AW = 240, AH = 135;
+    const srcCanvas = document.createElement("canvas");
+    srcCanvas.width = AW; srcCanvas.height = AH;
+    const srcCtx = srcCanvas.getContext("2d", { willReadFrequently: true });
+
+    const MW = 384, MH = 216;
+    const mlCanvas = document.createElement("canvas");
+    mlCanvas.width = MW; mlCanvas.height = MH;
+    const mlCtx = mlCanvas.getContext("2d", { willReadFrequently: false });
+
+    let videoEl = null;
+    let mediaStream = null;
+
+    // Vision & Neural State
+    let frameData = null;
+    let prevGray = new Float32Array(AW * AH);
+    let ghostAccum = new Float32Array(AW * AH);
+    let nightSmooth = new Float32Array(AW * AH * 3);
+    let diffMask = new Uint8Array(AW * AH);
+
+    // Real Neural Outputs (NO fake stick figure on real webcam!)
+    let bodyMask = new Float32Array(AW * AH); // 0..1
+    let classMask = new Uint8Array(AW * AH);  // 0..5 (0=bg, 1=hair, 2=body-skin, 3=face-skin, 4=clothes, 5=other)
+    let depthMap = new Float32Array(AW * AH);
+    let hasRealSeg = false;
+    const maskRing = [];
+    const MASK_RING_MAX = 24;
+
+    let currentPose = null;      // null when not detected on real webcam!
+    let currentHands = [];       // array of 21-pt arrays
+    let currentGesture = null;   // { name, label, action, score, hold }
+    let detections = [];         // COCO detections
+    let currentFace = null;      // 468 face landmarks
+    let faceBlend = { jawOpen: 0, blinkL: 0, blinkR: 0, browUp: 0, smile: 0 };
+    let currentBlobs = [];
+
+    const liveMetrics = { fgPct: 0, posePts: 0, handCount: 0, pinchL: 0, pinchR: 0, handDist: 0, handTilt: 0 };
+
+    // ─── MediaPipe Manager (Sequential Load, GPU -> CPU fallback, Zero Leaks!) ─
+    const mp = {
+      started: false,
+      loadingModel: false,
+      fileset: null,
+      status: { seg: "idle", pose: "idle", hand: "idle", coco: "idle", face: "idle" },
+      err: {},
+      seg: null, pose: null, hand: null, coco: null, face: null,
+      lastTs: 0,
+      rrIdx: 0,
+      lastInferAt: 0,
+    };
+
+    const GESTURE_MAP = {
+      Closed_Fist: { label: "✊ PUNHO FECHADO", action: "GLITCH / BLACKOUT" },
+      Open_Palm:   { label: "✋ PALMA ABERTA",  action: "RESET / BLOOM" },
+      Victory:     { label: "✌️ PAZ / V",       action: "PRÓXIMA CUE" },
+      Pointing_Up: { label: "☝️ APONTAR",       action: "SPOTLIGHT" },
+      Thumb_Up:    { label: "👍 POLEGAR CIMA",  action: "AUTO-FADE A↔B" },
+      Thumb_Down:  { label: "👎 POLEGAR BAIXO", action: "DIMMER / FADE OUT" },
+      ILoveYou:    { label: "🤘 ROCK / CHIFRE", action: "STROBE CLÍMAX" },
+    };
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 3200);
+    }
+
+    function setPill(id, text, cls) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = text;
+      el.className = "dpill" + (cls ? " " + cls : "");
+    }
+
+    async function createWithFallback(createFn) {
+      try {
+        return await createFn("GPU");
+      } catch (eGpu) {
+        console.warn("[ML] GPU delegate falhou, tentando CPU:", eGpu);
+        return await createFn("CPU");
+      }
+    }
+
+    async function ensureMediaPipeLoaded() {
+      if (mp.started) return;
+      mp.started = true;
+      mp.loadingModel = true;
+      setPill("dp-seg",  "Segmenter: Baixando…", "loading");
+      setPill("dp-pose", "Pose 33pts: Na fila…", "loading");
+      setPill("dp-hand", "Mãos+Gestos: Na fila…", "loading");
+      setPill("dp-coco", "COCO 80 Obj: Na fila…", "loading");
+      setPill("dp-face", "Face 52 Expr: Na fila…", "loading");
+
+      try {
+        const vision = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+        const { FilesetResolver, ImageSegmenter, PoseLandmarker, GestureRecognizer, ObjectDetector, FaceLandmarker } = vision;
+        mp.fileset = await FilesetResolver.forVisionTasks(
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+        );
+
+        // Load SEQUENTIALLY so WebGL contexts don't race/starve & user sees live results in 2s!
+        // 1) 6-Class Selfie Segmenter (powers 8 cards!)
+        try {
+          mp.seg = await createWithFallback((delegate) => ImageSegmenter.createFromOptions(mp.fileset, {
+            baseOptions: {
+              modelAssetPath: "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite",
+              delegate,
+            },
+            runningMode: "VIDEO",
+            outputCategoryMask: true,
+            outputConfidenceMasks: false,
+          }));
+          mp.status.seg = "ok";
+          setPill("dp-seg", "✅ Segmenter 6-Class: ATIVO", "ok");
+        } catch (e) {
+          mp.status.seg = "err"; mp.err.seg = e.message;
+          setPill("dp-seg", "✕ Segmenter: erro", "err");
+        }
+
+        // 2) Pose Landmarker (33 pts)
+        try {
+          setPill("dp-pose", "Pose 33pts: Carregando…", "loading");
+          mp.pose = await createWithFallback((delegate) => PoseLandmarker.createFromOptions(mp.fileset, {
+            baseOptions: {
+              modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+              delegate,
+            },
+            runningMode: "VIDEO",
+            numPoses: 1,
+            minPoseDetectionConfidence: 0.35,
+            minPosePresenceConfidence: 0.35,
+            minTrackingConfidence: 0.35,
+          }));
+          mp.status.pose = "ok";
+          setPill("dp-pose", "✅ Pose 33pts: ATIVO", "ok");
+        } catch (e) {
+          mp.status.pose = "err"; mp.err.pose = e.message;
+          setPill("dp-pose", "✕ Pose: erro", "err");
+        }
+
+        // 3) GestureRecognizer (21×2 Hands + 7 Gestures in ONE model!)
+        try {
+          setPill("dp-hand", "Mãos+Gestos: Carregando…", "loading");
+          mp.hand = await createWithFallback((delegate) => GestureRecognizer.createFromOptions(mp.fileset, {
+            baseOptions: {
+              modelAssetPath: "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task",
+              delegate,
+            },
+            runningMode: "VIDEO",
+            numHands: 2,
+            minHandDetectionConfidence: 0.35,
+            minHandPresenceConfidence: 0.35,
+            minTrackingConfidence: 0.35,
+          }));
+          mp.status.hand = "ok";
+          setPill("dp-hand", "✅ Mãos+Gestos: ATIVO", "ok");
+        } catch (e) {
+          mp.status.hand = "err"; mp.err.hand = e.message;
+          setPill("dp-hand", "✕ Mãos+Gestos: erro", "err");
+        }
+
+        // 4) COCO ObjectDetector (80 classes)
+        try {
+          setPill("dp-coco", "COCO 80 Obj: Carregando…", "loading");
+          mp.coco = await createWithFallback((delegate) => ObjectDetector.createFromOptions(mp.fileset, {
+            baseOptions: {
+              modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite",
+              delegate,
+            },
+            runningMode: "VIDEO",
+            scoreThreshold: 0.22,
+            maxResults: 6,
+          }));
+          mp.status.coco = "ok";
+          setPill("dp-coco", "✅ COCO 80 Obj: ATIVO", "ok");
+        } catch (e) {
+          mp.status.coco = "err"; mp.err.coco = e.message;
+          setPill("dp-coco", "✕ COCO: erro", "err");
+        }
+
+        // 5) FaceLandmarker + 52 Blendshapes
+        try {
+          setPill("dp-face", "Face 52 Expr: Carregando…", "loading");
+          mp.face = await createWithFallback((delegate) => FaceLandmarker.createFromOptions(mp.fileset, {
+            baseOptions: {
+              modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+              delegate,
+            },
+            runningMode: "VIDEO",
+            outputFaceBlendshapes: true,
+            numFaces: 1,
+            minFaceDetectionConfidence: 0.35,
+            minFacePresenceConfidence: 0.35,
+            minTrackingConfidence: 0.35,
+          }));
+          mp.status.face = "ok";
+          setPill("dp-face", "✅ Face 52 Expr: ATIVO", "ok");
+        } catch (e) {
+          mp.status.face = "err"; mp.err.face = e.message;
+          setPill("dp-face", "✕ Face: erro", "err");
+        }
+
+        mp.loadingModel = false;
+        showToast("TODAS AS 5 REDES NEURAIS MEDIAPIPE ATIVAS NA SUA CÂMERA!");
+      } catch (err) {
+        mp.loadingModel = false;
+        console.error("[ML] Falha geral ao carregar MediaPipe:", err);
+        showToast("Erro ao baixar MediaPipe: " + (err.message || err));
+      }
+    }
+
+    async function startWebcam(deviceId) {
+      try {
+        if (mediaStream) mediaStream.getTracks().forEach(t => t.stop());
+        const constraints = {
+          video: deviceId
+            ? { deviceId: { exact: deviceId }, width: { ideal: 640 }, height: { ideal: 360 } }
+            : { width: { ideal: 640 }, height: { ideal: 360 }, facingMode: "user" },
+          audio: false,
+        };
+        mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+        if (!videoEl) {
+          videoEl = document.createElement("video");
+          videoEl.muted = true; videoEl.playsInline = true; videoEl.autoplay = true;
+          // Keep real decoded dimensions (never 1x1!) off-screen so Chrome hardware video decoder never throttles!
+          videoEl.style.cssText = "position:fixed;left:-9999px;top:0;width:640px;height:360px;pointer-events:none;";
+          document.body.appendChild(videoEl);
+        }
+        videoEl.srcObject = mediaStream;
+        await videoEl.play();
+        sourceMode = "webcam";
+        hasRealSeg = false;
+        currentPose = null;
+        currentHands = [];
+        currentFace = null;
+        detections = [];
+        currentGesture = null;
+        updateSourceButtons();
+        document.getElementById("diag-src-lbl").textContent = "WEBCAM AO VIVO";
+
+        const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+        const sel = document.getElementById("cam-select");
+        sel.innerHTML = devs.map((d, i) => `<option value="${d.deviceId}">${d.label || "Câmera " + (i + 1)}</option>`).join("");
+        sel.style.display = devs.length > 0 ? "inline-block" : "none";
+
+        showToast("WEBCAM LIGADA! Iniciando automaticamente as 5 redes neurais MediaPipe…");
+        ensureMediaPipeLoaded();
+      } catch (err) {
+        showToast("Erro ao abrir webcam: " + (err.message || err));
+      }
+    }
+
+    // ─── Synthetic Demo Mode (ONLY when user picks 'Exemplo Palco') ──────────
+    function renderSyntheticSource(t) {
+      const c = srcCtx;
+      const grad = c.createLinearGradient(0, 0, AW, AH);
+      grad.addColorStop(0, "#15141e"); grad.addColorStop(1, "#221612");
+      c.fillStyle = grad; c.fillRect(0, 0, AW, AH);
+
+      const cx = AW * (0.5 + Math.sin(t * 0.8) * 0.14);
+      const cy = AH * (0.57 + Math.sin(t * 2.4) * 0.03);
+      const headX = cx + Math.sin(t * 1.6) * 6;
+      const headY = cy - 35 + Math.cos(t * 2.4) * 3;
+      const lShX = cx - 18, lShY = cy - 17, rShX = cx + 18, rShY = cy - 17;
+      const lElX = lShX - 18 + Math.sin(t * 2.3) * 14, lElY = lShY + 13 + Math.cos(t * 1.9) * 11;
+      const rElX = rShX + 18 + Math.cos(t * 2.1) * 15, rElY = rShY + 9 + Math.sin(t * 2.6) * 13;
+      const lWrX = lElX - 12 + Math.sin(t * 3.1) * 18, lWrY = lElY - 14 + Math.cos(t * 2.7) * 20;
+      const rWrX = rElX + 14 + Math.cos(t * 2.9) * 18, rWrY = rElY - 17 + Math.sin(t * 3.3) * 22;
+      const lHipX = cx - 12, lHipY = cy + 20, rHipX = cx + 12, rHipY = cy + 20;
+
+      c.save(); c.lineCap = "round"; c.lineJoin = "round";
+      c.fillStyle = "#c8b8a4";
+      c.beginPath(); c.moveTo(lShX, lShY); c.lineTo(rShX, rShY); c.lineTo(rHipX, rHipY); c.lineTo(lHipX, lHipY); c.closePath(); c.fill();
+      c.strokeStyle = "#5b6476"; c.lineWidth = 10;
+      c.beginPath(); c.moveTo(lHipX, lHipY); c.lineTo(lHipX - 7, AH + 6); c.stroke();
+      c.beginPath(); c.moveTo(rHipX, rHipY); c.lineTo(rHipX + 7, AH + 6); c.stroke();
+      c.strokeStyle = "#c8b8a4"; c.lineWidth = 8;
+      c.beginPath(); c.moveTo(lShX, lShY); c.lineTo(lElX, lElY); c.lineTo(lWrX, lWrY); c.stroke();
+      c.beginPath(); c.moveTo(rShX, rShY); c.lineTo(rElX, rElY); c.lineTo(rWrX, rWrY); c.stroke();
+      c.fillStyle = "#3a2d27"; c.beginPath(); c.arc(headX, headY - 3, 13, Math.PI, Math.PI * 2); c.fill();
+      c.fillStyle = "#eac7a6"; c.beginPath(); c.arc(headX, headY + 1, 12, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(lWrX, lWrY, 6, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(rWrX, rWrY, 6, 0, Math.PI * 2); c.fill();
+      c.restore();
+
+      // Synthetic ML signals for demo mode
+      const pose = new Array(33).fill(null).map(() => ({ x: cx / AW, y: cy / AH, z: 0 }));
+      pose[0]  = { x: headX / AW, y: headY / AH, z: -0.25 };
+      pose[11] = { x: lShX / AW,  y: lShY / AH,  z: -0.1 };
+      pose[12] = { x: rShX / AW,  y: rShY / AH,  z: -0.1 };
+      pose[13] = { x: lElX / AW,  y: lElY / AH,  z: -0.18 };
+      pose[14] = { x: rElX / AW,  y: rElY / AH,  z: -0.18 };
+      pose[15] = { x: lWrX / AW,  y: lWrY / AH,  z: -0.35 };
+      pose[16] = { x: rWrX / AW,  y: rWrY / AH,  z: -0.35 };
+      pose[23] = { x: lHipX / AW, y: lHipY / AH, z: 0 };
+      pose[24] = { x: rHipX / AW, y: rHipY / AH, z: 0 };
+      pose[25] = { x: (lHipX - 5) / AW, y: Math.min(0.95, (lHipY + 26) / AH), z: 0.05 };
+      pose[26] = { x: (rHipX + 5) / AW, y: Math.min(0.95, (rHipY + 26) / AH), z: 0.05 };
+      pose[27] = { x: (lHipX - 8) / AW, y: 0.97, z: 0.1 };
+      pose[28] = { x: (rHipX + 8) / AW, y: 0.97, z: 0.1 };
+      currentPose = pose;
+
+      const makeHand = (wx, wy, s) => {
+        const pts = [];
+        for (let k = 0; k < 21; k++) {
+          const finger = Math.floor((k - 1) / 4);
+          const j = ((k - 1) % 4) + 1;
+          const ang = -Math.PI * 0.85 + finger * 0.32 + Math.sin(t * 3 + s) * 0.14;
+          const r = k === 0 ? 0 : j * 0.017;
+          pts.push({ x: wx + Math.cos(ang) * r, y: wy + Math.sin(ang) * r * 1.5 });
+        }
+        return pts;
+      };
+      currentHands = [makeHand(lWrX / AW, lWrY / AH, 0), makeHand(rWrX / AW, rWrY / AH, 2)];
+
+      const gKeys = Object.keys(GESTURE_MAP);
+      const gk = gKeys[Math.floor(t / 2.5) % gKeys.length];
+      currentGesture = { name: gk, ...GESTURE_MAP[gk], score: 0.92, hold: Math.min(1, ((t % 2.5) / 2.5) * 1.4) };
+      detections = [
+        { label: "PERSON", score: 0.97, x: Math.max(0.04, (cx - 52) / AW), y: 0.08, w: 0.44, h: 0.88 },
+      ];
+      faceBlend = {
+        jawOpen: Math.max(0, Math.sin(t * 2.8) * 0.72),
+        blinkL: Math.sin(t * 1.9) > 0.92 ? 0.9 : 0.05,
+        blinkR: Math.sin(t * 1.9) > 0.92 ? 0.9 : 0.05,
+        browUp: 0.35 + Math.sin(t * 1.3) * 0.3,
+        smile: 0.4 + Math.cos(t * 1.1) * 0.25,
+      };
+      currentFace = { headX: headX / AW, headY: headY / AH, synthetic: true };
+    }
+
+    // ─── Run Real MediaPipe Inference on Mirrored mlCanvas (Zero Leaks!) ─────
+    function runRealMediaPipe(now) {
+      if (sourceMode !== "webcam" || !videoEl || videoEl.readyState < 2) return;
+      // Throttle slightly so all 5 models stay smooth without choking GPU/CPU
+      const minInterval = mp.loadingModel ? 350 : (openModalId ? 24 : 38);
+      if (now - mp.lastInferAt < minInterval) return;
+      mp.lastInferAt = now;
+
+      // Strictly monotonic integer timestamp (CRITICAL for MediaPipe VIDEO mode!)
+      const ts = Math.max(mp.lastTs + 1, Math.round(now));
+      mp.lastTs = ts;
+
+      // Determine which models to run right now:
+      // - In Modal: ONLY what the open lab needs (full speed!)
+      // - In Grid: ONLY what currently VISIBLE cards need (IntersectionObserver!)
+      const openLab = openModalId ? LABS.find(l => l.id === openModalId) : null;
+      let wanted = [];
+      if (openLab) {
+        wanted = openLab.need;
+      } else {
+        const needSet = new Set();
+        for (const id of visibleLabIds) {
+          const entry = cardCanvasMap.get(id);
+          if (entry) for (const n of entry.lab.need) needSet.add(n);
+        }
+        wanted = needSet.size ? Array.from(needSet) : ["seg", "pose", "hand"];
+      }
+
+      // Run Segmenter + 1 other model per tick (round-robin) when viewing grid, or all needed in Modal!
+      const toRun = [];
+      if (openLab) {
+        for (const k of wanted) if (mp[k]) toRun.push(k);
+      } else {
+        // In grid view: run 1 model per inference tick in clean round-robin (~6-10 Hz each, 60fps UI!)
+        const avail = wanted.filter(k => mp[k]);
+        if (avail.length > 0) {
+          toRun.push(avail[mp.rrIdx % avail.length]);
+          mp.rrIdx++;
+        }
+      }
+
+      for (const k of toRun) {
+        try {
+          if (k === "seg" && mp.seg) {
+            const res = mp.seg.segmentForVideo(mlCanvas, ts);
+            try {
+              const cm = res?.categoryMask;
+              if (cm) {
+                const arr = cm.getAsUint8Array();
+                const cw = cm.width, ch = cm.height;
+                let fg = 0;
+                for (let y = 0; y < AH; y++) {
+                  const sy = Math.floor((y / AH) * ch);
+                  for (let x = 0; x < AW; x++) {
+                    const sx = Math.floor((x / AW) * cw);
+                    const cls = arr[sy * cw + sx] || 0;
+                    const idx = y * AW + x;
+                    classMask[idx] = cls;
+                    const m = cls > 0 ? 1.0 : 0.0;
+                    bodyMask[idx] = bodyMask[idx] * 0.25 + m * 0.75;
+                    if (cls > 0) fg++;
+                  }
+                }
+                hasRealSeg = true;
+                liveMetrics.fgPct = Math.round((fg / (AW * AH)) * 100);
+                setPill("dp-seg", `✅ Segmenter: ${liveMetrics.fgPct}% corpo`, liveMetrics.fgPct > 2 ? "live" : "ok");
+              }
+            } finally {
+              res?.close?.();
+            }
+          }
+          else if (k === "pose" && mp.pose) {
+            const res = mp.pose.detectForVideo(mlCanvas, ts);
+            if (res?.landmarks?.[0]?.length) {
+              const raw = res.landmarks[0];
+              if (!currentPose || currentPose.length !== raw.length) {
+                currentPose = raw.map(p => ({ x: p.x, y: p.y, z: p.z || 0, v: p.visibility ?? 1 }));
+              } else {
+                // Smooth landmark jitter (EMA)
+                for (let i = 0; i < raw.length; i++) {
+                  currentPose[i].x = currentPose[i].x * 0.35 + raw[i].x * 0.65;
+                  currentPose[i].y = currentPose[i].y * 0.35 + raw[i].y * 0.65;
+                  currentPose[i].z = currentPose[i].z * 0.35 + (raw[i].z || 0) * 0.65;
+                  currentPose[i].v = raw[i].visibility ?? 1;
+                }
+              }
+              liveMetrics.posePts = raw.length;
+              setPill("dp-pose", `✅ Pose: ${raw.length} pts`, "live");
+            } else {
+              currentPose = null;
+              liveMetrics.posePts = 0;
+              setPill("dp-pose", "✅ Pose: procurando corpo…", "ok");
+            }
+          }
+          else if (k === "hand" && mp.hand) {
+            const res = mp.hand.recognizeForVideo(mlCanvas, ts);
+            currentHands = (res?.landmarks || []).map(h => h.map(p => ({ x: p.x, y: p.y, z: p.z || 0 })));
+            liveMetrics.handCount = currentHands.length;
+            const topG = res?.gestures?.[0]?.[0];
+            if (topG && topG.categoryName && topG.categoryName !== "None") {
+              const info = GESTURE_MAP[topG.categoryName] || { label: "✋ " + topG.categoryName, action: "TRIGGER" };
+              const same = currentGesture && currentGesture.name === topG.categoryName;
+              currentGesture = {
+                name: topG.categoryName,
+                ...info,
+                score: topG.score,
+                hold: Math.min(1, same ? currentGesture.hold + 0.18 : 0.2),
+              };
+            } else if (currentGesture) {
+              currentGesture.hold = Math.max(0, currentGesture.hold - 0.16);
+              if (currentGesture.hold <= 0.01) currentGesture = null;
+            }
+            setPill(
+              "dp-hand",
+              currentHands.length > 0
+                ? `✅ Mãos: ${currentHands.length} ${currentGesture ? "· " + currentGesture.label.split(" ")[0] : ""}`
+                : "✅ Mãos+Gestos: mostre a mão",
+              currentHands.length > 0 ? "live" : "ok"
+            );
+          }
+          else if (k === "coco" && mp.coco) {
+            const res = mp.coco.detectForVideo(mlCanvas, ts);
+            detections = (res?.detections || []).map(det => {
+              const b = det.boundingBox;
+              const cat = det.categories?.[0];
+              return {
+                label: (cat?.categoryName || "OBJECT").toUpperCase(),
+                score: cat?.score || 0.5,
+                x: Math.max(0, b.originX / MW),
+                y: Math.max(0, b.originY / MH),
+                w: b.width / MW,
+                h: b.height / MH,
+              };
+            });
+            setPill(
+              "dp-coco",
+              detections.length > 0
+                ? `✅ COCO: ${detections.length} (${detections[0].label})`
+                : "✅ COCO: 0 objetos",
+              detections.length > 0 ? "live" : "ok"
+            );
+          }
+          else if (k === "face" && mp.face) {
+            const res = mp.face.detectForVideo(mlCanvas, ts);
+            if (res?.faceLandmarks?.[0]?.length) {
+              currentFace = res.faceLandmarks[0];
+              const cats = res.faceBlendshapes?.[0]?.categories || [];
+              const getB = (n) => cats.find(c => c.categoryName === n)?.score || 0;
+              faceBlend.jawOpen = getB("jawOpen");
+              faceBlend.blinkL  = getB("eyeBlinkLeft");
+              faceBlend.blinkR  = getB("eyeBlinkRight");
+              faceBlend.browUp  = getB("browInnerUp");
+              faceBlend.smile   = (getB("mouthSmileLeft") + getB("mouthSmileRight")) * 0.5;
+              setPill("dp-face", `✅ Face: Boca ${Math.round(faceBlend.jawOpen * 100)}%`, "live");
+            } else {
+              currentFace = null;
+              faceBlend.jawOpen *= 0.8;
+              setPill("dp-face", "✅ Face: procurando rosto…", "ok");
+            }
+          }
+        } catch (err) {
+          console.error(`[ML:${k}] erro na inferência:`, err);
+        }
+      }
+    }
+
+    // ─── Shared Frame Acquisition + CV Pipeline ──────────────────────────────
+    const diagThumbCtx = document.getElementById("diag-thumb").getContext("2d");
+
+    function stepFrame(now) {
+      const t = now * 0.001;
+
+      if (sourceMode === "webcam" && videoEl && videoEl.readyState >= 2) {
+        // 1) Draw mirrored webcam to mlCanvas (with optional Auto-Light boost BEFORE MediaPipe!)
+        mlCtx.save();
+        if (boostLight) mlCtx.filter = "brightness(1.55) contrast(1.25)";
+        if (mirrorInput) { mlCtx.translate(MW, 0); mlCtx.scale(-1, 1); }
+        mlCtx.drawImage(videoEl, 0, 0, MW, MH);
+        mlCtx.restore();
+        mlCtx.filter = "none";
+
+        // 2) Downscale mlCanvas -> srcCanvas (240x135) for fast pixel shaders/CV
+        srcCtx.drawImage(mlCanvas, 0, 0, AW, AH);
+
+        // 3) Run real MediaPipe inference!
+        runRealMediaPipe(now);
+      } else {
+        renderSyntheticSource(t);
+        mlCtx.drawImage(srcCanvas, 0, 0, MW, MH);
+      }
+
+      // Draw live thumbnail in diagnostics bar
+      diagThumbCtx.drawImage(srcCanvas, 0, 0, 160, 90);
+
+      const img = srcCtx.getImageData(0, 0, AW, AH);
+      const d = img.data;
+      frameData = d;
+
+      // Compute Frame-Diff (Ghost), Night Vision denoise, Blobs, Depth, and Synthetic Seg
+      const ghostDecay = paramState["cv-09-temporal-ghost"].p2;
+      const ghostThr   = paramState["cv-09-temporal-ghost"].p1;
+      const denoise    = paramState["cv-13-night-vision-ink"].p2;
+
+      const useSyntheticSeg = (sourceMode !== "webcam");
+      let synFg = 0;
+
+      for (let y = 0; y < AH; y++) {
+        for (let x = 0; x < AW; x++) {
+          const i = y * AW + x, o = i * 4, i3 = i * 3;
+          const r = d[o], g = d[o + 1], b = d[o + 2];
+          const lum = r * 0.299 + g * 0.587 + b * 0.114;
+
+          const diff = Math.abs(lum - prevGray[i]);
+          prevGray[i] = lum;
+
+          diffMask[i] = diff > ghostThr ? 1 : 0;
+          ghostAccum[i] = Math.min(255, ghostAccum[i] * ghostDecay + (diff > ghostThr ? diff * 2.4 : 0));
+
+          nightSmooth[i3]     = nightSmooth[i3]     * denoise + r * (1 - denoise);
+          nightSmooth[i3 + 1] = nightSmooth[i3 + 1] * denoise + g * (1 - denoise);
+          nightSmooth[i3 + 2] = nightSmooth[i3 + 2] * denoise + b * (1 - denoise);
+
+          if (useSyntheticSeg) {
+            const fg = lum > 58 ? 1.0 : 0.0;
+            bodyMask[i] = fg;
+            if (fg < 0.5) classMask[i] = 0;
+            else if (y < AH * 0.25 && lum < 95) classMask[i] = 1;
+            else if (r > g * 1.06 && r > b * 1.15 && lum > 110) classMask[i] = 3;
+            else if (y < AH * 0.72) classMask[i] = 4;
+            else classMask[i] = 2;
+            if (fg > 0.5) synFg++;
+          }
+
+          // Monocular pseudo-depth derived from real neural bodyMask + luminance + radial convexity
+          const fgVal = bodyMask[i];
+          const cxD = Math.abs(x / AW - 0.5) * 2;
+          const zVal = fgVal > 0.35
+            ? Math.min(1, 0.50 + (lum / 255) * 0.38 + (1 - cxD) * 0.15)
+            : Math.max(0, 0.06 + (y / AH) * 0.18);
+          depthMap[i] = depthMap[i] * 0.45 + zVal * 0.55;
+        }
+      }
+      if (useSyntheticSeg) liveMetrics.fgPct = Math.round((synFg / (AW * AH)) * 100);
+
+      // Update Silhouette Ring Buffer (~20Hz)
+      if (Math.floor(now / 48) !== (stepFrame._lastRing || 0)) {
+        stepFrame._lastRing = Math.floor(now / 48);
+        const snap = new Uint8Array(AW * AH);
+        for (let i = 0; i < AW * AH; i++) snap[i] = bodyMask[i] > 0.42 ? 255 : 0;
+        maskRing.unshift(snap);
+        if (maskRing.length > MASK_RING_MAX) maskRing.pop();
+      }
+
+      // Compute multi-body Blobs (for Lab 07)
+      const bCellsW = 16, bCellsH = 9;
+      const cW = AW / bCellsW, cH = AH / bCellsH;
+      const cellAct = new Float32Array(bCellsW * bCellsH);
+      for (let cy = 0; cy < bCellsH; cy++) {
+        for (let cx = 0; cx < bCellsW; cx++) {
+          let hits = 0;
+          const x0 = Math.floor(cx * cW), y0 = Math.floor(cy * cH);
+          for (let yy = y0; yy < y0 + cH; yy += 2) {
+            for (let xx = x0; xx < x0 + cW; xx += 2) {
+              if (diffMask[yy * AW + xx] || bodyMask[yy * AW + xx] > 0.5) hits++;
+            }
+          }
+          cellAct[cy * bCellsW + cx] = hits / ((cW * cH) / 4);
+        }
+      }
+      const vis = new Uint8Array(bCellsW * bCellsH);
+      const blobs = [];
+      for (let i = 0; i < bCellsW * bCellsH; i++) {
+        if (vis[i] || cellAct[i] < 0.24) continue;
+        const q = [i]; vis[i] = 1;
+        let minX = 99, minY = 99, maxX = -1, maxY = -1, eng = 0, cnt = 0;
+        while (q.length) {
+          const cur = q.pop();
+          const cx = cur % bCellsW, cy = Math.floor(cur / bCellsW);
+          minX = Math.min(minX, cx); maxX = Math.max(maxX, cx);
+          minY = Math.min(minY, cy); maxY = Math.max(maxY, cy);
+          eng += cellAct[cur]; cnt++;
+          for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+            const nx = cx + dx, ny = cy + dy;
+            if (nx >= 0 && nx < bCellsW && ny >= 0 && ny < bCellsH) {
+              const ni = ny * bCellsW + nx;
+              if (!vis[ni] && cellAct[ni] >= 0.24) { vis[ni] = 1; q.push(ni); }
+            }
+          }
+        }
+        if (cnt >= 2) {
+          blobs.push({
+            x: minX / bCellsW, y: minY / bCellsH,
+            w: (maxX - minX + 1) / bCellsW, h: (maxY - minY + 1) / bCellsH,
+            energy: Math.min(1, eng / cnt),
+          });
+        }
+      }
+      blobs.sort((a, b) => (b.w * b.h) - (a.w * a.h));
+      currentBlobs = blobs;
+
+      // Compute live hand pinch & theremin axes
+      if (currentHands.length >= 1) {
+        const h0 = currentHands[0];
+        liveMetrics.pinchL = Math.max(0, Math.min(1, 1 - Math.hypot(h0[4].x - h0[8].x, h0[4].y - h0[8].y) * 5.2));
+      } else liveMetrics.pinchL = 0;
+      if (currentHands.length >= 2) {
+        const h1 = currentHands[1];
+        liveMetrics.pinchR = Math.max(0, Math.min(1, 1 - Math.hypot(h1[4].x - h1[8].x, h1[4].y - h1[8].y) * 5.2));
+        liveMetrics.handDist = Math.min(1, Math.hypot(currentHands[0][0].x - h1[0].x, currentHands[0][0].y - h1[0].y) * 1.4);
+        liveMetrics.handTilt = Math.max(0, Math.min(1, 0.5 + (currentHands[0][0].y - h1[0].y)));
+      } else {
+        liveMetrics.pinchR = 0;
+        liveMetrics.handDist = 0;
+      }
+    }
+
+    // Reusable pixel canvas
+    const pixCanvas = document.createElement("canvas");
+    pixCanvas.width = AW; pixCanvas.height = AH;
+    const pixCtx = pixCanvas.getContext("2d");
+    const pixImg = pixCtx.createImageData(AW, AH);
+
+    // Distance field buffer for Lab 15 (Body SDF Ripples)
+    const distField = new Uint8Array(AW * AH);
+
+    function drawWaitingHint(ctx, W, H, msg) {
+      ctx.fillStyle = "rgba(11,10,9,0.72)";
+      ctx.fillRect(10, H - 30, W - 20, 22);
+      ctx.fillStyle = "#dfb06a"; ctx.font = "10px monospace";
+      ctx.fillText(msg, 16, H - 15);
+    }
+
+    const POSE_LINKS = [
+      [11,12],[11,23],[12,24],[23,24],
+      [11,13],[13,15],[12,14],[14,16],
+      [23,25],[25,27],[24,26],[26,28],
+    ];
+    const HAND_LINKS = [
+      [0,1],[1,2],[2,3],[3,4],
+      [0,5],[5,6],[6,7],[7,8],
+      [0,9],[9,10],[10,11],[11,12],
+      [0,13],[13,14],[14,15],[15,16],
+      [0,17],[17,18],[18,19],[19,20],
+      [5,9],[9,13],[13,17],
+    ];
+
+    // ─── Render all 19 Labs ──────────────────────────────────────────────────
+    function renderLab(lab, ctx, W, H, t) {
+      const p = paramState[lab.id];
+      const p1 = p.p1, p2 = p.p2, p3 = p.p3;
+      const d = frameData;
+      if (!d) return;
+
+      if (lab.id === "ml-01-body-aura") {
+        const out = pixImg.data;
+        const rad = Math.round(p1);
+        for (let y = 0; y < AH; y++) {
+          for (let x = 0; x < AW; x++) {
+            const i = y * AW + x, o = i * 4;
+            const m = bodyMask[i];
+            const mL = bodyMask[y * AW + Math.max(0, x - rad)];
+            const mR = bodyMask[y * AW + Math.min(AW - 1, x + rad)];
+            const mU = bodyMask[Math.max(0, y - rad) * AW + x];
+            const mD = bodyMask[Math.min(AH - 1, y + rad) * AW + x];
+            const edge = Math.min(1, (Math.abs(mR - mL) + Math.abs(mD - mU)) * 1.4);
+            if (edge > 0.25) {
+              out[o] = 235; out[o + 1] = 178; out[o + 2] = 104;
+            } else if (m > 0.42) {
+              out[o] = Math.min(255, d[o] * p2); out[o + 1] = Math.min(255, d[o + 1] * p2); out[o + 2] = Math.min(255, d[o + 2] * p2);
+            } else {
+              const grid = ((x % 14 === 0) || (y % 14 === 0)) ? 18 : 10;
+              out[o] = d[o] * p3 + grid; out[o + 1] = d[o + 1] * p3 + grid; out[o + 2] = d[o + 2] * p3 + grid;
+            }
+            out[o + 3] = 255;
+          }
+        }
+        pixCtx.putImageData(pixImg, 0, 0);
+        ctx.drawImage(pixCanvas, 0, 0, W, H);
+        if (sourceMode === "webcam" && !hasRealSeg) drawWaitingHint(ctx, W, H, "⏳ Carregando Segmenter neural…");
+      }
+      else if (lab.id === "ml-02-portal-silhouette") {
+        const out = pixImg.data;
+        const inv = p2 > 0.5;
+        for (let y = 0; y < AH; y++) {
+          for (let x = 0; x < AW; x++) {
+            const i = y * AW + x, o = i * 4;
+            const inside = inv ? (bodyMask[i] < 0.42) : (bodyMask[i] >= 0.42);
+            if (inside) {
+              const wave = Math.sin((y / AH) * p1 * Math.PI + Math.sin(x * 0.06 + t * p3) * 2.2);
+              const bar = wave > 0.1 ? 1 : 0;
+              out[o] = bar ? 235 : 212; out[o + 1] = bar ? 226 : 94; out[o + 2] = bar ? 212 : 74;
+            } else {
+              out[o] = 12; out[o + 1] = 11; out[o + 2] = 10;
+            }
+            out[o + 3] = 255;
+          }
+        }
+        pixCtx.putImageData(pixImg, 0, 0);
+        ctx.drawImage(pixCanvas, 0, 0, W, H);
+      }
+      else if (lab.id === "ml-03-pose-skeleton") {
+        ctx.fillStyle = "#0b0a09"; ctx.fillRect(0, 0, W, H);
+        if (p3 > 0.01) { ctx.save(); ctx.globalAlpha = p3; ctx.drawImage(srcCanvas, 0, 0, W, H); ctx.restore(); }
+        if (currentPose) {
+          ctx.lineCap = "round"; ctx.lineWidth = p1; ctx.strokeStyle = "#ede7dc";
+          for (const [a, b] of POSE_LINKS) {
+            const pa = currentPose[a], pb = currentPose[b];
+            if (!pa || !pb || (pa.v !== undefined && (pa.v < 0.3 || pb.v < 0.3))) continue;
+            ctx.beginPath(); ctx.moveTo(pa.x * W, pa.y * H); ctx.lineTo(pb.x * W, pb.y * H); ctx.stroke();
+          }
+          // Wrist-to-wrist telemetry span
+          const lw = currentPose[15], rw = currentPose[16];
+          if (lw && rw) {
+            ctx.strokeStyle = "rgba(120,156,245,0.65)"; ctx.lineWidth = 1.2; ctx.setLineDash([4, 4]);
+            ctx.beginPath(); ctx.moveTo(lw.x * W, lw.y * H); ctx.lineTo(rw.x * W, rw.y * H); ctx.stroke();
+            ctx.setLineDash([]);
+          }
+          [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26].forEach(idx => {
+            const pt = currentPose[idx];
+            if (!pt || (pt.v !== undefined && pt.v < 0.3)) return;
+            ctx.fillStyle = (idx === 15 || idx === 16) ? "#d9624c" : idx === 0 ? "#789cf5" : "#dfb06a";
+            ctx.beginPath(); ctx.arc(pt.x * W, pt.y * H, p2, 0, Math.PI * 2); ctx.fill();
+          });
+        } else {
+          drawWaitingHint(ctx, W, H, mp.pose ? "Afaste-se um pouco para detectar ombros/braços…" : "⏳ Carregando Pose 33pts…");
+        }
+      }
+      else if (lab.id === "ml-21-pose-delaunay") {
+        ctx.fillStyle = "#0e0d0c"; ctx.fillRect(0, 0, W, H);
+        if (p3 > 0.01) { ctx.save(); ctx.globalAlpha = p3; ctx.drawImage(srcCanvas, 0, 0, W, H); ctx.restore(); }
+        if (currentPose) {
+          const P = (idx) => [currentPose[idx].x * W, currentPose[idx].y * H];
+          const tris = [
+            [0, 11, 12, "rgba(223,176,106,"], [11, 12, 23, "rgba(217,98,76,"],
+            [12, 24, 23, "rgba(176,138,247,"], [11, 13, 23, "rgba(120,156,245,"],
+            [12, 14, 24, "rgba(120,156,245,"], [0, 11, 15, "rgba(237,231,220,"],
+            [0, 12, 16, "rgba(237,231,220,"], [13, 15, 11, "rgba(223,176,106,"],
+            [14, 16, 12, "rgba(217,98,76,"],
+          ];
+          tris.forEach(([a, b, c, col]) => {
+            const pa = currentPose[a], pb = currentPose[b], pc = currentPose[c];
+            if (!pa || !pb || !pc) return;
+            const [ax, ay] = P(a), [bx, by] = P(b), [cx, cy] = P(c);
+            ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.lineTo(cx, cy); ctx.closePath();
+            ctx.fillStyle = `${col}${p1 * 0.42})`; ctx.fill();
+            ctx.strokeStyle = `${col}0.9)`; ctx.lineWidth = p2; ctx.stroke();
+          });
+          [0, 11, 12, 13, 14, 15, 16, 23, 24].forEach(idx => {
+            const pt = currentPose[idx]; if (!pt) return;
+            ctx.fillStyle = "#ede7dc"; ctx.beginPath(); ctx.arc(pt.x * W, pt.y * H, 3.2, 0, Math.PI * 2); ctx.fill();
+          });
+        } else {
+          drawWaitingHint(ctx, W, H, mp.pose ? "Mostre cabeça e ombros na câmera…" : "⏳ Carregando Pose Delaunay…");
+        }
+      }
+      else if (lab.id === "ml-05-hands-magnetic") {
+        ctx.fillStyle = "#0c0b0a"; ctx.fillRect(0, 0, W, H);
+        if (p3 > 0.01) { ctx.save(); ctx.globalAlpha = p3; ctx.drawImage(srcCanvas, 0, 0, W, H); ctx.restore(); }
+        if (currentHands.length > 0) {
+          currentHands.forEach((h, hi) => {
+            const col = hi === 0 ? "#d9624c" : "#789cf5";
+            ctx.strokeStyle = col; ctx.lineWidth = 1.6;
+            for (const [a, b] of HAND_LINKS) {
+              ctx.beginPath(); ctx.moveTo(h[a].x * W, h[a].y * H); ctx.lineTo(h[b].x * W, h[b].y * H); ctx.stroke();
+            }
+            for (let i = 0; i < h.length; i++) {
+              ctx.fillStyle = (i === 4 || i === 8) ? "#dfb06a" : "#ede7dc";
+              ctx.beginPath(); ctx.arc(h[i].x * W, h[i].y * H, (i === 4 || i === 8) ? 4 : 2.2, 0, Math.PI * 2); ctx.fill();
+            }
+            // Pinch ring between thumb tip (4) and index tip (8)
+            const px = (h[4].x + h[8].x) * 0.5 * W, py = (h[4].y + h[8].y) * 0.5 * H;
+            const pinchVal = hi === 0 ? liveMetrics.pinchL : liveMetrics.pinchR;
+            ctx.strokeStyle = "#dfb06a"; ctx.lineWidth = 1.6;
+            ctx.beginPath(); ctx.arc(px, py, p2 * (0.4 + pinchVal * 0.7), 0, Math.PI * 2); ctx.stroke();
+          });
+          if (currentHands.length >= 2) {
+            const a = currentHands[0][8], b = currentHands[1][8];
+            const arcs = Math.round(p1);
+            for (let k = 0; k < arcs; k++) {
+              const bend = (k - (arcs - 1) / 2) * 18;
+              ctx.strokeStyle = k % 2 === 0 ? "rgba(223,176,106,0.75)" : "rgba(176,138,247,0.55)";
+              ctx.lineWidth = 1.4;
+              ctx.beginPath();
+              ctx.moveTo(a.x * W, a.y * H);
+              ctx.quadraticCurveTo((a.x + b.x) * 0.5 * W, (a.y + b.y) * 0.5 * H + bend + Math.sin(t * 7 + k) * 8, b.x * W, b.y * H);
+              ctx.stroke();
+            }
+          }
+        } else {
+          drawWaitingHint(ctx, W, H, mp.hand ? "Mostre 1 ou 2 mãos na câmera e faça pinça…" : "⏳ Carregando Mãos 21pts…");
+        }
+      }
+      else if (lab.id === "cv-09-temporal-ghost") {
+        const out = pixImg.data;
+        const pal = Math.round(p3);
+        for (let i = 0; i < AW * AH; i++) {
+          const v = Math.min(1, ghostAccum[i] / 145);
+          const o = i * 4;
+          if (pal === 0)      { out[o] = v * 237; out[o + 1] = v * 204; out[o + 2] = v * 138; }
+          else if (pal === 1) { out[o] = v * 235; out[o + 1] = v * 98;  out[o + 2] = v * 76;  }
+          else                { out[o] = v * 120; out[o + 1] = v * 176; out[o + 2] = v * 255; }
+          out[o + 3] = 255;
+        }
+        pixCtx.putImageData(pixImg, 0, 0);
+        ctx.drawImage(pixCanvas, 0, 0, W, H);
+      }
+      else if (lab.id === "cv-10-blob-hud") {
+        if (p3 > 0.5) {
+          const out = pixImg.data;
+          for (let i = 0; i < AW * AH; i++) {
+            const o = i * 4;
+            const lum = (d[o] * 0.299 + d[o + 1] * 0.587 + d[o + 2] * 0.114) / 255;
+            out[o] = Math.min(255, lum * 310); out[o + 1] = Math.min(255, Math.max(0, (lum - 0.35) * 300)); out[o + 2] = Math.min(255, (1 - lum) * 145); out[o + 3] = 255;
+          }
+          pixCtx.putImageData(pixImg, 0, 0); ctx.drawImage(pixCanvas, 0, 0, W, H);
+        } else ctx.drawImage(srcCanvas, 0, 0, W, H);
+        currentBlobs.slice(0, Math.round(p2)).forEach((b, idx) => {
+          const bx = b.x * W, by = b.y * H, bw = b.w * W, bh = b.h * H;
+          ctx.strokeStyle = idx === 0 ? "#dfb06a" : "#789cf5"; ctx.lineWidth = 1.6;
+          ctx.strokeRect(bx, by, bw, bh);
+          ctx.fillStyle = "rgba(11,10,9,0.78)"; ctx.fillRect(bx, Math.max(24, by - 14), 64, 13);
+          ctx.fillStyle = "#ede7dc"; ctx.font = "9.5px monospace";
+          ctx.fillText(`ID0${idx + 1} ${Math.round(b.energy * 100)}%`, bx + 3, Math.max(33, by - 4));
+        });
+      }
+      else if (lab.id === "cv-13-night-vision-ink") {
+        const out = pixImg.data;
+        const gain = p1, inkMix = p3;
+        for (let y = 1; y < AH - 1; y++) {
+          for (let x = 1; x < AW - 1; x++) {
+            const i = y * AW + x, i3 = i * 3, o = i * 4;
+            const lum = (nightSmooth[i3] * 0.299 + nightSmooth[i3 + 1] * 0.587 + nightSmooth[i3 + 2] * 0.114) * gain;
+            const lx = (nightSmooth[(i + 1) * 3] - nightSmooth[(i - 1) * 3]) * gain;
+            const ly = (nightSmooth[(i + AW) * 3] - nightSmooth[(i - AW) * 3]) * gain;
+            const edge = Math.min(255, Math.hypot(lx, ly) * 1.95);
+            const v = Math.min(255, lum * (1 - inkMix) + edge * inkMix);
+            out[o] = v; out[o + 1] = v * 0.96; out[o + 2] = v * 0.90; out[o + 3] = 255;
+          }
+        }
+        pixCtx.putImageData(pixImg, 0, 0); ctx.drawImage(pixCanvas, 0, 0, W, H);
+      }
+      else if (lab.id === "ml-15-coco-detector") {
+        ctx.fillStyle = "#0b0a09"; ctx.fillRect(0, 0, W, H);
+        ctx.save(); ctx.globalAlpha = p3; ctx.drawImage(srcCanvas, 0, 0, W, H); ctx.restore();
+        const valid = detections.filter(det => det.score >= p1);
+        if (p2 > 0.5 && valid.length > 1) {
+          ctx.strokeStyle = "rgba(176,138,247,0.55)"; ctx.lineWidth = 1.2; ctx.setLineDash([4, 4]);
+          for (let i = 0; i < valid.length; i++) for (let j = i + 1; j < valid.length; j++) {
+            const a = valid[i], b = valid[j];
+            ctx.beginPath(); ctx.moveTo((a.x + a.w * 0.5) * W, (a.y + a.h * 0.5) * H); ctx.lineTo((b.x + b.w * 0.5) * W, (b.y + b.h * 0.5) * H); ctx.stroke();
+          }
+          ctx.setLineDash([]);
+        }
+        valid.forEach(det => {
+          const bx = det.x * W, by = det.y * H, bw = det.w * W, bh = det.h * H;
+          const col = det.label === "PERSON" ? "#dfb06a" : "#789cf5";
+          ctx.strokeStyle = col; ctx.lineWidth = 1.8; ctx.strokeRect(bx, by, bw, bh);
+          const tag = `${det.label} ${Math.round(det.score * 100)}%`;
+          ctx.font = "bold 9.5px monospace";
+          ctx.fillStyle = col; ctx.fillRect(bx, Math.max(24, by - 14), ctx.measureText(tag).width + 8, 13);
+          ctx.fillStyle = "#11100f"; ctx.fillText(tag, bx + 4, Math.max(33, by - 4));
+        });
+        if (valid.length === 0) drawWaitingHint(ctx, W, H, mp.coco ? "Segure um objeto (celular, copo) ou fique na câmera…" : "⏳ Carregando COCO 80 classes…");
+      }
+      else if (lab.id === "ml-16-multiclass-body") {
+        // Real MediaPipe selfie_multiclass_256x256: 0=bg, 1=hair, 2=body-skin, 3=face-skin, 4=clothes, 5=other
+        const out = pixImg.data;
+        for (let y = 0; y < AH; y++) {
+          for (let x = 0; x < AW; x++) {
+            const i = y * AW + x, o = i * 4;
+            const cls = classMask[i];
+            if (cls === 0) {
+              out[o] = d[o] * p3; out[o + 1] = d[o + 1] * p3; out[o + 2] = d[o + 2] * p3;
+            } else if (cls === 1) { // Hair -> Violet
+              out[o] = 166; out[o + 1] = 128; out[o + 2] = 242;
+            } else if (cls === 2 || cls === 3) { // Face / Skin -> Warm Editorial Gold
+              out[o] = Math.min(255, 232 * p2); out[o + 1] = Math.min(255, 182 * p2); out[o + 2] = Math.min(255, 110 * p2);
+            } else if (cls === 4) { // Clothes -> Terracotta Diagonal Hatching
+              const hatch = ((x + y + Math.floor(t * 14)) % 6) < 2 ? 1 : 0;
+              const mix = hatch * p1;
+              out[o] = 222 * mix + 46 * (1 - mix); out[o + 1] = 98 * mix + 40 * (1 - mix); out[o + 2] = 76 * mix + 38 * (1 - mix);
+            } else { // Accessories -> Cobalt
+              out[o] = 120; out[o + 1] = 160; out[o + 2] = 245;
+            }
+            out[o + 3] = 255;
+          }
+        }
+        pixCtx.putImageData(pixImg, 0, 0); ctx.drawImage(pixCanvas, 0, 0, W, H);
+      }
+      else if (lab.id === "ml-17-monocular-depth") {
+        const out = pixImg.data;
+        const cutZ = p1, levels = p2, mapMode = p3 > 0.5;
+        for (let i = 0; i < AW * AH; i++) {
+          const o = i * 4, z = depthMap[i];
+          if (z < cutZ) { out[o] = 13; out[o + 1] = 12; out[o + 2] = 11; out[o + 3] = 255; continue; }
+          const zn = (z - cutZ) / (1 - cutZ);
+          const band = Math.floor(zn * levels);
+          const bR = Math.floor(((depthMap[Math.min(AW * AH - 1, i + 1)] - cutZ) / (1 - cutZ)) * levels);
+          const bD = Math.floor(((depthMap[Math.min(AW * AH - 1, i + AW)] - cutZ) / (1 - cutZ)) * levels);
+          const iso = (band !== bR || band !== bD);
+          if (mapMode) {
+            if (iso) { out[o] = 244; out[o + 1] = 236; out[o + 2] = 220; }
+            else { out[o] = Math.min(255, 42 + zn * 208); out[o + 1] = Math.min(255, 58 + zn * 130); out[o + 2] = Math.min(255, 195 * (1 - zn * 0.65) + zn * 82); }
+          } else {
+            out[o] = iso ? 223 : d[o]; out[o + 1] = iso ? 176 : d[o + 1]; out[o + 2] = iso ? 106 : d[o + 2];
+          }
+          out[o + 3] = 255;
+        }
+        pixCtx.putImageData(pixImg, 0, 0); ctx.drawImage(pixCanvas, 0, 0, W, H);
+      }
+      else if (lab.id === "ml-18-lidar-pointcloud") {
+        ctx.fillStyle = "#0a0908"; ctx.fillRect(0, 0, W, H);
+        const angle = Math.sin(t * 0.85) * 0.55 * p1;
+        const cosA = Math.cos(angle), sinA = Math.sin(angle);
+        const scanY = ((t * 0.45) % 1) * AH;
+        for (let y = 2; y < AH - 2; y += 4) {
+          const isScan = Math.abs(y - scanY) < 4;
+          for (let x = 2; x < AW - 2; x += 4) {
+            const i = y * AW + x;
+            if (bodyMask[i] < 0.38 && !isScan) continue;
+            const z = depthMap[i];
+            const nx = (x / AW - 0.5) * 2, ny = (y / AH - 0.5) * 2, nz = (z - 0.45) * (p2 / 40);
+            const rx = nx * cosA + nz * sinA, rz = -nx * sinA + nz * cosA;
+            const persp = 1.65 / (1.85 - rz * 0.7);
+            const sx = W * 0.5 + rx * (W * 0.44) * persp, sy = H * 0.5 + ny * (H * 0.44) * persp;
+            const sz = Math.max(1, p3 * persp * (isScan ? 1.45 : 1));
+            ctx.fillStyle = isScan ? "#d9624c" : z > 0.74 ? "#ede7dc" : z > 0.56 ? "#dfb06a" : "#789cf5";
+            ctx.fillRect(sx, sy, sz, sz);
+          }
+        }
+      }
+      else if (lab.id === "ml-19-gesture-triggers") {
+        ctx.fillStyle = "#0b0a09"; ctx.fillRect(0, 0, W, H);
+        ctx.save(); ctx.globalAlpha = 0.55; ctx.drawImage(srcCanvas, 0, 0, W, H); ctx.restore();
+        // Draw real hand skeleton if present
+        currentHands.forEach(h => {
+          ctx.strokeStyle = "#b08af7"; ctx.lineWidth = 1.5;
+          for (const [a, b] of HAND_LINKS) {
+            ctx.beginPath(); ctx.moveTo(h[a].x * W, h[a].y * H); ctx.lineTo(h[b].x * W, h[b].y * H); ctx.stroke();
+          }
+        });
+        if (currentGesture) {
+          const trig = currentGesture.hold >= p1;
+          if (trig && p3 > 0.5) { ctx.fillStyle = "rgba(223,176,106,0.16)"; ctx.fillRect(0, 0, W, H); }
+          const pad = 12, boxH = 52;
+          ctx.fillStyle = "rgba(17,16,15,0.9)"; ctx.fillRect(pad, H - boxH - pad, W - pad * 2, boxH);
+          ctx.strokeStyle = trig ? "#dfb06a" : "#b08af7"; ctx.lineWidth = 1.5; ctx.strokeRect(pad, H - boxH - pad, W - pad * 2, boxH);
+          ctx.fillStyle = "#ede7dc"; ctx.font = "bold 12px monospace";
+          ctx.fillText(`${currentGesture.label} (${Math.round(currentGesture.score * 100)}%)`, pad + 10, H - boxH - pad + 20);
+          ctx.fillStyle = trig ? "#dfb06a" : "#b08af7"; ctx.font = "bold 10px monospace";
+          ctx.fillText(`→ ${currentGesture.action} ${trig ? "⚡ DISPARADO" : ""}`, pad + 10, H - boxH - pad + 37);
+          ctx.fillStyle = trig ? "#dfb06a" : "#b08af7";
+          ctx.fillRect(pad + 10, H - pad - 6, (W - pad * 2 - 20) * Math.min(1, currentGesture.hold / p1), 3);
+        } else {
+          drawWaitingHint(ctx, W, H, mp.hand ? "Faça ✊ ✋ ✌️ ☝️ 👍 ou 🤘 na câmera…" : "⏳ Carregando Reconhecedor de Gestos…");
+        }
+      }
+      else if (lab.id === "ml-20-silhouette-echoes") {
+        ctx.fillStyle = "#0a0908"; ctx.fillRect(0, 0, W, H);
+        const count = Math.min(Math.round(p1), maskRing.length), stride = Math.max(1, Math.round(p2));
+        const pal = [[237,231,220],[223,176,106],[217,98,76],[176,138,247],[120,156,245]];
+        for (let k = count - 1; k >= 0; k--) {
+          const snap = maskRing[Math.min(maskRing.length - 1, k * stride)];
+          if (!snap) continue;
+          const out = pixImg.data, col = pal[k % pal.length];
+          const alpha = k === 0 ? 245 : Math.max(48, Math.round(210 * (1 - k / (count + 0.5))));
+          for (let i = 0; i < AW * AH; i++) {
+            const o = i * 4;
+            if (snap[i] > 128) { out[o] = col[0]; out[o + 1] = col[1]; out[o + 2] = col[2]; out[o + 3] = alpha; }
+            else out[o + 3] = 0;
+          }
+          pixCtx.putImageData(pixImg, 0, 0);
+          ctx.save(); const sc = 1 + k * p3; ctx.translate(W * 0.5, H * 0.5); ctx.scale(sc, sc);
+          ctx.drawImage(pixCanvas, -W * 0.5, -H * 0.5, W, H); ctx.restore();
+        }
+      }
+      // === +5 NOVOS MÓDULOS DE ML REAL ===
+      else if (lab.id === "ml-new-01-topo-ripples") {
+        // 15: Concentric Body SDF Ripples (Manhattan Distance Transform from real neural silhouette!)
+        const maxD = 80;
+        for (let i = 0; i < AW * AH; i++) distField[i] = bodyMask[i] > 0.42 ? 0 : maxD;
+        // Fast 2-pass distance transform (top-left -> bottom-right, then reverse)
+        for (let y = 1; y < AH; y++) {
+          for (let x = 1; x < AW; x++) {
+            const i = y * AW + x;
+            const v = Math.min(distField[i], distField[i - 1] + 1, distField[i - AW] + 1);
+            distField[i] = v;
+          }
+        }
+        for (let y = AH - 2; y >= 0; y--) {
+          for (let x = AW - 2; x >= 0; x--) {
+            const i = y * AW + x;
+            const v = Math.min(distField[i], distField[i + 1] + 1, distField[i + AW] + 1);
+            distField[i] = v;
+          }
+        }
+        const out = pixImg.data;
+        const rings = Math.round(p1), gap = Math.round(p2), pulse = (t * 8) % gap;
+        for (let i = 0; i < AW * AH; i++) {
+          const o = i * 4, dist = distField[i];
+          if (dist === 0) {
+            out[o] = d[o] * p3 * 0.9; out[o + 1] = d[o + 1] * p3 * 0.85; out[o + 2] = d[o + 2] * p3 * 0.8;
+          } else if (dist < rings * gap) {
+            const phase = (dist - pulse + gap * 10) % gap;
+            if (phase < 1.35) {
+              const fade = 1 - dist / (rings * gap);
+              out[o] = 228 * fade + 30; out[o + 1] = 176 * fade + 20; out[o + 2] = 108 * fade + 25;
+            } else {
+              out[o] = 13; out[o + 1] = 12; out[o + 2] = 11;
+            }
+          } else {
+            out[o] = 11; out[o + 1] = 10; out[o + 2] = 9;
+          }
+          out[o + 3] = 255;
+        }
+        pixCtx.putImageData(pixImg, 0, 0); ctx.drawImage(pixCanvas, 0, 0, W, H);
+      }
+      else if (lab.id === "ml-new-02-constellation") {
+        // 16: Neural Constellation Web (Pose 33pts + Hands 42pts fused!)
+        ctx.fillStyle = "#0a0908"; ctx.fillRect(0, 0, W, H);
+        if (p3 > 0.01) { ctx.save(); ctx.globalAlpha = p3; ctx.drawImage(srcCanvas, 0, 0, W, H); ctx.restore(); }
+        const pts = [];
+        if (currentPose) {
+          for (const idx of [0,7,8,11,12,13,14,15,16,23,24,25,26]) {
+            const pt = currentPose[idx];
+            if (pt && (pt.v === undefined || pt.v > 0.3)) pts.push({ x: pt.x * W, y: pt.y * H, col: "#dfb06a" });
+          }
+        }
+        currentHands.forEach((h, hi) => {
+          for (let k = 0; k < h.length; k += 2) {
+            pts.push({ x: h[k].x * W, y: h[k].y * H, col: hi === 0 ? "#d9624c" : "#789cf5" });
+          }
+        });
+        if (pts.length >= 2) {
+          const maxR = p1 * (W / 360);
+          for (let i = 0; i < pts.length; i++) {
+            for (let j = i + 1; j < pts.length; j++) {
+              const dist = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y);
+              if (dist < maxR) {
+                const a = (1 - dist / maxR) * 0.72;
+                ctx.strokeStyle = `rgba(237,231,220,${a})`;
+                ctx.lineWidth = 1.1;
+                ctx.beginPath(); ctx.moveTo(pts[i].x, pts[i].y); ctx.lineTo(pts[j].x, pts[j].y); ctx.stroke();
+              }
+            }
+          }
+          pts.forEach(pt => {
+            ctx.fillStyle = pt.col;
+            ctx.beginPath(); ctx.arc(pt.x, pt.y, p2, 0, Math.PI * 2); ctx.fill();
+          });
+        } else {
+          drawWaitingHint(ctx, W, H, "Mostre corpo ou mãos na câmera para tecer a constelação…");
+        }
+      }
+      else if (lab.id === "ml-new-03-cutout-fx") {
+        // 17: Editorial Cutout + Destroyed Graphic Background (Halftone / Scanlines / Void)
+        const out = pixImg.data;
+        const mode = Math.round(p1), cell = Math.round(p2), ctr = p3;
+        for (let y = 0; y < AH; y++) {
+          for (let x = 0; x < AW; x++) {
+            const i = y * AW + x, o = i * 4;
+            if (bodyMask[i] > 0.42) {
+              // Crisp editorial subject in foreground
+              out[o]     = Math.min(255, Math.max(0, (d[o] - 128) * ctr + 132));
+              out[o + 1] = Math.min(255, Math.max(0, (d[o + 1] - 128) * ctr + 128));
+              out[o + 2] = Math.min(255, Math.max(0, (d[o + 2] - 128) * ctr + 122));
+            } else {
+              const lum = (d[o] * 0.3 + d[o + 1] * 0.59 + d[o + 2] * 0.11) / 255;
+              if (mode === 0) { // Halftone dots in background
+                const cx = (x % cell) - cell * 0.5, cy = (y % cell) - cell * 0.5;
+                const dot = Math.hypot(cx, cy) < lum * cell * 0.48;
+                out[o] = dot ? 96 : 16; out[o + 1] = dot ? 84 : 15; out[o + 2] = dot ? 72 : 14;
+              } else if (mode === 1) { // High-contrast scanlines in background
+                const sl = (y % Math.max(2, Math.floor(cell * 0.6))) === 0 ? 1 : 0.12;
+                const v = lum * 130 * sl;
+                out[o] = v * 0.9; out[o + 1] = v * 0.95; out[o + 2] = v * 1.25;
+              } else { // Deep editorial void
+                out[o] = 12; out[o + 1] = 11; out[o + 2] = 10;
+              }
+            }
+            out[o + 3] = 255;
+          }
+        }
+        pixCtx.putImageData(pixImg, 0, 0); ctx.drawImage(pixCanvas, 0, 0, W, H);
+      }
+      else if (lab.id === "ml-new-04-hand-theremin") {
+        // 18: 2-Hand Aerial Theremin Controller (4 Real Continuous MIDI Axes!)
+        ctx.fillStyle = "#0b0a09"; ctx.fillRect(0, 0, W, H);
+        if (p3 > 0.01) { ctx.save(); ctx.globalAlpha = p3; ctx.drawImage(srcCanvas, 0, 0, W, H); ctx.restore(); }
+        if (p2 > 0.5) {
+          ctx.strokeStyle = "rgba(237,231,220,0.08)"; ctx.lineWidth = 1;
+          for (let k = 1; k < 4; k++) {
+            ctx.beginPath(); ctx.moveTo((W * k) / 4, 0); ctx.lineTo((W * k) / 4, H); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, (H * k) / 4); ctx.lineTo(W, (H * k) / 4); ctx.stroke();
+          }
+        }
+        if (currentHands.length > 0) {
+          currentHands.forEach((h, hi) => {
+            const col = hi === 0 ? "#dfb06a" : "#789cf5";
+            ctx.strokeStyle = col; ctx.lineWidth = 1.6;
+            for (const [a, b] of HAND_LINKS) {
+              ctx.beginPath(); ctx.moveTo(h[a].x * W, h[a].y * H); ctx.lineTo(h[b].x * W, h[b].y * H); ctx.stroke();
+            }
+          });
+          if (currentHands.length >= 2) {
+            const ax = currentHands[0][8].x * W, ay = currentHands[0][8].y * H;
+            const bx = currentHands[1][8].x * W, by = currentHands[1][8].y * H;
+            // Bounding control box between hands
+            ctx.strokeStyle = "#dfb06a"; ctx.lineWidth = 1.6;
+            ctx.strokeRect(Math.min(ax, bx), Math.min(ay, by), Math.abs(bx - ax), Math.abs(by - ay));
+            ctx.strokeStyle = "#d9624c"; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+          }
+          // 4 live CC axis bars at bottom
+          const axes = [
+            { k: "CC1 PINCH L", v: Math.min(1, liveMetrics.pinchL * p1), c: "#dfb06a" },
+            { k: "CC2 PINCH R", v: Math.min(1, liveMetrics.pinchR * p1), c: "#789cf5" },
+            { k: "CC3 DIST",    v: liveMetrics.handDist, c: "#d9624c" },
+            { k: "CC4 TILT",    v: liveMetrics.handTilt, c: "#b08af7" },
+          ];
+          const bw = (W - 24) / 4;
+          axes.forEach((ax, idx) => {
+            const x0 = 12 + idx * bw;
+            ctx.fillStyle = "rgba(11,10,9,0.85)"; ctx.fillRect(x0, H - 28, bw - 6, 20);
+            ctx.fillStyle = ax.c; ctx.fillRect(x0, H - 10, (bw - 6) * ax.v, 3);
+            ctx.fillStyle = "#ede7dc"; ctx.font = "8.5px monospace";
+            ctx.fillText(`${ax.k} ${Math.round(ax.v * 100)}%`, x0 + 3, H - 15);
+          });
+        } else {
+          drawWaitingHint(ctx, W, H, mp.hand ? "Mostre 1 ou 2 mãos para controlar os 4 eixos CC…" : "⏳ Carregando Theremin de Mãos…");
+        }
+      }
+      else if (lab.id === "ml-new-05-face-blendshapes") {
+        // 19: Face & Neural Expression (52 Real Blendshapes: JawOpen, Blink, Brow)
+        ctx.fillStyle = "#0b0a09"; ctx.fillRect(0, 0, W, H);
+        if (p3 > 0.01) { ctx.save(); ctx.globalAlpha = p3; ctx.drawImage(srcCanvas, 0, 0, W, H); ctx.restore(); }
+        const scream = faceBlend.jawOpen >= p1;
+        if (scream && p2 > 0.5) {
+          ctx.fillStyle = `rgba(217,98,76,${Math.min(0.42, faceBlend.jawOpen * 0.5)})`;
+          ctx.fillRect(0, 0, W, H);
+        }
+        if (currentFace && !currentFace.synthetic && currentFace.length > 400) {
+          // Draw crisp editorial contours: outer lips, eyes, eyebrows & face oval
+          const drawLoop = (idxs, col, lw) => {
+            ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath();
+            idxs.forEach((id, k) => {
+              const pt = currentFace[id]; if (!pt) return;
+              if (k === 0) ctx.moveTo(pt.x * W, pt.y * H); else ctx.lineTo(pt.x * W, pt.y * H);
+            });
+            ctx.closePath(); ctx.stroke();
+          };
+          drawLoop([10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109], "rgba(237,231,220,0.5)", 1.3);
+          drawLoop([33,160,158,133,153,144], "#789cf5", 1.8);
+          drawLoop([362,385,387,263,373,380], "#789cf5", 1.8);
+          drawLoop([61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185], scream ? "#d9624c" : "#dfb06a", scream ? 2.8 : 2.0);
+        } else if (currentFace && currentFace.synthetic) {
+          const hx = currentFace.headX * W, hy = currentFace.headY * H;
+          ctx.strokeStyle = scream ? "#d9624c" : "#dfb06a"; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.ellipse(hx, hy, 26, 32, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); ctx.ellipse(hx, hy + 12, 10, 3 + faceBlend.jawOpen * 12, 0, 0, Math.PI * 2); ctx.stroke();
+        } else {
+          drawWaitingHint(ctx, W, H, mp.face ? "Olhe para a câmera e abra a boca ou pisque…" : "⏳ Carregando Face 52 Blendshapes…");
+        }
+        // Expression bars at bottom
+        const exps = [
+          { k: "BOCA", v: faceBlend.jawOpen, c: scream ? "#d9624c" : "#dfb06a" },
+          { k: "PISC.E", v: faceBlend.blinkL, c: "#789cf5" },
+          { k: "PISC.D", v: faceBlend.blinkR, c: "#789cf5" },
+          { k: "SOBRANC.", v: faceBlend.browUp, c: "#b08af7" },
+        ];
+        const ew = (W - 24) / 4;
+        exps.forEach((ex, idx) => {
+          const x0 = 12 + idx * ew;
+          ctx.fillStyle = "rgba(11,10,9,0.85)"; ctx.fillRect(x0, H - 28, ew - 6, 20);
+          ctx.fillStyle = ex.c; ctx.fillRect(x0, H - 10, (ew - 6) * Math.min(1, ex.v), 3);
+          ctx.fillStyle = "#ede7dc"; ctx.font = "8.5px monospace";
+          ctx.fillText(`${ex.k} ${Math.round(ex.v * 100)}%`, x0 + 3, H - 15);
+        });
+      }
+    }
+
+    // ─── UI Cards, Filters, Inspector & Exporter ─────────────────────────────
+    const cardCanvasMap = new Map();
+    const visibleLabIds = new Set();
+    const cardObserver = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        const id = e.target.dataset.labId;
+        if (!id) continue;
+        if (e.isIntersecting) visibleLabIds.add(id);
+        else visibleLabIds.delete(id);
+      }
+    }, { rootMargin: "140px 0px" });
+
+    function renderFilterBar() {
+      const chips = document.getElementById("cat-chips");
+      chips.innerHTML = "";
+      for (const g of GROUPS) {
+        const b = document.createElement("button");
+        b.className = "chip" + (activeGroup === g.id ? " active" : "");
+        b.textContent = g.label;
+        b.onclick = () => { activeGroup = g.id; renderFilterBar(); renderCards(); };
+        chips.appendChild(b);
+      }
+      updateStats();
+    }
+
+    function updateStats() {
+      let want = 0, pend = 0, drop = 0;
+      for (const l of LABS) {
+        const v = getVote(l.id);
+        if (v === "want") want++; else if (v === "drop") drop++; else pend++;
+      }
+      document.getElementById("stats-bar").innerHTML =
+        `<span class="st-gold">★ <strong>${want}</strong> Quero</span>` +
+        `<span>• <strong>${pend}</strong> Pendente</span>` +
+        `<span>✕ <strong>${drop}</strong> Descartar</span>`;
+    }
+
+    function renderCards() {
+      const grid = document.getElementById("cards-grid");
+      grid.innerHTML = "";
+      cardCanvasMap.clear();
+      cardObserver.disconnect();
+      visibleLabIds.clear();
+      const list = activeGroup === "all" ? LABS : LABS.filter(l => l.group === activeGroup);
+      for (const lab of list) {
+        const v = getVote(lab.id);
+        const card = document.createElement("article");
+        card.className = `card vote-${v}`;
+        card.dataset.labId = lab.id;
+        cardObserver.observe(card);
+        visibleLabIds.add(lab.id);
+        card.innerHTML = `
+          <div class="stage-wrap" title="Clique para abrir em tela cheia com sliders + FPS máximo">
+            <canvas width="360" height="202"></canvas>
+            <span class="badge-num">${lab.num}</span>
+            <span class="badge-group ${lab.group}">${lab.groupLabel}</span>
+            <span class="badge-tech">${lab.badge}</span>
+          </div>
+          <div class="card-body">
+            <div class="card-head">
+              <div class="card-title">${lab.name}</div>
+            </div>
+            <div class="card-ref">${lab.ref}</div>
+            <div class="card-desc">${lab.desc}</div>
+            <div class="card-use">${lab.usage}</div>
+            <div class="vote-row">
+              <button class="vbtn want ${v === "want" ? "on" : ""}" data-v="want">★ Quero</button>
+              <button class="vbtn pending ${v === "pending" ? "on" : ""}" data-v="pending">• Pendente</button>
+              <button class="vbtn drop ${v === "drop" ? "on" : ""}" data-v="drop">✕ Descartar</button>
+            </div>
+          </div>
+        `;
+        const cvs = card.querySelector("canvas");
+        cardCanvasMap.set(lab.id, { lab, ctx: cvs.getContext("2d"), w: cvs.width, h: cvs.height });
+        card.querySelector(".stage-wrap").onclick = () => openInspector(lab);
+        card.querySelectorAll(".vbtn").forEach(btn => {
+          btn.onclick = () => {
+            setVote(lab.id, btn.dataset.v);
+            card.className = `card vote-${btn.dataset.v}`;
+            card.querySelectorAll(".vbtn").forEach(x => x.classList.toggle("on", x.dataset.v === btn.dataset.v));
+            updateStats();
+            if (openModalId === lab.id) renderModalVotes(lab);
+          };
+        });
+        grid.appendChild(card);
+      }
+    }
+
+    function renderModalVotes(lab) {
+      const v = getVote(lab.id);
+      const wrap = document.getElementById("m-votes");
+      wrap.innerHTML = `
+        <button class="vbtn want ${v === "want" ? "on" : ""}" data-v="want">★ Quero</button>
+        <button class="vbtn pending ${v === "pending" ? "on" : ""}" data-v="pending">• Pendente</button>
+        <button class="vbtn drop ${v === "drop" ? "on" : ""}" data-v="drop">✕ Descartar</button>
+      `;
+      wrap.querySelectorAll(".vbtn").forEach(b => {
+        b.onclick = () => { setVote(lab.id, b.dataset.v); renderModalVotes(lab); renderCards(); updateStats(); };
+      });
+    }
+
+    function openInspector(lab) {
+      openModalId = lab.id;
+      document.getElementById("m-cat").textContent = `${lab.num} · ${lab.groupLabel} · ${lab.badge}`;
+      document.getElementById("m-title").textContent = lab.name;
+      document.getElementById("m-ref").textContent = lab.ref;
+      document.getElementById("m-desc").textContent = lab.desc;
+      document.getElementById("m-use").innerHTML = lab.usage;
+
+      const sList = document.getElementById("m-sliders");
+      sList.innerHTML = "";
+      for (const p of lab.params) {
+        const row = document.createElement("div");
+        row.className = "s-row";
+        const cur = paramState[lab.id][p.id];
+        row.innerHTML = `<span>${p.label}</span><input type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${cur}" /><span class="s-val">${cur}</span>`;
+        const inp = row.querySelector("input"), valEl = row.querySelector(".s-val");
+        inp.oninput = () => { paramState[lab.id][p.id] = parseFloat(inp.value); valEl.textContent = inp.value; };
+        sList.appendChild(row);
+      }
+      renderModalVotes(lab);
+      document.getElementById("inspector-modal").classList.add("open");
+    }
+
+    function closeInspector() {
+      openModalId = null;
+      document.getElementById("inspector-modal").classList.remove("open");
+    }
+
+    function updateSourceButtons() {
+      document.getElementById("src-webcam").classList.toggle("active", sourceMode === "webcam");
+      document.getElementById("src-sim-stage").classList.toggle("active", sourceMode === "sim-stage");
+    }
+    updateSourceButtons();
+
+    document.getElementById("src-webcam").onclick = () => startWebcam();
+    document.getElementById("src-sim-stage").onclick = () => {
+      sourceMode = "sim-stage";
+      document.getElementById("diag-src-lbl").textContent = "EXEMPLO";
+      updateSourceButtons();
+    };
+    document.getElementById("cam-select").onchange = (e) => startWebcam(e.target.value);
+    document.getElementById("btn-mirror").onclick = (e) => { mirrorInput = !mirrorInput; e.target.classList.toggle("gold", mirrorInput); };
+    document.getElementById("btn-boost").onclick = (e) => {
+      boostLight = !boostLight;
+      e.target.classList.toggle("gold", boostLight);
+      showToast(boostLight ? "AUTO-LUZ PRÉ-IA LIGADA (ajuda o MediaPipe em ambientes escuros!)" : "Auto-Luz pré-IA desligada");
+    };
+    document.getElementById("m-close").onclick = closeInspector;
+    document.getElementById("inspector-modal").onclick = (e) => { if (e.target.id === "inspector-modal") closeInspector(); };
+    window.addEventListener("keydown", e => { if (e.key === "Escape") closeInspector(); });
+
+    document.getElementById("btn-export").onclick = async () => {
+      const tagMap = { want: "[★ QUERO]", pending: "[• PENDENTE]", drop: "[✕ DESCARTAR]" };
+      const lines = ["=== MAQUINÁRIO · CURADORIA ML DEFINITIVA (19 LABS) ===", ""];
+      for (const l of LABS) {
+        lines.push(`- ${l.num} ${l.name} ${tagMap[getVote(l.id)]} · ${l.groupLabel}`);
+        lines.push(`  ID: ${l.id} | Motor: ${l.ref}`);
+      }
+      const txt = lines.join("\n");
+      try { await navigator.clipboard.writeText(txt); showToast("LISTA FINAL COPIADA! COLE NO CHAT."); }
+      catch { prompt("Copie sua lista ML:", txt); }
+    };
+
+    // Main loop + FPS counter
+    const modalCanvas = document.getElementById("modal-canvas");
+    const modalCtx = modalCanvas.getContext("2d");
+    let fpsFrames = 0, fpsLast = performance.now();
+
+    function tick(now) {
+      requestAnimationFrame(tick);
+      stepFrame(now);
+      const t = now * 0.001;
+
+      fpsFrames++;
+      if (now - fpsLast >= 600) {
+        const fps = Math.round((fpsFrames * 1000) / (now - fpsLast));
+        setPill("dp-fps", `FPS: ${fps}`, fps >= 24 ? "ok" : "err");
+        fpsFrames = 0; fpsLast = now;
+      }
+
+      if (openModalId) {
+        const lab = LABS.find(l => l.id === openModalId);
+        if (lab) renderLab(lab, modalCtx, modalCanvas.width, modalCanvas.height, t);
+        document.getElementById("sv-fg").textContent = `${liveMetrics.fgPct}%`;
+        document.getElementById("sb-fg").style.width = `${Math.min(100, liveMetrics.fgPct * 1.4)}%`;
+        document.getElementById("sv-pose").textContent = `${liveMetrics.posePts} pts`;
+        document.getElementById("sb-pose").style.width = `${liveMetrics.posePts ? 100 : 0}%`;
+        document.getElementById("sv-pinch").textContent = `${liveMetrics.handCount}m · ${Math.round(Math.max(liveMetrics.pinchL, liveMetrics.pinchR) * 100)}%`;
+        document.getElementById("sb-pinch").style.width = `${Math.max(liveMetrics.pinchL, liveMetrics.pinchR) * 100}%`;
+        document.getElementById("sv-gest").textContent = currentGesture ? currentGesture.label.split(" ")[0] : "—";
+        document.getElementById("sb-gest").style.width = `${currentGesture ? currentGesture.score * 100 : 0}%`;
+        document.getElementById("sv-mouth").textContent = `${Math.round(faceBlend.jawOpen * 100)}%`;
+        document.getElementById("sb-mouth").style.width = `${Math.min(100, faceBlend.jawOpen * 120)}%`;
+        document.getElementById("sv-obj").textContent = `${detections.length}`;
+        document.getElementById("sb-obj").style.width = `${Math.min(100, detections.length * 25)}%`;
+      } else {
+        // While WASM models are downloading/compiling, yield main thread so MediaPipe loads 5x faster!
+        if (mp.loadingModel) return;
+        for (const entry of cardCanvasMap.values()) {
+          if (!visibleLabIds.has(entry.lab.id)) continue;
+          renderLab(entry.lab, entry.ctx, entry.w, entry.h, t);
+        }
+      }
+    }
+
+    renderFilterBar();
+    renderCards();
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>
