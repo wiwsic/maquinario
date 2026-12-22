@@ -66,6 +66,12 @@
         style="flex:1"
         onclick={() => workspace.toggleCompact()}
       >Compacto</button>
+      <button
+        type="button"
+        class="st-btn {workspace.pgmPreviewHidden ? 'active' : ''}"
+        onclick={() => workspace.togglePgmPreviewHidden()}
+        title="Ocultar ou mostrar a tela do meio (PGM)"
+      >{workspace.pgmPreviewHidden ? '👁‍🗨 PGM Off' : '👁 PGM On'}</button>
       <button type="button" class="st-btn" onclick={() => workspace.setAllMinimized(true)}>− Todos</button>
       <button type="button" class="st-btn" onclick={() => workspace.setAllMinimized(false)}>+ Todos</button>
       <button type="button" class="st-btn danger" onclick={() => workspace.reset()}>↺ Padrão</button>
@@ -93,7 +99,7 @@
     </div>
 
     <div class="st-muted tip">
-      Arraste pelo <strong>⋮⋮</strong> para remanejar · Clique em <strong>2×</strong> para expandir no topo · Puxe a borda inferior para fixar altura (2× clique = auto) · Use <strong>🔒 Travado</strong> no show.
+      Arraste <strong>⋮⋮</strong> para reordenar · Arraste a <strong>borda direita (↔)</strong> ou use <strong>‹ 5c ›</strong> p/ largura horizontal · Puxe a <strong>borda inferior (↕)</strong> ou o <strong>canto (⤡)</strong> p/ altura &amp; 2D (2× clique = auto).
     </div>
   </div>
 {/if}

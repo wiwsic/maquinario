@@ -41,10 +41,9 @@
   let bootError = $state('');
 
   // Main Sub-Tabs & Modals
-  type MainTab = 'controls' | 'layers' | 'master' | 'audio' | 'library';
+  type MainTab = 'controls' | 'deckA' | 'deckB' | 'layers' | 'master' | 'audio' | 'library';
   let activeTab = $state<MainTab>('controls');
   let showAllMode = $state(false);
-  let dragOverCol = $state<number | null>(null);
   let saveModalOpen = $state(false);
   let saveModalInitialAction = $state<'overwrite' | 'copy'>('overwrite');
   let expandedModalOpen = $state(false);
@@ -114,48 +113,43 @@
 
   const PANEL_BY_ID = new Map<string, PanelMeta>(PANEL_DEFS.map((p) => [p.id, p]));
 
+  function openDeckTab(deck: 'A' | 'B') {
+    showAllMode = false;
+    activeTab = deck === 'A' ? 'deckA' : 'deckB';
+    send('setEditTarget', deck);
+  }
+
   function panelVisibleInCurrentView(panelId: string): boolean {
     if (workspace.isHidden(panelId)) return false;
     const meta = PANEL_BY_ID.get(panelId);
     if (!meta) return false;
     if (showAllMode) return true;
+    if (activeTab === 'deckA' || activeTab === 'deckB') return Boolean(meta.showInDeckTab);
     return meta.tab === activeTab;
   }
 
-  let widePanels = $derived.by(() => {
+  let visiblePanels = $derived.by(() => {
     const out: PanelMeta[] = [];
-    for (const col of workspace.order) {
-      for (const id of col) {
-        if (workspace.getSpan(id) === 2 && panelVisibleInCurrentView(id)) {
-          const meta = PANEL_BY_ID.get(id);
-          if (meta) out.push(meta);
-        }
-      }
+    for (const id of workspace.panelOrder) {
+      if (!panelVisibleInCurrentView(id)) continue;
+      const meta = PANEL_BY_ID.get(id);
+      if (meta) out.push(meta);
     }
     return out;
   });
 
-  let visibleCols = $derived.by(() => {
-    const colCount = workspace.visibleColCount();
-    const cols: PanelMeta[][] = Array.from({ length: colCount }, () => []);
-    for (let ci = 0; ci < workspace.order.length; ci++) {
-      const targetCol = ci < colCount ? ci : ci % colCount;
-      for (const id of workspace.order[ci]) {
-        if (workspace.getSpan(id) === 2) continue;
-        if (!panelVisibleInCurrentView(id)) continue;
-        const meta = PANEL_BY_ID.get(id);
-        if (meta) cols[targetCol].push(meta);
-      }
-    }
-    // If current tab only has panels in fewer columns (e.g. Camadas has 2 panels), avoid empty dead columns
-    return cols.map((items, idx) => ({ colIndex: idx, items }));
-  });
+  let deckStripMode = $derived<'dual' | 'focus-a' | 'focus-b'>(
+    !showAllMode && activeTab === 'deckA'
+      ? 'focus-a'
+      : !showAllMode && activeTab === 'deckB'
+        ? 'focus-b'
+        : 'dual'
+  );
 
-  let effectiveColClass = $derived.by(() => {
-    if (showAllMode) return `cols-${workspace.cols}`;
-    if (activeTab === 'layers') return 'cols-2';
-    return `cols-${workspace.cols}`;
-  });
+  let masterGlobalCount = $derived<number>((st?.layers?.globalLayers?.length || st?.layers?.global?.length || 0));
+  let masterHasActiveOutput = $derived<boolean>(
+    Boolean(st?.master?.fxEnabled || (st?.layers?.globalEnabled && masterGlobalCount > 0))
+  );
 
   let filteredFx = $derived(
     FX_CATALOG.filter((item) => item.id !== 'none' && (fxCategory === 'all' || item.category === fxCategory))
@@ -398,10 +392,10 @@
       {/each}
     </div>
 
-    <!-- + Nova cena por motor (recuperado do Apofenia!) -->
+    <!-- + Nova cena por motor (câmera é tratada exclusivamente como Camada!) -->
     <div style="margin-top:6px; padding-top:7px; border-top:1px solid var(--line); display:flex; flex-direction:column; gap:5px;">
-      <div class="st-mono" style="font-size:9.5px; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em;">
-        + Nova cena por motor (Deck {editTarget})
+      <div class="st-mono" style="font-size:9.5px; color:var(--gold); text-transform:uppercase; letter-spacing:0.06em;">
+        + Adicionar nova cena ao Set (Deck {editTarget})
       </div>
       <div style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:4px;">
         {#each [
@@ -409,16 +403,16 @@
           { id: 'physarum', label: '+ PHYSARUM', tip: 'Criar cena Physarum GPU' },
           { id: 'p5',       label: '+ P5.JS',    tip: 'Criar cena p5.js modular' },
           { id: 'three',    label: '+ 3D',       tip: 'Criar cena Three.js 3D' },
-          { id: 'camera',   label: '+ CÂMERA',   tip: 'Criar cena Câmera UVC ao vivo' },
-          { id: 'media',    label: '+ CAMADAS',  tip: 'Criar cena baseada em Camadas (Vídeo/Imagem/Texto/Câmera)' },
+          { id: 'media',    label: '+ CAMADAS',  tip: 'Criar cena baseada em Camadas (Câmera, Vídeo, GIF, Imagem, Texto + ML)' },
         ] as eng (eng.id)}
           <button
             type="button"
             class="mq-btn mini {eng.id === 'media' ? 'gold-active' : ''}"
+            style={eng.id === 'media' ? 'grid-column: span 2;' : ''}
             title={eng.tip}
             onclick={() => {
               send('sceneCreate', { engineType: eng.id });
-              if (eng.id === 'media' || eng.id === 'camera') {
+              if (eng.id === 'media' && activeTab !== 'deckA' && activeTab !== 'deckB') {
                 showAllMode = false;
                 activeTab = 'layers';
               }
@@ -668,7 +662,12 @@
   {:else if panelId === 'camera'}
     <div class="mq-row" style="justify-content:space-between;">
       <span class="st-pill {st?.camera?.active ? 'ok' : ''}">{st?.camera?.active ? '● Câmera Ativa' : '○ Câmera Desligada'}</span>
-      <button type="button" class="mq-btn mini" onclick={() => send('cameraRefreshDevices')}>↻ Atualizar</button>
+      <div class="mq-row" style="gap:4px;">
+        {#if st?.camera?.active}
+          <button type="button" class="mq-btn mini danger" onclick={() => send('cameraStop')} title="Desligar webcam / placa de captura">■ Desligar</button>
+        {/if}
+        <button type="button" class="mq-btn mini" onclick={() => send('cameraRefreshDevices')}>↻ Atualizar</button>
+      </div>
     </div>
     <div class="mq-row">
       <select
@@ -682,43 +681,33 @@
           <option value={cam.deviceId}>{cam.label}</option>
         {/each}
       </select>
-      <button type="button" class="mq-btn primary" onclick={() => send('cameraSelectDevice', st?.camera?.activeDeviceId || '')}>▶ Abrir Câmera</button>
+      <button type="button" class="mq-btn primary" onclick={() => send('cameraSelectDevice', st?.camera?.activeDeviceId || '')}>▶ Abrir</button>
     </div>
-    <button
-      type="button"
-      class="mq-btn gold-active"
-      onclick={() => send('layerAdd', { scope: 'scene', layer: { kind: 'camera', name: 'Câmera Ao Vivo', visible: true, opacity: 1, flipX: true, mlEffect: 'none' } })}
-    >+ Adicionar Camada de Câmera no Deck {editTarget}</button>
+    <div class="mq-row" style="gap:5px;">
+      <button
+        type="button"
+        class="mq-btn gold-active"
+        style="flex:1;"
+        onclick={() => send('layerAdd', { scope: 'scene', layer: { kind: 'camera', name: 'Câmera Ao Vivo', visible: true, opacity: 1, flipX: true, mlEffect: 'none' } })}
+      >+ Camada Câmera (Deck {editTarget})</button>
+      <button
+        type="button"
+        class="mq-btn purple-active"
+        onclick={() => send('layerAdd', { scope: 'scene', layer: { kind: 'camera', name: 'Câmera ML', visible: true, opacity: 1, flipX: true, blendMode: 'normal', mlEffect: 'ml-01-body-aura' } })}
+        title="Adiciona camada de câmera já com Recorte de Corpo Aura ativo"
+      >+ Camada ML</button>
+    </div>
 
-    <!-- Machine Learning · Cena de Câmera & Status dos Modelos -->
+    <!-- Machine Learning · Status dos Modelos & Sinais -->
     <div style="border-top:1px solid var(--line); padding-top:8px; margin-top:4px; display:flex; flex-direction:column; gap:6px;">
       <div class="mq-row" style="justify-content:space-between;">
-        <span class="st-mono" style="font-size:10px; color:var(--gold); text-transform:uppercase; letter-spacing:0.06em;">🧠 Machine Learning · Câmera (18 Efeitos)</span>
+        <span class="st-mono" style="font-size:10px; color:var(--gold); text-transform:uppercase; letter-spacing:0.06em;">🧠 Machine Learning (Qualquer Camada)</span>
         <button
           type="button"
           class="mq-btn mini {st?.visionML?.boostLight ? 'gold-active' : ''}"
           onclick={() => send('visionMLSetBoost', !st?.visionML?.boostLight)}
           title="Clarear a imagem antes da IA em palcos escuros"
         >☀️ Auto-Luz {st?.visionML?.boostLight ? 'ON' : 'OFF'}</button>
-      </div>
-      <div class="mq-row">
-        <select
-          class="mq-select"
-          style="flex:1;"
-          value={st?.camera?.mlConfig?.effectId || 'none'}
-          onchange={(e) => send('cameraSetMl', { effectId: (e.currentTarget as HTMLSelectElement).value })}
-          title="Efeito ML direto para cenas do motor + CÂMERA (para camadas de câmera, use o botão 🧠 na camada)"
-        >
-          {#each st?.visionML?.effects || [] as eff (eff.id)}
-            <option value={eff.id}>{eff.id === 'none' ? `Motor Câmera: ${eff.name}` : `${eff.num} · ${eff.name}`}</option>
-          {/each}
-        </select>
-        <button
-          type="button"
-          class="mq-btn mini"
-          onclick={() => send('layerAdd', { scope: 'scene', layer: { kind: 'camera', name: 'Câmera ML', visible: true, opacity: 1, flipX: true, blendMode: 'normal', mlEffect: 'ml-01-body-aura' } })}
-          title="Adiciona uma camada de câmera já com Recorte de Corpo Aura ativo"
-        >+ Camada ML</button>
       </div>
       <div class="mq-row" style="flex-wrap:wrap; gap:4px;">
         {#each ['seg', 'pose', 'hand', 'coco', 'face'] as mk}
@@ -746,7 +735,7 @@
       style="text-align:center;"
     >🧪 Abrir Laboratório ML (19 Labs em Tela Cheia) ↗</a>
     <div class="st-muted">
-      Em cada camada de câmera, clique em <strong>🧠</strong> para escolher um dos <strong>18 efeitos ML</strong> com 3 sliders ao vivo, ou clique em qualquer knob do Maquinário para modular via <strong>Visão / ML</strong>.
+      Tudo de câmera é gerenciado por <strong>Camadas</strong>. Clique em <strong>🧠</strong> em <em>qualquer camada</em> (Câmera, Vídeo, GIF, Imagem ou Texto) para aplicar os 18 efeitos de ML!
     </div>
 
   {:else if panelId === 'master_tpl'}
@@ -1112,29 +1101,43 @@
   <!-- ═══ SUB-TABS BAR ═════════════════════════════════════════════════════ -->
   <nav class="mq-subtabs" aria-label="Abas do Cockpit">
     <div class="mq-row">
-      <button type="button" class="mq-tab-btn {activeTab === 'controls' && !showAllMode ? 'active' : ''}" onclick={() => { showAllMode = false; activeTab = 'controls'; }}>🎛 Controles</button>
+      <button type="button" class="mq-tab-btn {activeTab === 'controls' && !showAllMode ? 'active' : ''}" onclick={() => { showAllMode = false; activeTab = 'controls'; }}>🎛 Mixer A↔B</button>
+      <button type="button" class="mq-tab-btn deck-a {activeTab === 'deckA' && !showAllMode ? 'active' : ''}" onclick={() => openDeckTab('A')} title="Aba exclusiva do Deck A: preview focado + todos os controles do Deck A">
+        ● Deck A <span class="mq-tab-badge">{Math.round((1 - mixVal) * 100)}%</span>
+      </button>
+      <button type="button" class="mq-tab-btn deck-b {activeTab === 'deckB' && !showAllMode ? 'active' : ''}" onclick={() => openDeckTab('B')} title="Aba exclusiva do Deck B: preview focado + todos os controles do Deck B">
+        ◎ Deck B <span class="mq-tab-badge">{Math.round(mixVal * 100)}%</span>
+      </button>
       <button type="button" class="mq-tab-btn {activeTab === 'layers' && !showAllMode ? 'active' : ''}" onclick={() => { showAllMode = false; activeTab = 'layers'; }}>
-        ▣ Camadas & Câmeras {#if (st?.layers?.scene?.length || 0) > 0}<span class="mq-tab-badge">{st.layers.scene.length}</span>{/if}
+        ▣ Camadas &amp; Câmeras {#if (st?.layers?.sceneLayers?.length || st?.layers?.scene?.length || 0) > 0}<span class="mq-tab-badge">{st?.layers?.sceneLayers?.length || st?.layers?.scene?.length}</span>{/if}
       </button>
       <button type="button" class="mq-tab-btn master {activeTab === 'master' && !showAllMode ? 'active' : ''}" onclick={() => { showAllMode = false; activeTab = 'master'; }}>
-        ★ Master {#if st?.master?.fxEnabled || (st?.layers?.globalEnabled && (st?.layers?.global?.length || 0) > 0)}<span class="mq-tab-badge">ON</span>{/if}
+        ★ Master {#if masterHasActiveOutput}<span class="mq-tab-badge">ON</span>{/if}
       </button>
       <button type="button" class="mq-tab-btn {activeTab === 'audio' && !showAllMode ? 'active' : ''}" onclick={() => { showAllMode = false; activeTab = 'audio'; }}>
-        🎙 Áudio & MIDI {#if (st?.midi?.bindings?.length || 0) > 0}<span class="mq-tab-badge">{st.midi.bindings.length} CC</span>{/if}
+        🎙 Áudio &amp; MIDI {#if (st?.midi?.bindings?.length || 0) > 0}<span class="mq-tab-badge">{st.midi.bindings.length} CC</span>{/if}
       </button>
       <button type="button" class="mq-tab-btn {activeTab === 'library' && !showAllMode ? 'active' : ''}" onclick={() => { showAllMode = false; activeTab = 'library'; }}>
-        📚 Biblioteca & Sets <span class="mq-tab-badge">{st?.library?.length || 0}</span>
+        📚 Biblioteca &amp; Sets <span class="mq-tab-badge">{st?.library?.length || 0}</span>
       </button>
     </div>
 
     <div class="mq-row">
-      <button type="button" class="mq-btn mini {editTarget === 'A' ? 'pgm-active' : ''}" onclick={() => send('setEditTarget', 'A')}>
-        ● Editando A ({Math.round((1 - mixVal) * 100)}% Ar)
-      </button>
-      <button type="button" class="mq-btn mini {editTarget === 'B' ? 'pvw-active' : ''}" onclick={() => send('setEditTarget', 'B')}>
-        ◎ Editando B ({Math.round(mixVal * 100)}% Ar)
-      </button>
-      <button type="button" class="mq-btn mini" onclick={() => workspace.cycleDecksScale()} title="Alterar tamanho dos monitores A/PGM/B (P/M/G)">
+      {#if deckStripMode === 'dual'}
+        <button type="button" class="mq-btn mini {editTarget === 'A' ? 'pgm-active' : ''}" onclick={() => send('setEditTarget', 'A')}>
+          ● Editando A
+        </button>
+        <button type="button" class="mq-btn mini {editTarget === 'B' ? 'pvw-active' : ''}" onclick={() => send('setEditTarget', 'B')}>
+          ◎ Editando B
+        </button>
+        <button
+          type="button"
+          class="mq-btn mini {workspace.pgmPreviewHidden ? 'gold-active' : ''}"
+          onclick={() => workspace.togglePgmPreviewHidden()}
+          title="Ocultar ou mostrar a tela de preview do meio (PGM) — o Mixer A↔B e a Projeção continuam ativos!"
+        >{workspace.pgmPreviewHidden ? '👁‍🗨 PGM Oculto' : '👁 PGM'}</button>
+      {/if}
+      <button type="button" class="mq-btn mini" onclick={() => workspace.cycleDecksScale()} title="Alterar tamanho dos monitores (P/M/G)">
         ⇕ Monitores: {workspace.decksScale.toUpperCase()}
       </button>
       <button type="button" class="mq-btn mini" onclick={() => workspace.toggleDecksCollapsed()} title="Mostrar ou recolher barra de monitores">
@@ -1152,11 +1155,11 @@
     </div>
   {/if}
 
-  <!-- ═══ 3-MONITOR DUAL-ENGINE STRIP: DECK A (VIVO) | SAÍDA PGM + MIXER | DECK B (VIVO) -->
-  <section class="mq-decks-strip scale-{workspace.decksScale} {workspace.decksCollapsed ? 'is-collapsed' : ''}">
+  <!-- ═══ DUAL-ENGINE / FOCUSED SINGLE-DECK MONITOR STRIP ═════════════════ -->
+  <section class="mq-decks-strip mode-{deckStripMode} scale-{workspace.decksScale} {workspace.decksCollapsed ? 'is-collapsed' : ''} {workspace.pgmPreviewHidden || deckStripMode !== 'dual' ? 'pgm-hidden' : ''}">
     <!-- DECK A (SEMPRE VIVO & EDITÁVEL!) -->
     <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-    <div class="mq-monitor-card {editTarget === 'A' ? 'is-editing-a' : ''}" onclick={() => send('setEditTarget', 'A')}>
+    <div class="mq-monitor-card card-deck-a {editTarget === 'A' ? 'is-editing-a' : ''}" onclick={() => send('setEditTarget', 'A')}>
       <div class="mq-monitor-head">
         <span class="mq-pill pgm">● DECK A {mixVal < 0.5 ? '· NO AR' : '· PRÉVIA'}</span>
         <span class="st-mono" style="font-size:10.5px; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
@@ -1177,18 +1180,38 @@
 
     <!-- CENTER: SAÍDA PGM REAL (60fps WebGL2 → Projetor!) + MIXER GPU 8 TRANSIÇÕES -->
     <div class="mq-mixer-card">
-      <div class="mq-row" style="justify-content:space-between;">
-        <span class="st-mono" style="font-size:10px; color:var(--gold); font-weight:700;">★ SAÍDA PGM (TELÃO) · MIXER A ↔ B</span>
-        <label class="mq-row" style="font-size:10px; color:var(--muted); cursor:pointer;">
-          <input type="checkbox" checked={Boolean(st?.autoAdvanceB)} onchange={(e) => send('setAutoAdvanceB', (e.currentTarget as HTMLInputElement).checked)} />
-          Auto-B
-        </label>
+      <div class="mq-row" style="justify-content:space-between; gap:6px;">
+        <span class="st-mono" style="font-size:10px; color:var(--gold); font-weight:700;">
+          {deckStripMode === 'focus-a' ? '● CONTROLE DECK A → TELÃO' : deckStripMode === 'focus-b' ? '◎ CONTROLE DECK B → TELÃO' : '★ SAÍDA PGM · MIXER A ↔ B'}
+        </span>
+        <div class="mq-row" style="gap:5px;">
+          {#if masterHasActiveOutput}
+            <button
+              type="button"
+              class="mq-btn mini danger"
+              onclick={() => send('masterClearAll')}
+              title="Limpar todas as Camadas Master (ex.: câmera fixa no PGM) e desligar Master FX"
+            >★ Master ({masterGlobalCount} cam) ✕</button>
+          {/if}
+          {#if deckStripMode === 'dual'}
+            <button
+              type="button"
+              class="mq-btn mini"
+              onclick={() => workspace.togglePgmPreviewHidden()}
+              title={workspace.pgmPreviewHidden ? 'Mostrar preview do telão (PGM)' : 'Ocultar preview do meio (PGM)'}
+            >{workspace.pgmPreviewHidden ? '👁 Mostrar PGM' : '✕ Ocultar'}</button>
+          {/if}
+          <label class="mq-row" style="font-size:10px; color:var(--muted); cursor:pointer;">
+            <input type="checkbox" checked={Boolean(st?.autoAdvanceB)} onchange={(e) => send('setAutoAdvanceB', (e.currentTarget as HTMLInputElement).checked)} />
+            Auto-B
+          </label>
+        </div>
       </div>
 
       <div class="mq-pgm-mini-stage">
         <canvas bind:this={pgmCanvas} width="1280" height="720"></canvas>
         <div class="mq-stage-tag">
-          PGM · A {Math.round((1 - mixVal) * 100)}% / B {Math.round(mixVal * 100)}%{st?.master?.fxEnabled ? ' · ★ MFX' : ''}
+          PGM · A {Math.round((1 - mixVal) * 100)}% / B {Math.round(mixVal * 100)}%{st?.master?.fxEnabled ? ' · ★ MFX' : ''}{masterGlobalCount > 0 && st?.layers?.globalEnabled ? ` · ★ ${masterGlobalCount} cam` : ''}
         </div>
         {#if transformMode && selectedLayerObj && selectedLayerScope === 'global'}
           <MediaTransformOverlay layer={selectedLayerObj} scope="global" onClose={() => (transformMode = false)} />
@@ -1235,7 +1258,7 @@
 
     <!-- DECK B (SEMPRE VIVO & EDITÁVEL!) -->
     <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-    <div class="mq-monitor-card {editTarget === 'B' ? 'is-editing-b' : ''}" onclick={() => send('setEditTarget', 'B')}>
+    <div class="mq-monitor-card card-deck-b {editTarget === 'B' ? 'is-editing-b' : ''}" onclick={() => send('setEditTarget', 'B')}>
       <div class="mq-monitor-head">
         <span class="mq-pill pvw">◎ DECK B {mixVal >= 0.5 ? '· NO AR' : '· PRÉVIA'}</span>
         <span class="st-mono" style="font-size:10.5px; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
@@ -1255,7 +1278,7 @@
     </div>
   </section>
 
-  <!-- ═══ MODULAR DRAGGABLE / RESIZABLE WORKSPACE ══════════════════════════ -->
+  <!-- ═══ 12-COLUMN MODULAR DRAGGABLE & 2D-RESIZABLE WORKSPACE ════════════ -->
   <main class="mq-workspace {activeTab === 'master' ? 'target-master' : editTarget === 'B' ? 'target-b' : 'target-a'}">
     {#if activeTab === 'library' && !showAllMode}
       <div class="mq-grid-1">
@@ -1266,41 +1289,11 @@
       </div>
     {:else}
       <div class="cockpit-scroll">
-        {#if widePanels.length > 0}
-          <div class="cockpit-wide-row">
-            {#each widePanels as p (p.id)}
-              <PanelShell id={p.id} idx={p.idx} label={p.label} colIndex={0}>
-                {@render renderPanelContent(p.id)}
-              </PanelShell>
-            {/each}
-          </div>
-        {/if}
-
-        <div class="cockpit-grid {effectiveColClass}">
-          {#each visibleCols as col (col.colIndex)}
-            <!-- svelte-ignore a11y_no_static_element_interactions -->
-            <div
-              class="cockpit-col {dragOverCol === col.colIndex ? 'drag-over' : ''}"
-              ondragover={(e) => {
-                if (workspace.locked || !workspace.draggedId) return;
-                e.preventDefault();
-                dragOverCol = col.colIndex;
-              }}
-              ondragleave={() => { if (dragOverCol === col.colIndex) dragOverCol = null; }}
-              ondrop={(e) => {
-                if (workspace.locked || !workspace.draggedId) return;
-                e.preventDefault();
-                dragOverCol = null;
-                workspace.movePanel(workspace.draggedId, col.colIndex, null, false);
-                workspace.draggedId = null;
-              }}
-            >
-              {#each col.items as p (p.id)}
-                <PanelShell id={p.id} idx={p.idx} label={p.label} colIndex={col.colIndex}>
-                  {@render renderPanelContent(p.id)}
-                </PanelShell>
-              {/each}
-            </div>
+        <div class="cockpit-grid-12">
+          {#each visiblePanels as p (p.id)}
+            <PanelShell id={p.id} idx={p.idx} label={p.label}>
+              {@render renderPanelContent(p.id)}
+            </PanelShell>
           {/each}
         </div>
       </div>

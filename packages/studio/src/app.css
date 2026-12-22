@@ -213,13 +213,15 @@ input[type="range"].st-range::-moz-range-thumb { width: 6px; height: 15px; borde
 }
 .mq-tab-btn:hover { background: var(--card); color: var(--ink); }
 .mq-tab-btn.active { background: var(--card-hi); color: var(--ink); border-color: var(--line-strong); }
+.mq-tab-btn.deck-a.active { background: var(--red-bg); color: var(--red); border-color: var(--red); }
+.mq-tab-btn.deck-b.active { background: var(--blue-bg); color: var(--blue); border-color: var(--blue); }
 .mq-tab-btn.master.active { background: var(--gold-bg); color: var(--gold); border-color: var(--gold); }
 .mq-tab-badge {
   font-family: var(--mono); font-size: 9.5px; padding: 1px 5px; border-radius: 99px;
   background: var(--void); border: 1px solid var(--line); color: var(--muted);
 }
 
-/* Dual-Engine 3-Monitor Strip (Deck A Live | SAÍDA PGM + Mixer | Deck B Live) */
+/* Dual-Engine 3-Monitor Strip & Focused Single-Deck Strip */
 .mq-decks-strip {
   display: grid;
   grid-template-columns: minmax(220px, 1fr) minmax(340px, 1.35fr) minmax(220px, 1fr);
@@ -234,6 +236,37 @@ input[type="range"].st-range::-moz-range-thumb { width: 6px; height: 15px; borde
 .mq-decks-strip.scale-lg .mq-monitor-stage { max-height: 215px; }
 .mq-decks-strip.is-collapsed { display: none; }
 
+/* Hide PGM video screen while keeping <canvas bind:this={pgmCanvas}> alive for WebGL2 & Projector! */
+.mq-decks-strip.pgm-hidden {
+  grid-template-columns: minmax(240px, 1fr) minmax(310px, 1.05fr) minmax(240px, 1fr);
+}
+.mq-decks-strip.pgm-hidden .mq-pgm-mini-stage {
+  position: fixed;
+  left: -99999px;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  max-height: 1px;
+  opacity: 0.001;
+  pointer-events: none;
+  border: none;
+  overflow: hidden;
+}
+
+/* Exclusive Deck A / Deck B focused workspace strip */
+.mq-decks-strip.mode-focus-a,
+.mq-decks-strip.mode-focus-b {
+  grid-template-columns: minmax(340px, 1.45fr) minmax(340px, 1fr);
+}
+.mq-decks-strip.mode-focus-a .card-deck-b,
+.mq-decks-strip.mode-focus-b .card-deck-a {
+  display: none !important;
+}
+.mq-decks-strip.mode-focus-a .mq-monitor-stage,
+.mq-decks-strip.mode-focus-b .mq-monitor-stage {
+  max-height: 196px;
+}
+
 .mq-pgm-mini-stage {
   position: relative; width: 100%; max-height: 112px; aspect-ratio: 16 / 9; margin: 0 auto;
   background: #000; border-radius: 5px; overflow: hidden; border: 1px solid rgba(223,176,106,0.45);
@@ -242,34 +275,18 @@ input[type="range"].st-range::-moz-range-thumb { width: 6px; height: 15px; borde
 .mq-decks-strip.scale-lg .mq-pgm-mini-stage { max-height: 156px; }
 .mq-pgm-mini-stage canvas { width: 100%; height: 100%; display: block; object-fit: contain; }
 
-/* Modular Draggable/Resizable Cockpit Grid (Apofenia Station PanelShell) */
+/* Modular 12-Column Fluid 2D-Resizable Cockpit Grid */
 .cockpit-scroll {
-  flex: 1; min-height: 0; overflow-y: auto; overflow-x: auto; padding: 8px 12px 16px;
+  flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 9px 12px 24px;
 }
-.cockpit-wide-row {
-  display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px;
-}
-.cockpit-grid {
+.cockpit-grid-12 {
   display: grid;
-  grid-template-columns: repeat(3, minmax(300px, 1fr));
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 9px;
   align-items: start;
+  grid-auto-flow: dense;
 }
-.cockpit-grid.cols-2 { grid-template-columns: repeat(2, minmax(340px, 1fr)); }
-.cockpit-grid.cols-3 { grid-template-columns: repeat(3, minmax(290px, 1fr)); }
-.cockpit-grid.cols-4 { grid-template-columns: repeat(4, minmax(260px, 1fr)); }
-.cockpit-grid.cols-wide { grid-template-columns: repeat(4, minmax(340px, 1fr)); }
-.cockpit-col {
-  display: flex; flex-direction: column; gap: 9px; min-width: 0; min-height: 120px;
-  border-radius: 8px; transition: background 120ms ease;
-}
-.cockpit-col.drag-over {
-  background: rgba(223, 176, 106, 0.08);
-  outline: 1.5px dashed rgba(223, 176, 106, 0.45);
-  outline-offset: 2px;
-}
-body.compact-mode .cockpit-grid { gap: 6px; }
-body.compact-mode .cockpit-col { gap: 6px; }
+body.compact-mode .cockpit-grid-12 { gap: 6px; }
 body.compact-mode .st-panel { padding: 7px 9px; gap: 5px; }
 body.compact-mode .mq-decks-strip { padding: 4px 10px; gap: 6px; }
 

@@ -990,12 +990,6 @@
             {:else if lyr.kind === 'camera'}
               <button
                 type="button"
-                class="st-btn mini-x {curDrawer === 'ml' ? 'active' : ''} {lyr.mlEffect && lyr.mlEffect !== 'none' ? 'has-fx-dot' : ''}"
-                onclick={() => toggleDrawer(lyr.id, 'ml')}
-                title={lyr.mlEffect && lyr.mlEffect !== 'none' ? `Machine Learning ativo (${lyr.mlEffect}) — clique para ajustar` : 'Machine Learning / Visão IA (18 efeitos ao vivo)'}
-              >🧠</button>
-              <button
-                type="button"
                 class="st-btn mini-x {curDrawer === 'camera' ? 'active' : ''}"
                 onclick={() => { toggleDrawer(lyr.id, 'camera'); stageBridge.send('cameraRefreshDevices'); }}
                 title="Selecionar dispositivo de câmera UVC"
@@ -1020,6 +1014,12 @@
                 title="Filtros de cor e imagem desta camada"
               >◐</button>
             {/if}
+            <button
+              type="button"
+              class="st-btn mini-x {curDrawer === 'ml' ? 'active' : ''} {lyr.mlEffect && lyr.mlEffect !== 'none' ? 'has-fx-dot' : ''}"
+              onclick={() => toggleDrawer(lyr.id, 'ml')}
+              title={lyr.mlEffect && lyr.mlEffect !== 'none' ? `Machine Learning ativo (${lyr.mlEffect}) — clique para ajustar` : 'Aplicar Machine Learning / Visão IA nesta camada (18 efeitos)'}
+            >🧠</button>
             <button
               type="button"
               class="st-btn mini-x {curDrawer === 'transform' ? 'active' : ''}"
@@ -1256,8 +1256,8 @@
               </div>
             </div>
 
-          <!-- Drawer 3B: Machine Learning / Vision AI (18 Curated Effects) -->
-          {:else if curDrawer === 'ml' && lyr.kind === 'camera'}
+          <!-- Drawer 3B: Machine Learning / Vision AI (18 Curated Effects — ANY layer kind!) -->
+          {:else if curDrawer === 'ml'}
             {@const activeMl = mlEffectFor(lyr.mlEffect || 'none')}
             <div class="layer-adv" onclick={(e) => e.stopPropagation()}>
               <div class="lyr-adv-row">

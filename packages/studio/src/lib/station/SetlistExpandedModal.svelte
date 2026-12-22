@@ -40,8 +40,7 @@
     { id: 'p5', label: 'p5.js' },
     { id: 'three', label: '3D' },
     { id: 'physarum', label: 'Physarum' },
-    { id: 'camera', label: 'Câm' },
-    { id: 'media', label: 'Mídia' },
+    { id: 'media', label: 'Camadas' },
   ];
 
   let catalogSearch = $state('');

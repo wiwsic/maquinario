@@ -858,6 +858,27 @@ export function createLayerCompositor({
     ctx.restore()
   }
 
+  function tryRenderLayerML(rt, ctx, w, h, layer, sourceEl, effScale, frameTag = null) {
+    const mlId = layer.mlEffect && layer.mlEffect !== "none" ? layer.mlEffect : "none"
+    if (mlId === "none" || !visionML || typeof visionML.renderEffect !== "function") return null
+    const mlOut = visionML.renderEffect(sourceEl, {
+      effectId: mlId,
+      flipX: Boolean(layer.flipX),
+      boostLight: Boolean(layer.mlBoostLight),
+      p1: layer.mlP1,
+      p2: layer.mlP2,
+      p3: layer.mlP3,
+      frameTag,
+    })
+    if (!mlOut) return null
+    rt.lastDrawSig = ""
+    ctx.clearRect(0, 0, w, h)
+    // flipX already applied BEFORE MediaPipe so HUD badges & landmarks stay crisp and readable
+    drawMediaSourceOnCanvas(ctx, w, h, { ...layer, flipX: false }, mlOut, mlOut.width, mlOut.height, effScale)
+    rt.texture.needsUpdate = true
+    return rt.texture
+  }
+
   function renderLayerToTexture(layer, w, h, dtMs) {
     const rt = ensureRuntime(layer)
     if (!ensureLayerCanvas(rt, w, h)) return null
@@ -870,6 +891,20 @@ export function createLayerCompositor({
       rt.status = "texto"
       ctx.clearRect(0, 0, w, h)
       drawTextOnCanvas(ctx, w, h, layer, effScale)
+      if (layer.mlEffect && layer.mlEffect !== "none" && visionML) {
+        if (!rt.mlTextCanvas) {
+          rt.mlTextCanvas = document.createElement("canvas")
+          rt.mlTextCtx = rt.mlTextCanvas.getContext("2d")
+        }
+        if (rt.mlTextCanvas.width !== w || rt.mlTextCanvas.height !== h) {
+          rt.mlTextCanvas.width = w
+          rt.mlTextCanvas.height = h
+        }
+        rt.mlTextCtx.clearRect(0, 0, w, h)
+        rt.mlTextCtx.drawImage(rt.canvas, 0, 0, w, h)
+        const mlTex = tryRenderLayerML(rt, ctx, w, h, { ...layer, fit: "stretch", scale: 1, x: 0, y: 0, rotation: 0 }, rt.mlTextCanvas, 1.0, `txt|${Math.floor(elapsedSec * 24)}`)
+        if (mlTex) return mlTex
+      }
       rt.texture.needsUpdate = true
       return rt.texture
     }
@@ -923,25 +958,8 @@ export function createLayerCompositor({
         : Math.round((vid.currentTime || 0) * 1000)
 
       // Machine Learning Vision Pipeline (100% zero-overhead when mlEffect === "none")
-      const mlId = layer.mlEffect && layer.mlEffect !== "none" ? layer.mlEffect : "none"
-      if (mlId !== "none" && visionML && typeof visionML.renderEffect === "function") {
-        const mlOut = visionML.renderEffect(vid, {
-          effectId: mlId,
-          flipX: Boolean(layer.flipX),
-          boostLight: Boolean(layer.mlBoostLight),
-          p1: layer.mlP1,
-          p2: layer.mlP2,
-          p3: layer.mlP3,
-        })
-        if (mlOut) {
-          rt.lastDrawSig = ""
-          ctx.clearRect(0, 0, w, h)
-          // flipX already applied BEFORE MediaPipe so HUD badges & landmarks stay crisp and readable
-          drawMediaSourceOnCanvas(ctx, w, h, { ...layer, flipX: false }, mlOut, mlOut.width, mlOut.height, effScale)
-          rt.texture.needsUpdate = true
-          return rt.texture
-        }
-      }
+      const mlCamTex = tryRenderLayerML(rt, ctx, w, h, layer, vid, effScale, `c|${camFrameTag}`)
+      if (mlCamTex) return mlCamTex
 
       const camSig = `c|${camFrameTag}|${w}x${h}|${effScale.toFixed(3)}|${layer.x}|${layer.y}|${layer.rotation}|${layer.flipX ? 1 : 0}|${layer.flipY ? 1 : 0}|${layer.fit}|${buildLayerCssFilter(layer, 1, 1, 1)}`
       if (rt.lastDrawSig === camSig && rt.texture) return rt.texture
@@ -958,6 +976,8 @@ export function createLayerCompositor({
       const vidFrameTag = typeof v.requestVideoFrameCallback === "function"
         ? (v._apfFrameSeq || 0)
         : Math.round((v.currentTime || 0) * 1000)
+      const mlVidTex = tryRenderLayerML(rt, ctx, w, h, layer, v, effScale, `v|${vidFrameTag}`)
+      if (mlVidTex) return mlVidTex
       const vidSig = `v|${vidFrameTag}|${w}x${h}|${effScale.toFixed(3)}|${layer.x}|${layer.y}|${layer.rotation}|${layer.flipX ? 1 : 0}|${layer.flipY ? 1 : 0}|${layer.fit}|${buildLayerCssFilter(layer, 1, 1, 1)}`
       if (rt.lastDrawSig === vidSig && rt.texture) return rt.texture
       rt.lastDrawSig = vidSig
@@ -978,6 +998,8 @@ export function createLayerCompositor({
       }
       const bmp = rt.gifFrames[rt.gifIdx]?.bitmap
       if (!bmp || !bmp.width || !bmp.height) return null
+      const mlGifTex = tryRenderLayerML(rt, ctx, w, h, layer, bmp, effScale, `g|${rt.gifIdx}`)
+      if (mlGifTex) return mlGifTex
       const gifSig = `g|${rt.gifIdx}|${w}x${h}|${effScale.toFixed(3)}|${layer.x}|${layer.y}|${layer.rotation}|${layer.flipX ? 1 : 0}|${layer.flipY ? 1 : 0}|${layer.fit}|${buildLayerCssFilter(layer, 1, 1, 1)}`
       if (rt.lastDrawSig === gifSig && rt.texture) return rt.texture
       rt.lastDrawSig = gifSig
@@ -988,6 +1010,8 @@ export function createLayerCompositor({
     }
 
     if (rt.imgEl && rt.imgEl.complete && rt.imgEl.naturalWidth > 0) {
+      const mlImgTex = tryRenderLayerML(rt, ctx, w, h, layer, rt.imgEl, effScale, `i|${rt.resolvedSrc}|${Math.floor(elapsedSec * 15)}`)
+      if (mlImgTex) return mlImgTex
       const imgSig = `i|${rt.resolvedSrc}|${w}x${h}|${effScale.toFixed(3)}|${layer.x}|${layer.y}|${layer.rotation}|${layer.flipX ? 1 : 0}|${layer.flipY ? 1 : 0}|${layer.fit}|${buildLayerCssFilter(layer, 1, 1, 1)}`
       if (rt.lastDrawSig === imgSig && rt.texture) return rt.texture
       rt.lastDrawSig = imgSig

@@ -598,19 +598,26 @@ export function createVisionML({ onStateChange } = {}) {
 
   let cachedFrameData = null
 
-  function analyzeVideoFrame(videoEl, { flipX = false, boostLight = false, effectDef, p1, p2, now }) {
-    const frameKey = `${videoEl._apfFrameSeq || Math.round((videoEl.currentTime || 0) * 1000)}|${flipX ? 1 : 0}|${boostLight ? 1 : 0}`
+  function analyzeSourceFrame(sourceEl, { flipX = false, boostLight = false, effectDef, p1, p2, now, frameTag = null }) {
+    const dynamicTag = frameTag !== null && frameTag !== undefined
+      ? String(frameTag)
+      : (typeof sourceEl.currentTime === "number"
+        ? String(sourceEl._apfFrameSeq || Math.round(sourceEl.currentTime * 1000))
+        : String(Math.floor(now / 65)))
+    const frameKey = `${dynamicTag}|${flipX ? 1 : 0}|${boostLight ? 1 : 0}`
     const needFullPixel = frameKey !== lastFrameAnalyzeTag
 
     if (needFullPixel) {
       lastFrameAnalyzeTag = frameKey
+      mlCtx.clearRect(0, 0, MW, MH)
       mlCtx.save()
       if (boostLight || globalBoostLight) mlCtx.filter = "brightness(1.55) contrast(1.25)"
       if (flipX) { mlCtx.translate(MW, 0); mlCtx.scale(-1, 1) }
-      mlCtx.drawImage(videoEl, 0, 0, MW, MH)
+      mlCtx.drawImage(sourceEl, 0, 0, MW, MH)
       mlCtx.restore()
       mlCtx.filter = "none"
 
+      srcCtx.clearRect(0, 0, AW, AH)
       srcCtx.drawImage(mlCanvas, 0, 0, AW, AH)
       cachedFrameData = srcCtx.getImageData(0, 0, AW, AH).data
     }
@@ -722,10 +729,17 @@ export function createVisionML({ onStateChange } = {}) {
     return d
   }
 
-  function renderEffect(videoEl, opts = {}) {
+  function renderEffect(sourceEl, opts = {}) {
     const effectId = normalizeVisionMlEffect(opts.effectId)
     if (effectId === "none") return null
-    if (!videoEl || videoEl.readyState < 2 || !videoEl.videoWidth) return null
+    if (!sourceEl) return null
+    if (typeof HTMLVideoElement !== "undefined" && sourceEl instanceof HTMLVideoElement) {
+      if (sourceEl.readyState < 2 || !sourceEl.videoWidth) return null
+    } else {
+      const sw = sourceEl.naturalWidth || sourceEl.width || 0
+      const sh = sourceEl.naturalHeight || sourceEl.height || 0
+      if (!sw || !sh) return null
+    }
 
     ensureBuffers()
     if (!outCanvas || !outCtx) return null
@@ -740,10 +754,11 @@ export function createVisionML({ onStateChange } = {}) {
     const p2 = resolveParam(effectDef, 1, opts.p2)
     const p3 = resolveParam(effectDef, 2, opts.p3)
 
-    const d = analyzeVideoFrame(videoEl, {
+    const d = analyzeSourceFrame(sourceEl, {
       flipX: Boolean(opts.flipX),
       boostLight: Boolean(opts.boostLight),
       effectDef, p1, p2, now,
+      frameTag: opts.frameTag ?? null,
     })
     if (!d) return null
 

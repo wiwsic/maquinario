@@ -11,10 +11,9 @@
         { id: 'physarum', label: 'Three.js Physarum', shortLabel: 'PHYSARUM', accent: 'red', description: 'Simulação GPU multi-família Three.js + GLSL.' },
         { id: 'p5', label: 'p5.js v2.4.0', shortLabel: 'P5.JS', accent: 'purple', description: 'Sketches generativos Canvas com vj.param() e cc().' },
         { id: 'three', label: 'Three.js 3D', shortLabel: '3D', accent: 'blue', description: 'Cenas escultóricas e cinéticas 3D em Three.js + Post-FX.' },
-        { id: 'camera', label: 'Câmera ao Vivo (UVC)', shortLabel: 'CAMERA', accent: 'wine', description: 'Webcam ou placa de captura UVC + Post-FX.' },
-        { id: 'media', label: 'Mídia · Camadas', shortLabel: 'MÍDIA', accent: 'gold', description: 'Vídeos, imagens e GIFs empilhados com filtros e Post-FX.' },
+        { id: 'media', label: 'Camadas · Mídia & Câmera', shortLabel: 'CAMADAS', accent: 'gold', description: 'Câmeras UVC, Vídeos, GIFs, Imagens e Textos com ML e Post-FX.' },
       ]
-    ).filter((e: any) => SHOW_HYDRA_NODE || e.id !== 'hydra-node')
+    ).filter((e: any) => (SHOW_HYDRA_NODE || e.id !== 'hydra-node') && e.id !== 'camera')
   );
   let library = $derived(
     (st?.library || []).filter(
@@ -240,7 +239,7 @@
           placeholder="Filtrar cenas por nome, motor ou tag…"
         />
         <div class="filter-chips">
-          {#each ['all', 'hydra', 'physarum', 'p5', 'three', 'camera', 'media'] as f}
+          {#each ['all', 'hydra', 'physarum', 'p5', 'three', 'media'] as f}
             <button
               type="button"
               class="st-btn chip {filterEngine === f ? 'active' : ''}"

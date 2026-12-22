@@ -1193,6 +1193,15 @@ export async function mountMaquinarioStage({
           const isMaster = payload.scope === "global"
           const comp = isMaster ? stage.masterLayers : dk.layers
           comp.removeLayer(payload.id, isMaster ? "global" : "scene")
+          // Auto-release webcam hardware if no camera layers remain anywhere!
+          const anyCam = [
+            ...(stage.deckA.layers.getSnapshotState().scene || []),
+            ...(stage.deckB.layers.getSnapshotState().scene || []),
+            ...(stage.masterLayers.getSnapshotState().global || []),
+          ].some(l => l.kind === "camera")
+          if (!anyCam && stage.cameraAdapter && stage.cameraAdapter.ready) {
+            try { stage.cameraAdapter.stop() } catch {}
+          }
           emitState(true)
         }
         break
@@ -1216,6 +1225,29 @@ export async function mountMaquinarioStage({
         const isMaster = payload && payload.scope === "global"
         const comp = isMaster ? stage.masterLayers : dk.layers
         comp.clearLayers(isMaster ? "global" : "scene")
+        const anyCam = [
+          ...(stage.deckA.layers.getSnapshotState().scene || []),
+          ...(stage.deckB.layers.getSnapshotState().scene || []),
+          ...(stage.masterLayers.getSnapshotState().global || []),
+        ].some(l => l.kind === "camera")
+        if (!anyCam && stage.cameraAdapter && stage.cameraAdapter.ready) {
+          try { stage.cameraAdapter.stop() } catch {}
+        }
+        emitState(true)
+        break
+      }
+      case "masterClearAll": {
+        stage.masterLayers.clearLayers("global")
+        stage.masterLayers.setGlobalEnabled(false)
+        stage.setMasterFxEnabled(false)
+        const anyCam = [
+          ...(stage.deckA.layers.getSnapshotState().scene || []),
+          ...(stage.deckB.layers.getSnapshotState().scene || []),
+        ].some(l => l.kind === "camera")
+        if (!anyCam && stage.cameraAdapter && stage.cameraAdapter.ready) {
+          try { stage.cameraAdapter.stop() } catch {}
+        }
+        toast("★ MASTER LIMPO (CAMADAS + FX DESLIGADOS)", "gold")
         emitState(true)
         break
       }
@@ -1329,6 +1361,13 @@ export async function mountMaquinarioStage({
           })
         }
         emitState(true)
+        break
+      case "cameraStop":
+        if (stage.cameraAdapter && typeof stage.cameraAdapter.stop === "function") {
+          stage.cameraAdapter.stop()
+          toast("CÂMERA DESLIGADA", "gold")
+          emitState(true)
+        }
         break
       case "cameraSetMl":
         if (stage.cameraAdapter && typeof stage.cameraAdapter.setMlConfig === "function") {
