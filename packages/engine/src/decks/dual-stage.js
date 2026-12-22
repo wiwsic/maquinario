@@ -17,6 +17,7 @@ import { createBpmClock } from "../bpm-clock.js"
 import { createCameraAdapter } from "../sources/camera-adapter.js"
 import { createPerfMonitor } from "../core/perf-monitor.js"
 import { createLayerCompositor } from "../core/layer-compositor.js"
+import { createVisionML } from "../core/vision-ml.js"
 import { createSignalBus } from "../signal-bus.js"
 import { detectHalfFloatSupport, createPipelineRenderTarget, estimateRenderTargetsVramMb } from "./hdr-targets.js"
 import { createDeckMixer, MIXER_TRANSITIONS } from "./deck-mixer.js"
@@ -85,9 +86,15 @@ export function createDualStage({
   const audioHub = createAudioHub()
   const bpmClock = createBpmClock()
   const perfMonitor = createPerfMonitor({ windowMs: 1000 })
-  const masterSignalBus = createSignalBus({ audioHub, bpmClock })
+  const visionML = createVisionML()
+  const masterSignalBus = createSignalBus({
+    audioHub,
+    bpmClock,
+    getVisionSignal: id => visionML.getSignal(id),
+  })
   const cameraAdapter = createCameraAdapter({
     signalBus: masterSignalBus,
+    visionML,
     getDimensions: () => ({ w: pgmWidth, h: pgmHeight }),
     rendererDomElement: renderer.domElement,
     isDirectAllowed: () => false,
@@ -110,6 +117,7 @@ export function createDualStage({
     audioHub,
     bpmClock,
     cameraAdapter,
+    visionML,
     loadScriptOnce,
     resolvePresetUrl,
     resolveAssetUrl,
@@ -125,6 +133,7 @@ export function createDualStage({
     audioHub,
     bpmClock,
     cameraAdapter,
+    visionML,
     loadScriptOnce,
     resolvePresetUrl,
     resolveAssetUrl,
@@ -141,6 +150,7 @@ export function createDualStage({
     renderer,
     signalBus: masterSignalBus,
     cameraAdapter,
+    visionML,
     resolveAssetUrl,
   })
 
@@ -419,6 +429,7 @@ export function createDualStage({
     mixer.dispose()
     masterFx.dispose()
     masterLayers.dispose()
+    visionML.dispose()
     mixedRT.dispose()
     masterFxRT.dispose()
     frozenRT.dispose()
@@ -443,6 +454,7 @@ export function createDualStage({
     audioHub,
     bpmClock,
     cameraAdapter,
+    visionML,
     perfMonitor,
     getDeck,
     setEditTarget,

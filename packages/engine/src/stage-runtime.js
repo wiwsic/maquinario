@@ -15,6 +15,7 @@
 import { createDualStage } from "./decks/dual-stage.js"
 import { createSceneStore, CURATED_SHOW_COLLECTIONS } from "./core/scene-store.js"
 import { listEngines } from "./core/engine-registry.js"
+import { VISION_ML_EFFECTS } from "./core/vision-ml.js"
 import {
   createScene,
   cloneSceneAsCopy,
@@ -470,11 +471,17 @@ export async function mountMaquinarioStage({
         devices: cameraDevices,
         activeDeviceId: activeCameraDeviceId,
         active: Boolean(stage.cameraAdapter && stage.cameraAdapter.ready),
+        mlConfig: stage.cameraAdapter ? stage.cameraAdapter.mlConfig : { effectId: "none" },
       },
       cameras: {
         devices: cameraDevices,
         activeDeviceId: activeCameraDeviceId,
         active: Boolean(stage.cameraAdapter && stage.cameraAdapter.ready),
+        mlConfig: stage.cameraAdapter ? stage.cameraAdapter.mlConfig : { effectId: "none" },
+      },
+      visionML: {
+        ...(stage.visionML ? stage.visionML.getTelemetry() : { active: false, activeEffect: "none", boostLight: false, models: {}, signals: {} }),
+        effects: VISION_ML_EFFECTS,
       },
       audio: {
         active: Boolean(ah && ah.enabled),
@@ -1322,6 +1329,18 @@ export async function mountMaquinarioStage({
           })
         }
         emitState(true)
+        break
+      case "cameraSetMl":
+        if (stage.cameraAdapter && typeof stage.cameraAdapter.setMlConfig === "function") {
+          stage.cameraAdapter.setMlConfig(payload || {})
+          emitState(true)
+        }
+        break
+      case "visionMLSetBoost":
+        if (stage.visionML) {
+          stage.visionML.setBoostLight(Boolean(payload))
+          emitState(true)
+        }
         break
 
       // ─── AudioHub 5-Band FFT + Mesa de Som Focusrite ──────────────────────

@@ -35,6 +35,7 @@ export function createDeckEngine({
   audioHub = null,
   bpmClock = null,
   cameraAdapter = null,
+  visionML = null,
   loadScriptOnce = null,
   resolvePresetUrl = p => p,
   resolveAssetUrl = u => u,
@@ -47,12 +48,17 @@ export function createDeckEngine({
   let slotId = id === "B" ? "B" : "A"
 
   // Isolated per-deck SignalBus, PostFxRunner (16-bit), CC table and Scene LayerCompositor
-  const signalBus = createSignalBus({ audioHub, bpmClock })
+  const signalBus = createSignalBus({
+    audioHub,
+    bpmClock,
+    getVisionSignal: visionML ? id => visionML.getSignal(id) : null,
+  })
   const postFx = createPostFxRunner({ halfFloat, keyPrefix: "fx" })
   const layers = createLayerCompositor({
     renderer,
     signalBus,
     cameraAdapter,
+    visionML,
     resolveAssetUrl,
   })
   const physarum = createPhysarumRunner({ signalBus, halfFloat })

@@ -31,6 +31,14 @@ export const SIGNAL_SOURCES = [
   { id: "lfo_sin",     label: "LFO: Seno (Hz)" },
   { id: "lfo_tri",     label: "LFO: Triângulo (Hz)" },
   { id: "lfo_pulse",   label: "LFO: Pulso (Hz)" },
+  { id: "ml_motion",    label: "Visão ML: Movimento" },
+  { id: "ml_body",      label: "Visão ML: Presença Corpo" },
+  { id: "ml_spread",    label: "Visão ML: Abertura Braços" },
+  { id: "ml_pinch_l",   label: "Visão ML: Pinça Mão 1" },
+  { id: "ml_pinch_r",   label: "Visão ML: Pinça Mão 2" },
+  { id: "ml_hand_dist", label: "Visão ML: Dist. 2 Mãos" },
+  { id: "ml_mouth",     label: "Visão ML: Boca / Grito" },
+  { id: "ml_blink",     label: "Visão ML: Piscada" },
   { id: "manual",      label: "Manual (Fixo)" },
 ]
 
@@ -91,7 +99,7 @@ function safePersistAllSavedScopes(store) {
   } catch {}
 }
 
-export function createSignalBus({ audioHub, bpmClock, getMidiApply, getMidiGet, getMidiRange } = {}) {
+export function createSignalBus({ audioHub, bpmClock, getVisionSignal, getMidiApply, getMidiGet, getMidiRange } = {}) {
   const midiCCValues = new Float32Array(128) // normalized 0..1
   let savedScopes = safeLoadAllSavedScopes()
   let currentScope = "global"
@@ -260,6 +268,15 @@ export function createSignalBus({ audioHub, bpmClock, getMidiApply, getMidiGet, 
         const p = (elapsedSec * hz) % 1
         return p < 0.2 ? 1 : 0
       }
+      case "ml_motion":
+      case "ml_body":
+      case "ml_spread":
+      case "ml_pinch_l":
+      case "ml_pinch_r":
+      case "ml_hand_dist":
+      case "ml_mouth":
+      case "ml_blink":
+        return typeof getVisionSignal === "function" ? (Number(getVisionSignal(cfg.source)) || 0) : 0
       case "manual":
         return Math.max(0, Math.min(1, Number(cfg.manualValue) || 0))
       default:

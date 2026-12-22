@@ -9,6 +9,7 @@
 //   - Fallback limpo caso nenhuma câmera esteja conectada (nunca derruba o show).
 // ═══════════════════════════════════════════════════════════════════════════
 import * as THREE from "three"
+import { normalizeVisionMlEffect } from "../core/vision-ml.js"
 
 export const CAMERA_STYLES = [
   { id: "pelicula-bw", label: "Película P&B (Alto Contraste)" },
@@ -26,6 +27,7 @@ export function isVirtualCameraLabel(label) {
 
 export function createCameraAdapter({
   signalBus,
+  visionML = null,
   getDimensions,
   rendererDomElement,
   isDirectAllowed,
@@ -40,6 +42,7 @@ export function createCameraAdapter({
   let devices = []
   let activeDeviceId = ""
   let styleId = "pelicula-bw"
+  let mlConfig = { effectId: "none", p1: null, p2: null, p3: null, boostLight: false, flipX: true }
   let status = "off"
   let switcherSlots = [] // Array<{ deviceId: string, label: string }> (up to 9, mapped to keys 1..9)
   let switcherInitialized = false
@@ -424,6 +427,18 @@ export function createCameraAdapter({
     if (CAMERA_STYLES.some(x => x.id === s)) styleId = s
   }
 
+  function setMlConfig(patch = {}) {
+    if (!patch || typeof patch !== "object") return mlConfig
+    if (patch.effectId !== undefined) mlConfig.effectId = normalizeVisionMlEffect(patch.effectId)
+    if (patch.p1 !== undefined) mlConfig.p1 = patch.p1 === null ? null : Number(patch.p1)
+    if (patch.p2 !== undefined) mlConfig.p2 = patch.p2 === null ? null : Number(patch.p2)
+    if (patch.p3 !== undefined) mlConfig.p3 = patch.p3 === null ? null : Number(patch.p3)
+    if (patch.boostLight !== undefined) mlConfig.boostLight = Boolean(patch.boostLight)
+    if (patch.flipX !== undefined) mlConfig.flipX = Boolean(patch.flipX)
+    lastDrawSig = ""
+    return { ...mlConfig }
+  }
+
   function resize(w, h) {
     if (!canvas) return
     const nw = Math.max(64, Math.round(w || 640))
@@ -475,28 +490,50 @@ export function createCameraAdapter({
       const frameTag = typeof videoEl.requestVideoFrameCallback === "function"
         ? videoFrameSeq
         : Math.round((videoEl.currentTime || 0) * 1000)
-      const sig = `${frameTag}|${w}x${h}|${styleId}|${zoom.toFixed(3)}|${filterStr}`
-
-      // Skip redundant CPU 2D redraw + GPU texture upload when the camera has not delivered a new frame
-      if (sig !== lastDrawSig) {
-        lastDrawSig = sig
-        const vw = videoEl.videoWidth || w
-        const vh = videoEl.videoHeight || h
-        const baseScale = Math.max(w / vw, h / vh) * zoom
-        const dw = vw * baseScale
-        const dh = vh * baseScale
-        const dx = (w - dw) * 0.5
-        const dy = (h - dh) * 0.5
-
-        if (filterStr !== "none") {
-          ctx.save()
-          ctx.filter = filterStr
-          ctx.drawImage(videoEl, dx, dy, dw, dh)
-          ctx.restore()
-        } else {
-          ctx.drawImage(videoEl, dx, dy, dw, dh)
+      const mlActive = mlConfig.effectId && mlConfig.effectId !== "none" && visionML && typeof visionML.renderEffect === "function"
+      if (mlActive) {
+        const mlOut = visionML.renderEffect(videoEl, {
+          effectId: mlConfig.effectId,
+          flipX: mlConfig.flipX,
+          boostLight: mlConfig.boostLight,
+          p1: mlConfig.p1,
+          p2: mlConfig.p2,
+          p3: mlConfig.p3,
+        })
+        if (mlOut) {
+          lastDrawSig = ""
+          ctx.fillStyle = "#08090d"
+          ctx.fillRect(0, 0, w, h)
+          const baseScale = Math.max(w / mlOut.width, h / mlOut.height) * zoom
+          const dw = mlOut.width * baseScale
+          const dh = mlOut.height * baseScale
+          ctx.drawImage(mlOut, (w - dw) * 0.5, (h - dh) * 0.5, dw, dh)
+          if (texture) texture.needsUpdate = true
         }
-        if (texture) texture.needsUpdate = true
+      } else {
+        const sig = `${frameTag}|${w}x${h}|${styleId}|${zoom.toFixed(3)}|${filterStr}`
+
+        // Skip redundant CPU 2D redraw + GPU texture upload when the camera has not delivered a new frame
+        if (sig !== lastDrawSig) {
+          lastDrawSig = sig
+          const vw = videoEl.videoWidth || w
+          const vh = videoEl.videoHeight || h
+          const baseScale = Math.max(w / vw, h / vh) * zoom
+          const dw = vw * baseScale
+          const dh = vh * baseScale
+          const dx = (w - dw) * 0.5
+          const dy = (h - dh) * 0.5
+
+          if (filterStr !== "none") {
+            ctx.save()
+            ctx.filter = filterStr
+            ctx.drawImage(videoEl, dx, dy, dw, dh)
+            ctx.restore()
+          } else {
+            ctx.drawImage(videoEl, dx, dy, dw, dh)
+          }
+          if (texture) texture.needsUpdate = true
+        }
       }
     } else {
       const diagSig = `diag|${w}x${h}|${status}`
@@ -538,6 +575,7 @@ export function createCameraAdapter({
     get devices() { return devices },
     get activeDeviceId() { return activeDeviceId },
     get styleId() { return styleId },
+    get mlConfig() { return { ...mlConfig } },
     get status() { return status },
     get switcherSlots() { return getSwitcherSlotsState() },
     get globalHotkeys() { return globalHotkeys },
@@ -545,6 +583,7 @@ export function createCameraAdapter({
     start,
     stop: stopStream,
     setStyle,
+    setMlConfig,
     declareParams,
     setSwitcherSlots,
     toggleSwitcherDevice,

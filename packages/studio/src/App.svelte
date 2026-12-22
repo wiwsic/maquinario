@@ -687,17 +687,66 @@
     <button
       type="button"
       class="mq-btn gold-active"
-      onclick={() => send('layerAdd', { scope: 'scene', layer: { kind: 'camera', name: 'Câmera Ao Vivo', visible: true, opacity: 1, flipX: false } })}
+      onclick={() => send('layerAdd', { scope: 'scene', layer: { kind: 'camera', name: 'Câmera Ao Vivo', visible: true, opacity: 1, flipX: true, mlEffect: 'none' } })}
     >+ Adicionar Camada de Câmera no Deck {editTarget}</button>
+
+    <!-- Machine Learning · Cena de Câmera & Status dos Modelos -->
+    <div style="border-top:1px solid var(--line); padding-top:8px; margin-top:4px; display:flex; flex-direction:column; gap:6px;">
+      <div class="mq-row" style="justify-content:space-between;">
+        <span class="st-mono" style="font-size:10px; color:var(--gold); text-transform:uppercase; letter-spacing:0.06em;">🧠 Machine Learning · Câmera (18 Efeitos)</span>
+        <button
+          type="button"
+          class="mq-btn mini {st?.visionML?.boostLight ? 'gold-active' : ''}"
+          onclick={() => send('visionMLSetBoost', !st?.visionML?.boostLight)}
+          title="Clarear a imagem antes da IA em palcos escuros"
+        >☀️ Auto-Luz {st?.visionML?.boostLight ? 'ON' : 'OFF'}</button>
+      </div>
+      <div class="mq-row">
+        <select
+          class="mq-select"
+          style="flex:1;"
+          value={st?.camera?.mlConfig?.effectId || 'none'}
+          onchange={(e) => send('cameraSetMl', { effectId: (e.currentTarget as HTMLSelectElement).value })}
+          title="Efeito ML direto para cenas do motor + CÂMERA (para camadas de câmera, use o botão 🧠 na camada)"
+        >
+          {#each st?.visionML?.effects || [] as eff (eff.id)}
+            <option value={eff.id}>{eff.id === 'none' ? `Motor Câmera: ${eff.name}` : `${eff.num} · ${eff.name}`}</option>
+          {/each}
+        </select>
+        <button
+          type="button"
+          class="mq-btn mini"
+          onclick={() => send('layerAdd', { scope: 'scene', layer: { kind: 'camera', name: 'Câmera ML', visible: true, opacity: 1, flipX: true, blendMode: 'normal', mlEffect: 'ml-01-body-aura' } })}
+          title="Adiciona uma camada de câmera já com Recorte de Corpo Aura ativo"
+        >+ Camada ML</button>
+      </div>
+      <div class="mq-row" style="flex-wrap:wrap; gap:4px;">
+        {#each ['seg', 'pose', 'hand', 'coco', 'face'] as mk}
+          {@const ms = st?.visionML?.models?.[mk] || 'idle'}
+          <span class="st-pill {ms === 'ok' ? 'ok' : ''}" style="font-size:9.5px; padding:2px 6px;">
+            {mk.toUpperCase()}: {ms === 'ok' ? '● ON' : ms === 'loading' ? '⏳' : ms === 'err' ? '✕' : '○'}
+          </span>
+        {/each}
+      </div>
+      {#if st?.visionML?.active}
+        <div class="mq-row" style="gap:6px; font-size:10px;" title="Sinais ML ao vivo disponíveis no Click-to-Modulate">
+          <span class="st-mono st-muted">MOV {Math.round((st?.visionML?.signals?.ml_motion || 0) * 100)}%</span>
+          <span class="st-mono st-muted">CORPO {Math.round((st?.visionML?.signals?.ml_body || 0) * 100)}%</span>
+          <span class="st-mono st-muted">PINCH {Math.round((st?.visionML?.signals?.ml_pinch_l || 0) * 100)}%</span>
+          <span class="st-mono st-muted">BOCA {Math.round((st?.visionML?.signals?.ml_mouth || 0) * 100)}%</span>
+        </div>
+      {/if}
+    </div>
+
     <a
       href="/curadoria-ml-final.html"
       target="_blank"
       rel="noopener"
-      class="st-btn gold-accent"
+      class="st-btn"
       style="text-align:center;"
-    >🧠 Abrir Curadoria ML Definitiva (19 Labs · Câmera Real) ↗</a>
+    >🧪 Abrir Laboratório ML (19 Labs em Tela Cheia) ↗</a>
     <div class="st-muted">
-      Cada camada de câmera tem seu próprio botão <strong>⇄ Espelhar</strong>, blend mode, warp e chroma/luma key. Clique em <strong>✥ Preview</strong> para posicionar diretamente no monitor do Deck {editTarget}.
+      Em cada camada de câmera, clique em <strong>🧠</strong> para escolher um dos <strong>18 efeitos ML</strong> com 3 sliders ao vivo, ou clique em qualquer knob do Maquinário para modular via <strong>Visão / ML</strong>.
     </div>
 
   {:else if panelId === 'master_tpl'}

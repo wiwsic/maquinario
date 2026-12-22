@@ -14,6 +14,8 @@ import { createPostFxStack } from "../packages/engine/src/core/postfx-stack.js"
 import { LAYER_TEXT_FONTS, normalizeUnifiedLayer } from "../packages/engine/src/core/layer-compositor.js"
 import { PHYSARUM_V2_LIST, createPhysarumAutoAgents } from "../packages/engine/src/core/physarum-auto-agents.js"
 import { CURATED_SHOW_COLLECTIONS } from "../packages/engine/src/core/scene-store.js"
+import { VISION_ML_EFFECTS, createVisionML, normalizeVisionMlEffect } from "../packages/engine/src/core/vision-ml.js"
+import { SIGNAL_SOURCES, createSignalBus } from "../packages/engine/src/signal-bus.js"
 import { startMaquinarioServer } from "../apps/web/server.mjs"
 
 const __dirname = resolve(fileURLToPath(import.meta.url), "..")
@@ -89,6 +91,39 @@ await test("23 Fontes Tipográficas + PHYSARIUM-v2 (10 ecossistemas) + Curated C
   const prof = agents.activate("duelo-carmesim")
   assert.equal(prof.id, "duelo-carmesim")
   assert.equal(declared.size, 8)
+})
+
+await test("VisionML Engine (18 efeitos curados + persistência em camadas + 8 sinais ML no SignalBus)", () => {
+  // none + 18 approved effects = 19 entries
+  assert.equal(VISION_ML_EFFECTS.length, 19)
+  assert.equal(normalizeVisionMlEffect("ml-01-body-aura"), "ml-01-body-aura")
+  assert.equal(normalizeVisionMlEffect("ml-19-gesture-triggers"), "none")
+  assert.equal(normalizeVisionMlEffect("invalid-id"), "none")
+
+  const camLyr = normalizeUnifiedLayer({
+    kind: "camera",
+    mlEffect: "ml-new-01-topo-ripples",
+    mlP1: 6,
+    mlBoostLight: true,
+  })
+  assert.equal(camLyr.mlEffect, "ml-new-01-topo-ripples")
+  assert.equal(camLyr.mlP1, 6)
+  assert.equal(camLyr.mlBoostLight, true)
+
+  const mlSources = SIGNAL_SOURCES.filter(s => s.id.startsWith("ml_"))
+  assert.equal(mlSources.length, 8)
+
+  const vml = createVisionML()
+  const tel = vml.getTelemetry()
+  assert.equal(tel.active, false)
+  assert.equal(tel.models.seg, "idle") // strictly lazy: 0 models loaded until activated!
+
+  const bus = createSignalBus({ getVisionSignal: id => (id === "ml_mouth" ? 0.8 : 0) })
+  bus.setParamMod("fx:amount", { source: "ml_mouth", amount: 1.0, smooth: 0, curve: "linear" })
+  bus.tick(16.67)
+  const mod = bus.getAllParamMods()["fx:amount"]
+  assert.ok(mod && mod.norm > 0.7, `Esperava sinal ml_mouth > 0.7, recebeu ${mod?.norm}`)
+  vml.dispose()
 })
 
 await test("Builds de produção existem (engine ESM + console Svelte 5)", () => {

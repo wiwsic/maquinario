@@ -28,6 +28,8 @@
   let globalEnabled = $derived(layersState?.globalEnabled !== false);
   let paramMods = $derived(st?.paramMods || {});
   let cameraDevices = $derived(st?.camera?.devices || []);
+  let mlEffects = $derived(Array.isArray(st?.visionML?.effects) ? st.visionML.effects : []);
+  let mlModels = $derived(st?.visionML?.models || {});
 
   // Two explicit independent banks: Cena (belongs to active scene) vs ★ Master/Global (persists across scene changes)
   let bankState = $state<'scene' | 'global'>('scene');
@@ -145,7 +147,18 @@
     { id: 'dream', label: 'Suave',       patch: { brightness: 1.12, contrast: 0.88, saturation: 0.75, hue: 0, blur: 3.5, sepia: 0.15, invert: 0 } },
   ];
 
-  type DrawerType = 'mod' | 'transform' | 'filters' | 'text' | 'camera' | null;
+  type DrawerType = 'mod' | 'transform' | 'filters' | 'text' | 'camera' | 'ml' | null;
+
+  function mlEffectFor(id: string) {
+    return mlEffects.find((e: any) => e.id === id) || null;
+  }
+
+  function mlModelLabel(status: string | undefined) {
+    if (status === 'ok') return '✅ ATIVO';
+    if (status === 'loading') return '⏳ Carregando…';
+    if (status === 'err') return '✕ Erro';
+    return '○ Sob demanda';
+  }
 
   let fileInputEl = $state<HTMLInputElement | null>(null);
   let showAssets = $state(false);
@@ -977,6 +990,12 @@
             {:else if lyr.kind === 'camera'}
               <button
                 type="button"
+                class="st-btn mini-x {curDrawer === 'ml' ? 'active' : ''} {lyr.mlEffect && lyr.mlEffect !== 'none' ? 'has-fx-dot' : ''}"
+                onclick={() => toggleDrawer(lyr.id, 'ml')}
+                title={lyr.mlEffect && lyr.mlEffect !== 'none' ? `Machine Learning ativo (${lyr.mlEffect}) — clique para ajustar` : 'Machine Learning / Visão IA (18 efeitos ao vivo)'}
+              >🧠</button>
+              <button
+                type="button"
                 class="st-btn mini-x {curDrawer === 'camera' ? 'active' : ''}"
                 onclick={() => { toggleDrawer(lyr.id, 'camera'); stageBridge.send('cameraRefreshDevices'); }}
                 title="Selecionar dispositivo de câmera UVC"
@@ -1233,8 +1252,86 @@
                 >⇄ Espelhar Câmera: {lyr.flipX ? 'ON' : 'OFF'}</button>
               </div>
               <div class="mod-hint">
-                Status: <strong>{lyr.status || 'aguardando câmera'}</strong> · Experimente Blend <em>Difference</em> ou ⚡ <em>Warp / Luma Key</em> sobre o motor de baixo.
+                Status: <strong>{lyr.status || 'aguardando câmera'}</strong> · Clique em <strong>🧠</strong> para ligar os 18 efeitos de Machine Learning, ou use Blend <em>Screen</em> / ⚡ <em>Warp</em>.
               </div>
+            </div>
+
+          <!-- Drawer 3B: Machine Learning / Vision AI (18 Curated Effects) -->
+          {:else if curDrawer === 'ml' && lyr.kind === 'camera'}
+            {@const activeMl = mlEffectFor(lyr.mlEffect || 'none')}
+            <div class="layer-adv" onclick={(e) => e.stopPropagation()}>
+              <div class="lyr-adv-row">
+                <span class="st-muted">ML IA</span>
+                <select
+                  class="st-select"
+                  style="flex:1; font-size:11px; padding:3px 6px"
+                  value={lyr.mlEffect || 'none'}
+                  onchange={(e) => {
+                    const nextId = (e.currentTarget as HTMLSelectElement).value;
+                    updateLayer(lyr.id, { mlEffect: nextId, mlP1: null, mlP2: null, mlP3: null });
+                  }}
+                >
+                  {#each mlEffects as eff (eff.id)}
+                    <option value={eff.id}>
+                      {eff.id === 'none' ? eff.name : `${eff.num} · ${eff.name}`}
+                    </option>
+                  {/each}
+                </select>
+              </div>
+              <div class="lyr-adv-row" style="gap:6px;">
+                <button
+                  type="button"
+                  class="st-btn mini-btn {lyr.mlBoostLight ? 'active has-fx-dot' : ''}"
+                  style="flex:1"
+                  onclick={() => updateLayer(lyr.id, { mlBoostLight: !lyr.mlBoostLight })}
+                  title="Clareia o vídeo antes de enviar à rede neural (essencial em palco/quarto escuro)"
+                >☀️ Auto-Luz IA: {lyr.mlBoostLight ? 'ON' : 'OFF'}</button>
+                {#if lyr.mlEffect && lyr.mlEffect !== 'none'}
+                  <button
+                    type="button"
+                    class="st-btn mini-btn"
+                    onclick={() => updateLayer(lyr.id, { mlEffect: 'none', mlP1: null, mlP2: null, mlP3: null })}
+                    title="Desligar Machine Learning nesta camada (0ms CPU/GPU)"
+                  >✕ Off</button>
+                {/if}
+              </div>
+
+              {#if activeMl && activeMl.id !== 'none'}
+                {#if activeMl.need && activeMl.need.length > 0}
+                  <div class="st-row" style="gap:5px; flex-wrap:wrap;">
+                    {#each activeMl.need as mKey}
+                      <span class="st-pill {mlModels[mKey] === 'ok' ? 'ok' : ''}" style="font-size:10px; padding:2px 6px;">
+                        {mKey.toUpperCase()}: {mlModelLabel(mlModels[mKey])}
+                      </span>
+                    {/each}
+                  </div>
+                {/if}
+                {#each activeMl.params || [] as mp, pi}
+                  {@const propKey = pi === 0 ? 'mlP1' : pi === 1 ? 'mlP2' : 'mlP3'}
+                  {@const curVal = lyr[propKey] !== null && lyr[propKey] !== undefined ? Number(lyr[propKey]) : mp.val}
+                  <div class="lyr-adv-row">
+                    <span class="st-muted" style="min-width:74px;">{mp.label}</span>
+                    <input
+                      type="range"
+                      class="st-range"
+                      min={mp.min}
+                      max={mp.max}
+                      step={mp.step}
+                      value={curVal}
+                      oninput={(e) => updateLayer(lyr.id, { [propKey]: parseFloat((e.currentTarget as HTMLInputElement).value) })}
+                      ondblclick={() => updateLayer(lyr.id, { [propKey]: mp.val })}
+                    />
+                    <span class="st-mono st-muted">{Number(curVal).toFixed(mp.step < 1 ? 2 : 0)}</span>
+                  </div>
+                {/each}
+                <div class="mod-hint">
+                  Recortes e esqueletos saem com fundo transparente (alfa) para compor direto sobre Hydra, Physarum, p5.js ou 3D. Os 8 sinais ML também estão disponíveis no <strong>Click-to-Modulate</strong> de qualquer knob!
+                </div>
+              {:else}
+                <div class="mod-hint">
+                  Escolha um dos <strong>18 efeitos de Machine Learning</strong> acima — o modelo MediaPipe correspondente baixa sob demanda só quando ativado (zero peso quando desligado).
+                </div>
+              {/if}
             </div>
 
           <!-- Drawer 4: Color Filters -->

@@ -14,4 +14,5 @@ export { createLayerCompositor, LAYER_BLEND_MODES, LAYER_MODULATE_MODES, LAYER_T
 export { createPostFxStack } from "./core/postfx-stack.js"
 export { createPhysarumAutoAgents, PHYSARUM_V2_PROFILES, PHYSARUM_V2_LIST } from "./core/physarum-auto-agents.js"
 export { createPerfMonitor } from "./core/perf-monitor.js"
+export { createVisionML, VISION_ML_EFFECTS, VISION_ML_MAP, normalizeVisionMlEffect } from "./core/vision-ml.js"
 export { CURATED_POSTFX_SPECS, CURATED_POSTFX_IDS, createCuratedPostFX } from "./shaders/curated-postfx.js"

@@ -16,6 +16,7 @@
 //     (Warp/Displace, Máscara Luma, Recorte Escuro e Recorte Claro).
 // ═══════════════════════════════════════════════════════════════════════════
 import * as THREE from "three"
+import { normalizeVisionMlEffect } from "./vision-ml.js"
 import { buildLayerCssFilter, detectMediaKind } from "../sources/media-adapter.js"
 import { TEXT_STYLES, TEXT_COLORS, TEXT_ANIMS } from "../text-overlay.js"
 
@@ -159,8 +160,13 @@ export function normalizeUnifiedLayer(raw = {}, idx = 0) {
     blur: clampNum(raw.blur, 0, 0, 20),
     invert: clampNum(raw.invert, 0, 0, 1),
     sepia: clampNum(raw.sepia, 0, 0, 1),
-    // Camera-specific
+    // Camera-specific + Machine Learning (100% lazy; neutral "none" by default)
     cameraDeviceId: String(raw.cameraDeviceId || ""),
+    mlEffect: normalizeVisionMlEffect(raw.mlEffect),
+    mlP1: raw.mlP1 !== undefined && raw.mlP1 !== null && raw.mlP1 !== "" ? Number(raw.mlP1) : null,
+    mlP2: raw.mlP2 !== undefined && raw.mlP2 !== null && raw.mlP2 !== "" ? Number(raw.mlP2) : null,
+    mlP3: raw.mlP3 !== undefined && raw.mlP3 !== null && raw.mlP3 !== "" ? Number(raw.mlP3) : null,
+    mlBoostLight: Boolean(raw.mlBoostLight),
     // Text-specific
     text: String(raw.text !== undefined ? raw.text : (kind === "text" ? "APOFENIA" : "")),
     textFont: VALID_TEXT_FONTS.has(raw.textFont) ? raw.textFont : "auto",
@@ -266,6 +272,7 @@ export function createLayerCompositor({
   renderer = null,
   signalBus = null,
   cameraAdapter = null,
+  visionML = null,
   getDimensions = () => ({ w: 1280, h: 720 }),
   resolveUrl = s => s,
   onStateChange = null,
@@ -914,6 +921,28 @@ export function createLayerCompositor({
       const camFrameTag = typeof vid.requestVideoFrameCallback === "function"
         ? vid._apfFrameSeq
         : Math.round((vid.currentTime || 0) * 1000)
+
+      // Machine Learning Vision Pipeline (100% zero-overhead when mlEffect === "none")
+      const mlId = layer.mlEffect && layer.mlEffect !== "none" ? layer.mlEffect : "none"
+      if (mlId !== "none" && visionML && typeof visionML.renderEffect === "function") {
+        const mlOut = visionML.renderEffect(vid, {
+          effectId: mlId,
+          flipX: Boolean(layer.flipX),
+          boostLight: Boolean(layer.mlBoostLight),
+          p1: layer.mlP1,
+          p2: layer.mlP2,
+          p3: layer.mlP3,
+        })
+        if (mlOut) {
+          rt.lastDrawSig = ""
+          ctx.clearRect(0, 0, w, h)
+          // flipX already applied BEFORE MediaPipe so HUD badges & landmarks stay crisp and readable
+          drawMediaSourceOnCanvas(ctx, w, h, { ...layer, flipX: false }, mlOut, mlOut.width, mlOut.height, effScale)
+          rt.texture.needsUpdate = true
+          return rt.texture
+        }
+      }
+
       const camSig = `c|${camFrameTag}|${w}x${h}|${effScale.toFixed(3)}|${layer.x}|${layer.y}|${layer.rotation}|${layer.flipX ? 1 : 0}|${layer.flipY ? 1 : 0}|${layer.fit}|${buildLayerCssFilter(layer, 1, 1, 1)}`
       if (rt.lastDrawSig === camSig && rt.texture) return rt.texture
       rt.lastDrawSig = camSig

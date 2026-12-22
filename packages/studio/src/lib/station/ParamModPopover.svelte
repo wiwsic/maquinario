@@ -21,6 +21,17 @@
     { id: 'lfo_tri',     short: 'TRI',  label: 'LFO Tri' },
   ];
 
+  const ML_SOURCES = [
+    { id: 'ml_motion',    short: 'MOV',    label: 'Movimento Cam' },
+    { id: 'ml_body',      short: 'CORPO',  label: 'Presença Corpo' },
+    { id: 'ml_spread',    short: 'BRAÇOS', label: 'Abertura Pose' },
+    { id: 'ml_pinch_l',   short: 'PINCH1', label: 'Pinça Mão 1' },
+    { id: 'ml_pinch_r',   short: 'PINCH2', label: 'Pinça Mão 2' },
+    { id: 'ml_hand_dist', short: 'MÃOS',   label: 'Dist. 2 Mãos' },
+    { id: 'ml_mouth',     short: 'BOCA',   label: 'Boca / Grito' },
+    { id: 'ml_blink',     short: 'PISCAR', label: 'Piscada Olhos' },
+  ];
+
   const CURVES = [
     { id: 'linear', label: 'Linear' },
     { id: 'exp',    label: 'Picos (x²)' },
@@ -132,6 +143,22 @@
       <div class="mod-sec-lbl">Ritmo &amp; LFO</div>
       <div class="mod-chip-grid">
         {#each RHYTHM_SOURCES as s}
+          <button
+            type="button"
+            class="mod-chip {curSource === s.id ? 'active' : ''}"
+            onclick={() => selectSource(s.id)}
+          >
+            <span class="mc-tag">{s.short}</span>
+            <span>{s.label}</span>
+          </button>
+        {/each}
+      </div>
+    </div>
+
+    <div class="mod-sec">
+      <div class="mod-sec-lbl">Visão / Machine Learning (Câmera ao Vivo)</div>
+      <div class="mod-chip-grid">
+        {#each ML_SOURCES as s}
           <button
             type="button"
             class="mod-chip {curSource === s.id ? 'active' : ''}"
