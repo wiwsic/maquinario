@@ -91,6 +91,7 @@ export function createScene(input = {}) {
       fxParams: renderIn.fxParams && typeof renderIn.fxParams === "object" ? deepClone(renderIn.fxParams) : {},
       fxColors: renderIn.fxColors && typeof renderIn.fxColors === "object" ? deepClone(renderIn.fxColors) : null,
       fxColorsByEffect: renderIn.fxColorsByEffect && typeof renderIn.fxColorsByEffect === "object" ? deepClone(renderIn.fxColorsByEffect) : null,
+      colorFilter: typeof renderIn.colorFilter === "string" ? renderIn.colorFilter : "off",
       sceneParams: renderIn.sceneParams && typeof renderIn.sceneParams === "object" ? deepClone(renderIn.sceneParams) : {},
       paramMods: renderIn.paramMods && typeof renderIn.paramMods === "object" ? deepClone(renderIn.paramMods) : {},
       followMasterFx: renderIn.followMasterFx !== false,

@@ -171,6 +171,7 @@ export async function mountMaquinarioStage({
       fxStack: stackSnap.layers || [],
       fxParams,
       fxColorsByEffect,
+      colorFilter: stage.masterFx.getColorFilter(),
       layers: stage.masterLayers.getSnapshotState().global || [],
       globalEnabled: stage.masterLayers.globalEnabled,
     }
@@ -191,6 +192,7 @@ export async function mountMaquinarioStage({
           if (fc && fc.accent) stage.masterFx.setColor(eid, "accent", fc.accent)
         }
       }
+      stage.masterFx.setColorFilter(typeof tpl.colorFilter === "string" ? tpl.colorFilter : "off")
       stage.setMasterFxEnabled(Boolean(tpl.fxEnabled && (tpl.fxStack || []).length > 0))
     }
     if (scope === "all" || scope === "layers") {
@@ -1023,6 +1025,10 @@ export async function mountMaquinarioStage({
           emitState(true)
         }
         break
+      case "setColorFilter":
+        dk.postFx.setColorFilter(typeof payload === "string" ? payload : payload?.filter || "off")
+        emitState(true)
+        break
       case "resetFxParams":
         dk.postFx.resetEffectParams(payload && payload.effect)
         emitState(true)
@@ -1073,12 +1079,17 @@ export async function mountMaquinarioStage({
           emitState(true)
         }
         break
+      case "masterSetColorFilter":
+        stage.masterFx.setColorFilter(typeof payload === "string" ? payload : payload?.filter || "off")
+        emitState(true)
+        break
       case "masterResetFxParams":
         stage.masterFx.resetEffectParams(payload && payload.effect)
         emitState(true)
         break
       case "masterAllOff":
         stage.masterFx.stack.clear()
+        stage.masterFx.setColorFilter("off")
         stage.setMasterFxEnabled(false)
         stage.masterLayers.setGlobalEnabled(false)
         activeMasterTemplateId = ""
@@ -1824,3 +1835,5 @@ export async function mountMaquinarioStage({
   }
   return handle
 }
+
+export { createPostFxRunner, ALL_POSTFX_OPTIONS, COLOR_FILTER_OPTIONS } from "./decks/postfx-runner.js"

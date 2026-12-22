@@ -17,6 +17,7 @@
     stageBridge,
     FX_CATALOG,
     FX_CATEGORIES,
+    COLOR_FILTERS,
     SIGNAL_SOURCES,
     SHADER_PALETTE_CATS,
     SHADER_COLOR_PRESETS,
@@ -691,7 +692,12 @@
         </div>
         <div class="mq-pal-swatches">
           {#each filteredPalettes as pal (pal.id)}
-            <button type="button" class="mq-pal-btn" onclick={() => applyPalette(pal, false)} title={pal.label}>
+            <button
+              type="button"
+              class="mq-pal-btn {activeDeck.fxColors.bg?.toLowerCase() === pal.bg.toLowerCase() && activeDeck.fxColors.fg?.toLowerCase() === pal.fg.toLowerCase() ? 'active' : ''}"
+              onclick={() => applyPalette(pal, false)}
+              title="{pal.label} ({pal.bg} · {pal.fg} · {pal.accent})"
+            >
               <span class="mq-pal-dots">
                 <i style="background:{pal.bg}"></i>
                 <i style="background:{pal.fg}"></i>
@@ -703,6 +709,25 @@
         </div>
       </div>
     {/if}
+
+    <!-- Filtro de Cor (1-clique P&B / Duotone — funciona em TODOS os Post-FX ou mesmo em NONE!) -->
+    <div class="mq-pal-box" style="gap:4px;">
+      <span class="st-mono" style="font-size:9.5px; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em;">FILTRO DE COR (DECK {editTarget})</span>
+      <div class="mq-row" style="gap:3px;">
+        {#each COLOR_FILTERS as cf (cf.id)}
+          <button
+            type="button"
+            class="mq-btn mini {(activeDeck?.colorFilter || 'off') === cf.id ? (editTarget === 'B' ? 'pvw-active' : 'pgm-active') : ''}"
+            onclick={() => send('setColorFilter', cf.id)}
+          >
+            {#if cf.id !== 'off'}
+              <i style="display:inline-block; width:7px; height:7px; border-radius:50%; background:{cf.dot}; margin-right:3px; vertical-align:middle;"></i>
+            {/if}
+            {cf.label}
+          </button>
+        {/each}
+      </div>
+    </div>
 
     {#if (activeDeck?.fxParams || []).length > 0}
       <div class="st-muted" style="font-size:10px;">Clique no nome do controle p/ ligar ao Som/BPM/LFO · <code>+CC</code> p/ MIDI Hardware</div>
@@ -1020,19 +1045,58 @@
     {#if st?.master?.fxColors}
       <div class="mq-pal-box">
         <div class="mq-row" style="justify-content:space-between;">
-          <span class="st-mono" style="font-size:10px; color:var(--gold);">★ CORES MASTER</span>
+          <span class="st-mono" style="font-size:10px; color:var(--gold);">★ CORES & PALETAS MASTER</span>
           <div class="mq-row" style="gap:3px;">
             <button type="button" class="mq-btn mini" onclick={() => swapBgFg(true)}>⇄ Inv</button>
             <button type="button" class="mq-btn mini" onclick={() => randomPalette(true)}>🎲 Paleta</button>
           </div>
         </div>
         <div class="mq-pal-pickers">
-          <label class="mq-color-chip"><input type="color" value={st.master.fxColors.bg} oninput={(e) => send('masterSetFxColor', { slot: 'bg', hex: (e.currentTarget as HTMLInputElement).value })} /><span>Fundo</span></label>
-          <label class="mq-color-chip"><input type="color" value={st.master.fxColors.fg} oninput={(e) => send('masterSetFxColor', { slot: 'fg', hex: (e.currentTarget as HTMLInputElement).value })} /><span>Principal</span></label>
-          <label class="mq-color-chip"><input type="color" value={st.master.fxColors.accent} oninput={(e) => send('masterSetFxColor', { slot: 'accent', hex: (e.currentTarget as HTMLInputElement).value })} /><span>Destaque</span></label>
+          <label class="mq-color-chip"><input type="color" value={st.master.fxColors.bg} oninput={(e) => send('masterSetFxColor', { slot: 'bg', hex: (e.currentTarget as HTMLInputElement).value })} /><span>{st.master.fxColors.labels?.bg || 'Fundo'}</span></label>
+          <label class="mq-color-chip"><input type="color" value={st.master.fxColors.fg} oninput={(e) => send('masterSetFxColor', { slot: 'fg', hex: (e.currentTarget as HTMLInputElement).value })} /><span>{st.master.fxColors.labels?.fg || 'Principal'}</span></label>
+          <label class="mq-color-chip"><input type="color" value={st.master.fxColors.accent} oninput={(e) => send('masterSetFxColor', { slot: 'accent', hex: (e.currentTarget as HTMLInputElement).value })} /><span>{st.master.fxColors.labels?.accent || 'Destaque'}</span></label>
+        </div>
+        <div class="mq-row" style="gap:3px;">
+          {#each SHADER_PALETTE_CATS as pc (pc.id)}
+            <button type="button" class="mq-btn mini {palCategory === pc.id ? 'gold-active' : ''}" onclick={() => (palCategory = pc.id)}>{pc.label}</button>
+          {/each}
+        </div>
+        <div class="mq-pal-swatches">
+          {#each filteredPalettes as pal (pal.id)}
+            <button
+              type="button"
+              class="mq-pal-btn {st.master.fxColors.bg?.toLowerCase() === pal.bg.toLowerCase() && st.master.fxColors.fg?.toLowerCase() === pal.fg.toLowerCase() ? 'active' : ''}"
+              onclick={() => applyPalette(pal, true)}
+              title="{pal.label} ({pal.bg} · {pal.fg} · {pal.accent})"
+            >
+              <span class="mq-pal-dots">
+                <i style="background:{pal.bg}"></i>
+                <i style="background:{pal.fg}"></i>
+                <i style="background:{pal.accent}"></i>
+              </span>
+              <span>{pal.label}</span>
+            </button>
+          {/each}
         </div>
       </div>
     {/if}
+    <div class="mq-pal-box" style="gap:4px;">
+      <span class="st-mono" style="font-size:9.5px; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em;">★ FILTRO DE COR MASTER</span>
+      <div class="mq-row" style="gap:3px;">
+        {#each COLOR_FILTERS as cf (cf.id)}
+          <button
+            type="button"
+            class="mq-btn mini {(st?.master?.colorFilter || 'off') === cf.id ? 'gold-active' : ''}"
+            onclick={() => send('masterSetColorFilter', cf.id)}
+          >
+            {#if cf.id !== 'off'}
+              <i style="display:inline-block; width:7px; height:7px; border-radius:50%; background:{cf.dot}; margin-right:3px; vertical-align:middle;"></i>
+            {/if}
+            {cf.label}
+          </button>
+        {/each}
+      </div>
+    </div>
     {#each st?.master?.fxParams || [] as p (p.key)}
       <div class="mq-param-row">
         <button type="button" class="mq-param-lbl {p.mod ? 'is-mod' : ''}" onclick={(e) => openModPopover(e, p.key, p.label)}>

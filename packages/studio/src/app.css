@@ -398,12 +398,13 @@ body.compact-mode .mq-decks-strip { padding: 4px 10px; gap: 6px; }
   background: var(--card); border: 1px solid var(--line); font-size: 10px; color: var(--muted);
 }
 .mq-color-chip input[type='color'] { width: 18px; height: 18px; border: none; padding: 0; background: transparent; cursor: pointer; }
-.mq-pal-swatches { display: flex; flex-wrap: wrap; gap: 4px; max-height: 76px; overflow-y: auto; }
+.mq-pal-swatches { display: flex; flex-wrap: wrap; gap: 4px; max-height: 112px; overflow-y: auto; }
 .mq-pal-btn {
   display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 4px;
   background: var(--card); border: 1px solid var(--line); color: var(--ink); font-size: 10px; cursor: pointer;
 }
 .mq-pal-btn:hover { border-color: var(--gold); }
+.mq-pal-btn.active { border-color: var(--gold); background: rgba(223, 176, 106, 0.16); color: var(--ink); }
 .mq-pal-dots { display: inline-flex; gap: 1px; }
 .mq-pal-dots i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.2); }
 

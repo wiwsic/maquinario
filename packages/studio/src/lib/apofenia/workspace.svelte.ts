@@ -48,7 +48,7 @@ export const DESK_DEFS: { id: DeskId; shortLabel: string; label: string }[] = [
 export const PANEL_DEFS: PanelMeta[] = [
   // Controles / Mixer A↔B
   { id: 'setlist',       idx: '01', label: 'Setlist · Cenas & Decks',      shortLabel: 'Setlist',     tab: 'controls', minW: 4, minH: 6, defaultW: 6,  defaultH: 15, showInDeckTab: true },
-  { id: 'fx',            idx: '02', label: 'Post-FX · 42 Shaders & Cores', shortLabel: 'Post-FX',     tab: 'controls', minW: 6, minH: 6, defaultW: 10, defaultH: 12, showInDeckTab: true },
+  { id: 'fx',            idx: '02', label: 'Post-FX · 43 Shaders & Paletas', shortLabel: 'Post-FX',     tab: 'controls', minW: 6, minH: 6, defaultW: 10, defaultH: 12, showInDeckTab: true },
   { id: 'params',        idx: '03', label: 'Variáveis & _cc da Cena',      shortLabel: 'Variáveis',   tab: 'controls', minW: 5, minH: 5, defaultW: 8,  defaultH: 12, showInDeckTab: true },
   { id: 'cues',          idx: '04', label: 'Modos / Cues da Cena',         shortLabel: 'Cues',        tab: 'controls', minW: 4, minH: 4, defaultW: 6,  defaultH: 8,  showInDeckTab: true },
   { id: 'vmidi',         idx: '05', label: 'Virtual MIDI · XY Morph Pad',  shortLabel: 'Virtual MIDI',tab: 'controls', minW: 6, minH: 6, defaultW: 12, defaultH: 11, showInDeckTab: true },

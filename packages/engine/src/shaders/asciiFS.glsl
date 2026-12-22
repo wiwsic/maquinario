@@ -22,6 +22,8 @@ uniform float uDensityChars;
 uniform float uTotalChars;
 uniform float uColorMode;
 uniform vec3 uMonoColor;
+uniform vec3 uBgColor;
+uniform vec3 uEdgeColor;
 uniform float uEdgeThreshold;
 uniform float uStratify;
 uniform float uBgPattern;
@@ -104,15 +106,15 @@ void main() {
   }
 
   vec3 fg = mix(uMonoColor, stratified, uColorMode);
-  if (isEdge) fg = mix(fg, vec3(1.0), uEdgeBoost * edgeStrength);
+  if (isEdge) fg = mix(fg, uEdgeColor, uEdgeBoost * edgeStrength);
 
   // Background pattern in off-pixels: a small dot every 4 px, tinted by
   // the source color. Subtle atmospheric depth instead of pure black.
-  vec3 bgFill = vec3(0.0);
+  vec3 bgFill = uBgColor;
   if (uBgPattern > 0.001) {
     vec2 mp = mod(px, 4.0);
     float dotMask = (mp.x < 1.0 && mp.y < 1.0) ? 1.0 : 0.0;
-    bgFill = srcColor * uBgPattern * dotMask;
+    bgFill = mix(uBgColor, srcColor * uBgPattern, dotMask);
   }
 
   vec3 outColor = on > 0.5 ? fg : bgFill;

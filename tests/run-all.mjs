@@ -65,15 +65,45 @@ await test("Mixer GPU A↔B: 8 transições Resolume + Auto-Fade cúbico suave",
   mixer.dispose()
 })
 
-await test("Catálogo Post-FX (35 curados + 6 clássicos = 42 opções) & PostFxStack isolado", () => {
+await test("Catálogo Post-FX (35 curados + 6 clássicos + Point Cloud TD = 43 opções), Paletas Universais & Filtro de Cor", async () => {
   assert.equal(CURATED_POSTFX_SPECS.length, 35)
-  const stackA = createPostFxStack({ validOptions: ["none", "ascii", "feedback", "sobel-topo"], maxLayers: 6 })
-  const stackB = createPostFxStack({ validOptions: ["none", "ascii", "feedback", "sobel-topo"], maxLayers: 6 })
+  const { createPostFxRunner, ALL_POSTFX_OPTIONS, COLOR_FILTER_OPTIONS } = await import("../apps/web/public/stage/maquinario-engine.js")
+  assert.equal(ALL_POSTFX_OPTIONS.length, 43)
+  assert.ok(ALL_POSTFX_OPTIONS.includes("pointcloud-td"))
+  assert.equal(COLOR_FILTER_OPTIONS.length, 10)
+
+  const runner = createPostFxRunner({ halfFloat: false, keyPrefix: "fx" })
+  // Point Cloud TD exposes 16 parameters + 3-color palette
+  runner.stack.replaceSelected("pointcloud-td")
+  const pcParams = runner.getParamsList("pointcloud-td")
+  assert.equal(pcParams.length, 16)
+  runner.setColor("pointcloud-td", "fg", "#78d5ff")
+  runner.setColor("pointcloud-td", "accent", "#ffb347")
+  assert.equal(runner.getColors("pointcloud-td").fg, "#78d5ff")
+  assert.equal(runner.getColors("pointcloud-td").accent, "#ffb347")
+
+  // Classic shaders (ascii, engrave, halftone, contours, relief, feedback) all support palettes!
+  for (const cid of ["engrave", "ascii", "halftone", "contours", "relief", "feedback"]) {
+    const c0 = runner.getColors(cid)
+    assert.ok(c0 && c0.bg && c0.fg, `Shader clássico ${cid} deveria expor fxColors`)
+    assert.equal(runner.setColor(cid, "fg", "#d9624c"), true)
+    assert.equal(runner.getColors(cid).fg, "#d9624c")
+  }
+
+  // Color filter
+  assert.equal(runner.setColorFilter("vermelho"), "vermelho")
+  assert.equal(runner.getColorFilter(), "vermelho")
+  runner.resetAllParams()
+  assert.equal(runner.getColorFilter(), "off")
+  runner.dispose()
+
+  const stackA = createPostFxStack({ validOptions: ["none", "ascii", "feedback", "sobel-topo", "pointcloud-td"], maxLayers: 6 })
+  const stackB = createPostFxStack({ validOptions: ["none", "ascii", "feedback", "sobel-topo", "pointcloud-td"], maxLayers: 6 })
   stackA.replaceSelected("feedback")
-  stackB.replaceSelected("ascii")
+  stackB.replaceSelected("pointcloud-td")
   stackB.add("sobel-topo")
   assert.deepEqual(stackA.getActivePasses(), ["feedback"])
-  assert.deepEqual(stackB.getActivePasses(), ["ascii", "sobel-topo"])
+  assert.deepEqual(stackB.getActivePasses(), ["pointcloud-td", "sobel-topo"])
 })
 
 await test("23 Fontes Tipográficas + PHYSARIUM-v2 (10 ecossistemas) + Curated Collections", () => {

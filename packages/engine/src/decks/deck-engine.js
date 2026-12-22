@@ -548,6 +548,7 @@ export function createDeckEngine({
         fxParams,
         fxColors: selCols ? { bg: selCols.bg, fg: selCols.fg, accent: selCols.accent } : null,
         fxColorsByEffect,
+        colorFilter: postFx.getColorFilter(),
         sceneParams,
         paramMods: signalBus.getAllParamMods(),
       },
@@ -577,6 +578,9 @@ export function createDeckEngine({
           if (render.fxColors.fg) postFx.setColor(eid, "fg", render.fxColors.fg)
           if (render.fxColors.accent) postFx.setColor(eid, "accent", render.fxColors.accent)
         }
+      }
+      if (typeof render.colorFilter === "string") {
+        postFx.setColorFilter(render.colorFilter)
       }
       if (render.sceneParams && typeof render.sceneParams === "object") {
         for (const [k, v] of Object.entries(render.sceneParams)) {
@@ -717,6 +721,7 @@ export function createDeckEngine({
       fxStack: postFx.stack.snapshot(),
       fxParams: postFx.getParamsList(null, signalBus),
       fxColors: postFx.getColors(),
+      colorFilter: postFx.getColorFilter(),
       sceneParams: signalBus.getSceneParamsList(),
       scriptCCs: getScriptCCsSnapshot(),
       scriptCCWoken,

@@ -3,7 +3,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 export { detectHalfFloatSupport, createPipelineRenderTarget, estimateRenderTargetsVramMb } from "./decks/hdr-targets.js"
 export { createDeckMixer, MIXER_TRANSITIONS, getTransitionIndex, normalizeTransitionId } from "./decks/deck-mixer.js"
-export { createPostFxRunner, CLASSIC_POSTFX_IDS, ALL_POSTFX_OPTIONS } from "./decks/postfx-runner.js"
+export { createPostFxRunner, CLASSIC_POSTFX_IDS, SPECIAL_POSTFX_IDS, ALL_POSTFX_OPTIONS, COLOR_FILTER_OPTIONS } from "./decks/postfx-runner.js"
 export { createPhysarumRunner } from "./decks/physarum-runner.js"
 export { createDeckEngine } from "./decks/deck-engine.js"
 export { createDualStage } from "./decks/dual-stage.js"

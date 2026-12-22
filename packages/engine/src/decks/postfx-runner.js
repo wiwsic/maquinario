@@ -10,11 +10,13 @@
 // ═══════════════════════════════════════════════════════════════════════════
 import * as THREE from "three"
 import { createCuratedPostFX, CURATED_POSTFX_IDS } from "../shaders/curated-postfx.js"
+import { createPointCloudTdPass } from "../shaders/pointcloud-td.js"
 import { createPostFxStack } from "../core/postfx-stack.js"
 import { createPipelineRenderTarget } from "./hdr-targets.js"
 
 import quadVS from "../shaders/quadVS.glsl"
 import copyFS from "../shaders/copyFS.glsl"
+import colorFS from "../shaders/colorFS.glsl"
 import engraveFS from "../shaders/engraveFS.glsl"
 import feedbackFS from "../shaders/feedbackFS.glsl"
 import asciiFS from "../shaders/asciiFS.glsl"
@@ -23,7 +25,30 @@ import contoursFS from "../shaders/contoursFS.glsl"
 import reliefFS from "../shaders/reliefFS.glsl"
 
 export const CLASSIC_POSTFX_IDS = ["engrave", "feedback", "ascii", "halftone", "contours", "relief"]
-export const ALL_POSTFX_OPTIONS = ["none", ...CLASSIC_POSTFX_IDS, ...CURATED_POSTFX_IDS]
+export const SPECIAL_POSTFX_IDS = ["pointcloud-td"]
+export const ALL_POSTFX_OPTIONS = ["none", ...CLASSIC_POSTFX_IDS, ...CURATED_POSTFX_IDS, ...SPECIAL_POSTFX_IDS]
+
+export const COLOR_FILTER_MAP = {
+  off:      null,
+  "p&b":    "#ffffff",
+  vermelho: "#ff3344",
+  laranja:  "#ff8828",
+  amarelo:  "#ffd24c",
+  verde:    "#44e08a",
+  ciano:    "#38d9f5",
+  azul:     "#5b8dff",
+  roxo:     "#b070ff",
+  rosa:     "#ff5aa5",
+}
+export const COLOR_FILTER_OPTIONS = Object.keys(COLOR_FILTER_MAP)
+
+function colorToHex(c) {
+  if (c && typeof c.getHexString === "function") return "#" + c.getHexString()
+  const r = Math.max(0, Math.min(255, Math.round((c?.r ?? c?.x ?? 0) * 255)))
+  const g = Math.max(0, Math.min(255, Math.round((c?.g ?? c?.y ?? 0) * 255)))
+  const b = Math.max(0, Math.min(255, Math.round((c?.b ?? c?.z ?? 0) * 255)))
+  return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)
+}
 
 function makeFSScene(mat) {
   const s = new THREE.Scene()
@@ -66,6 +91,7 @@ export function createPostFxRunner({ halfFloat = true, keyPrefix = "fx" } = {}) 
   const fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   const stack = createPostFxStack({ validOptions: ALL_POSTFX_OPTIONS, maxLayers: 6 })
   const curated = createCuratedPostFX(THREE, quadVS, makeFSScene, keyPrefix)
+  const pointCloudTd = createPointCloudTdPass(keyPrefix)
 
   // Copy pass
   const copyMat = new THREE.ShaderMaterial({
@@ -76,6 +102,56 @@ export function createPostFxRunner({ halfFloat = true, keyPrefix = "fx" } = {}) 
     depthWrite: false,
   })
   const copyScene = makeFSScene(copyMat)
+
+  // Color filter pass (legacy Apofenia 1-click monochrome/duotone tints: off, p&b, vermelho, ...)
+  let activeColorFilter = "off"
+  const colorFilterMat = new THREE.ShaderMaterial({
+    vertexShader: quadVS,
+    fragmentShader: colorFS,
+    uniforms: {
+      uSrc: { value: null },
+      uTint: { value: new THREE.Color("#ffffff") },
+    },
+    depthTest: false,
+    depthWrite: false,
+  })
+  const colorFilterScene = makeFSScene(colorFilterMat)
+
+  // Optional 3-color palette grade pass for Feedback when user applies a palette
+  const feedbackPalette = {
+    active: false,
+    bg: new THREE.Color("#08080a"),
+    fg: new THREE.Color("#f4f2ec"),
+    accent: new THREE.Color("#d9624c"),
+  }
+  const paletteGradeMat = new THREE.ShaderMaterial({
+    vertexShader: quadVS,
+    fragmentShader: `
+      precision highp float;
+      varying vec2 vUv;
+      uniform sampler2D uSrc;
+      uniform vec3 uBg;
+      uniform vec3 uFg;
+      uniform vec3 uAccent;
+      void main() {
+        vec3 c = texture2D(uSrc, vUv).rgb;
+        float l = dot(c, vec3(0.299, 0.587, 0.114));
+        vec3 ramp = l < 0.65
+          ? mix(uBg, uFg, smoothstep(0.04, 0.65, l))
+          : mix(uFg, uAccent, smoothstep(0.65, 0.98, l));
+        gl_FragColor = vec4(mix(ramp, c * uFg * 1.15, 0.22), 1.0);
+      }
+    `,
+    uniforms: {
+      uSrc: { value: null },
+      uBg: { value: feedbackPalette.bg },
+      uFg: { value: feedbackPalette.fg },
+      uAccent: { value: feedbackPalette.accent },
+    },
+    depthTest: false,
+    depthWrite: false,
+  })
+  const paletteGradeScene = makeFSScene(paletteGradeMat)
 
   // Classic 6 shaders
   const asciiAtlas = buildAsciiAtlasTexture()
@@ -140,6 +216,8 @@ export function createPostFxRunner({ halfFloat = true, keyPrefix = "fx" } = {}) 
       uTotalChars: { value: asciiAtlas.totalCount },
       uColorMode: { value: 1.0 },
       uMonoColor: { value: new THREE.Color("#f2ece2") },
+      uBgColor: { value: new THREE.Color("#000000") },
+      uEdgeColor: { value: new THREE.Color("#ffffff") },
       uEdgeThreshold: { value: 0.22 },
       uStratify: { value: 1.0 },
       uBgPattern: { value: 0.0 },
@@ -241,6 +319,9 @@ export function createPostFxRunner({ halfFloat = true, keyPrefix = "fx" } = {}) 
   for (const def of curated.getMidiDefs()) {
     registerParam(def)
   }
+  for (const def of pointCloudTd.getParamDefs()) {
+    registerParam(def)
+  }
 
   // Register classic shader params
   const classicDefs = [
@@ -311,6 +392,7 @@ export function createPostFxRunner({ halfFloat = true, keyPrefix = "fx" } = {}) 
     fbRead = createPipelineRenderTarget(W, H, { halfFloat })
     fbWrite = createPipelineRenderTarget(W, H, { halfFloat })
     curated.setResolution(W, H)
+    pointCloudTd.setResolution(W, H)
     engraveMat.uniforms.uResolution.value.set(W, H)
     asciiMat.uniforms.uResolution.value.set(W, H)
     halftoneMat.uniforms.uResolution.value.set(W, H)
@@ -319,6 +401,9 @@ export function createPostFxRunner({ halfFloat = true, keyPrefix = "fx" } = {}) 
   }
 
   function renderSingleEffect(effId, srcTex, renderer, outRT) {
+    if (effId === "pointcloud-td") {
+      return pointCloudTd.render(srcTex, renderer, outRT, fsCam)
+    }
     if (curated.has(effId)) {
       return curated.render(effId, srcTex, renderer, outRT, fsCam)
     }
@@ -334,9 +419,15 @@ export function createPostFxRunner({ halfFloat = true, keyPrefix = "fx" } = {}) 
       renderer.setRenderTarget(fbWrite)
       renderer.render(feedbackScene, fsCam)
       const tmp = fbRead; fbRead = fbWrite; fbWrite = tmp
-      copyMat.uniforms.uSrc.value = fbRead.texture
-      renderer.setRenderTarget(outRT)
-      renderer.render(copyScene, fsCam)
+      if (feedbackPalette.active) {
+        paletteGradeMat.uniforms.uSrc.value = fbRead.texture
+        renderer.setRenderTarget(outRT)
+        renderer.render(paletteGradeScene, fsCam)
+      } else {
+        copyMat.uniforms.uSrc.value = fbRead.texture
+        renderer.setRenderTarget(outRT)
+        renderer.render(copyScene, fsCam)
+      }
       return true
     }
     if (effId === "ascii") {
@@ -369,9 +460,18 @@ export function createPostFxRunner({ halfFloat = true, keyPrefix = "fx" } = {}) 
   function renderStack(inputTex, outputRT, renderer, width, height, dtMs = 16.67, signalBus = null) {
     ensureSize(width, height)
     curated.tick(dtMs)
+    pointCloudTd.tick(dtMs)
 
     const activeEffects = stack.getActivePasses()
+    const hasColorFilter = Boolean(COLOR_FILTER_MAP[activeColorFilter])
+
     if (!activeEffects.length) {
+      if (hasColorFilter) {
+        colorFilterMat.uniforms.uSrc.value = inputTex
+        renderer.setRenderTarget(outputRT)
+        renderer.render(colorFilterScene, fsCam)
+        return outputRT ? outputRT.texture : null
+      }
       copyMat.uniforms.uSrc.value = inputTex
       renderer.setRenderTarget(outputRT)
       renderer.render(copyScene, fsCam)
@@ -398,9 +498,15 @@ export function createPostFxRunner({ halfFloat = true, keyPrefix = "fx" } = {}) 
     let curTex = inputTex
     for (let i = 0; i < activeEffects.length; i++) {
       const isLast = i === activeEffects.length - 1
-      const target = isLast ? outputRT : (i % 2 === 0 ? pingRT : pongRT)
+      const target = isLast && !hasColorFilter ? outputRT : (i % 2 === 0 ? pingRT : pongRT)
       const ok = renderSingleEffect(activeEffects[i], curTex, renderer, target)
       if (ok && target) curTex = target.texture
+    }
+
+    if (hasColorFilter) {
+      colorFilterMat.uniforms.uSrc.value = curTex
+      renderer.setRenderTarget(outputRT)
+      renderer.render(colorFilterScene, fsCam)
     }
 
     // Restore base parameter values after render
@@ -424,6 +530,154 @@ export function createPostFxRunner({ halfFloat = true, keyPrefix = "fx" } = {}) 
     return def ? Number(def.object[def.property]) : null
   }
 
+  function resetClassicColors(id) {
+    if (id === "engrave") {
+      engraveMat.uniforms.uPaperColor.value.set("#0b0a09")
+      engraveMat.uniforms.uInkColor.value.set("#f2ece2")
+    } else if (id === "ascii") {
+      asciiMat.uniforms.uBgColor.value.set("#000000")
+      asciiMat.uniforms.uMonoColor.value.set("#f2ece2")
+      asciiMat.uniforms.uEdgeColor.value.set("#ffffff")
+      asciiMat.uniforms.uColorMode.value = 1.0
+    } else if (id === "halftone") {
+      halftoneMat.uniforms.uBgColor.value.set("#0b0a09")
+      halftoneMat.uniforms.uDotColor.value.set("#f2ece2")
+      halftoneMat.uniforms.uColorMode.value = 0.0
+    } else if (id === "contours") {
+      contoursMat.uniforms.uBgColor.value.set("#0b0a09")
+      contoursMat.uniforms.uLineColor.value.set("#f2ece2")
+      contoursMat.uniforms.uHighColor.value.set("#d9624c")
+    } else if (id === "relief") {
+      reliefMat.uniforms.uBgColor.value.set("#08080a")
+      reliefMat.uniforms.uMatColor.value.set("#e8e2d8")
+      reliefMat.uniforms.uHighColor.value.set("#f2ece2")
+    } else if (id === "feedback") {
+      feedbackPalette.active = false
+      feedbackPalette.bg.set("#08080a")
+      feedbackPalette.fg.set("#f4f2ec")
+      feedbackPalette.accent.set("#d9624c")
+    }
+  }
+
+  function getColors(effId = null) {
+    const id = effId || stack.getSelectedEffect()
+    if (!id || id === "none") return null
+    if (id === "pointcloud-td") return pointCloudTd.getColors()
+    if (curated.has(id)) return curated.getColors(id)
+    if (id === "engrave") {
+      return {
+        bg: colorToHex(engraveMat.uniforms.uPaperColor.value),
+        fg: colorToHex(engraveMat.uniforms.uInkColor.value),
+        accent: colorToHex(engraveMat.uniforms.uInkColor.value),
+        labels: { bg: "Papel", fg: "Nanquim", accent: "Traço" },
+      }
+    }
+    if (id === "ascii") {
+      return {
+        bg: colorToHex(asciiMat.uniforms.uBgColor.value),
+        fg: colorToHex(asciiMat.uniforms.uMonoColor.value),
+        accent: colorToHex(asciiMat.uniforms.uEdgeColor.value),
+        labels: { bg: "Fundo", fg: "Glifos", accent: "Bordas" },
+      }
+    }
+    if (id === "halftone") {
+      return {
+        bg: colorToHex(halftoneMat.uniforms.uBgColor.value),
+        fg: colorToHex(halftoneMat.uniforms.uDotColor.value),
+        accent: colorToHex(halftoneMat.uniforms.uDotColor.value),
+        labels: { bg: "Papel", fg: "Pontos", accent: "Destaque" },
+      }
+    }
+    if (id === "contours") {
+      return {
+        bg: colorToHex(contoursMat.uniforms.uBgColor.value),
+        fg: colorToHex(contoursMat.uniforms.uLineColor.value),
+        accent: colorToHex(contoursMat.uniforms.uHighColor.value),
+        labels: { bg: "Fundo", fg: "Curvas", accent: "Pico" },
+      }
+    }
+    if (id === "relief") {
+      return {
+        bg: colorToHex(reliefMat.uniforms.uBgColor.value),
+        fg: colorToHex(reliefMat.uniforms.uMatColor.value),
+        accent: colorToHex(reliefMat.uniforms.uHighColor.value),
+        labels: { bg: "Fundo", fg: "Material", accent: "Luz Alta" },
+      }
+    }
+    if (id === "feedback") {
+      return {
+        bg: colorToHex(feedbackPalette.bg),
+        fg: colorToHex(feedbackPalette.fg),
+        accent: colorToHex(feedbackPalette.accent),
+        labels: { bg: "Sombra", fg: "Eco", accent: "Pico" },
+      }
+    }
+    return null
+  }
+
+  function setColor(effId, slot, hex) {
+    const id = effId || stack.getSelectedEffect()
+    if (!id || id === "none" || !hex) return false
+    if (id === "pointcloud-td") return pointCloudTd.setColor(slot, hex)
+    if (curated.has(id)) return curated.setColor(id, slot, hex)
+    try {
+      if (id === "engrave") {
+        if (slot === "bg") engraveMat.uniforms.uPaperColor.value.set(hex)
+        else if (slot === "fg") engraveMat.uniforms.uInkColor.value.set(hex)
+        return true
+      }
+      if (id === "ascii") {
+        asciiMat.uniforms.uColorMode.value = 0.0
+        if (slot === "bg") asciiMat.uniforms.uBgColor.value.set(hex)
+        else if (slot === "fg") asciiMat.uniforms.uMonoColor.value.set(hex)
+        else if (slot === "accent") asciiMat.uniforms.uEdgeColor.value.set(hex)
+        return true
+      }
+      if (id === "halftone") {
+        halftoneMat.uniforms.uColorMode.value = 0.0
+        if (slot === "bg") halftoneMat.uniforms.uBgColor.value.set(hex)
+        else if (slot === "fg") halftoneMat.uniforms.uDotColor.value.set(hex)
+        return true
+      }
+      if (id === "contours") {
+        if (slot === "bg") contoursMat.uniforms.uBgColor.value.set(hex)
+        else if (slot === "fg") contoursMat.uniforms.uLineColor.value.set(hex)
+        else if (slot === "accent") contoursMat.uniforms.uHighColor.value.set(hex)
+        return true
+      }
+      if (id === "relief") {
+        if (slot === "bg") reliefMat.uniforms.uBgColor.value.set(hex)
+        else if (slot === "fg") reliefMat.uniforms.uMatColor.value.set(hex)
+        else if (slot === "accent") reliefMat.uniforms.uHighColor.value.set(hex)
+        return true
+      }
+      if (id === "feedback") {
+        feedbackPalette.active = true
+        if (slot === "bg") feedbackPalette.bg.set(hex)
+        else if (slot === "fg") feedbackPalette.fg.set(hex)
+        else if (slot === "accent") feedbackPalette.accent.set(hex)
+        return true
+      }
+    } catch {}
+    return false
+  }
+
+  function setColorFilter(name) {
+    const k = String(name || "off").toLowerCase().trim()
+    if (!Object.prototype.hasOwnProperty.call(COLOR_FILTER_MAP, k)) {
+      activeColorFilter = "off"
+      return activeColorFilter
+    }
+    activeColorFilter = k
+    const tint = COLOR_FILTER_MAP[k]
+    if (tint) colorFilterMat.uniforms.uTint.value.set(tint)
+    return activeColorFilter
+  }
+
+  function getColorFilter() {
+    return activeColorFilter
+  }
+
   function resetEffectParams(effId = null) {
     const targetId = effId || stack.getSelectedEffect()
     if (!targetId || targetId === "none") return
@@ -433,7 +687,9 @@ export function createPostFxRunner({ halfFloat = true, keyPrefix = "fx" } = {}) 
         def.object[def.property] = paramDefaults.get(k)
       }
     }
-    if (curated.has(targetId)) curated.resetColors(targetId)
+    if (targetId === "pointcloud-td") pointCloudTd.resetColors()
+    else if (curated.has(targetId)) curated.resetColors(targetId)
+    else resetClassicColors(targetId)
   }
 
   function resetAllParams() {
@@ -441,6 +697,9 @@ export function createPostFxRunner({ halfFloat = true, keyPrefix = "fx" } = {}) 
       if (paramDefaults.has(k)) def.object[def.property] = paramDefaults.get(k)
     }
     for (const id of curated.ids) curated.resetColors(id)
+    pointCloudTd.resetColors()
+    for (const id of CLASSIC_POSTFX_IDS) resetClassicColors(id)
+    setColorFilter("off")
   }
 
   function getParamsList(effId = null, signalBus = null) {
@@ -480,25 +739,30 @@ export function createPostFxRunner({ halfFloat = true, keyPrefix = "fx" } = {}) 
     if (fbRead) fbRead.dispose()
     if (fbWrite) fbWrite.dispose()
     asciiAtlas.tex.dispose()
+    pointCloudTd.dispose()
   }
 
   return {
     stack,
     curated,
+    pointCloudTd,
     keyPrefix,
     options: ALL_POSTFX_OPTIONS,
+    colorFilterOptions: COLOR_FILTER_OPTIONS,
     renderStack,
     setParam,
     getParam,
     resetEffectParams,
     resetAllParams,
     getParamsList,
-    getColors: effId => {
-      const id = effId || stack.getSelectedEffect()
-      return id && curated.has(id) ? curated.getColors(id) : null
-    },
-    setColor: (effId, slot, hex) => curated.setColor(effId || stack.getSelectedEffect(), slot, hex),
-    getCatalog: () => curated.getCatalog(),
+    getColors,
+    setColor,
+    setColorFilter,
+    getColorFilter,
+    getCatalog: () => [
+      ...curated.getCatalog(),
+      { id: "pointcloud-td", num: "57", label: "Point Cloud TD", category: "relevo3d", family: "NUVEM DE PONTOS 3D (TOUCHDESIGNER)" },
+    ],
     getRenderTargets,
     dispose,
   }

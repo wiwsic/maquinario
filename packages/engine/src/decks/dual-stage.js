@@ -300,7 +300,8 @@ export function createDualStage({
     if (hasGlobalLayers) {
       stageTex = masterLayers.composeStage(stageTex, "pre", pgmWidth, pgmHeight, dt, true)
     }
-    if (masterFxEnabled && masterFx.stack.getActivePasses().length > 0) {
+    const masterHasColorFilter = masterFx.getColorFilter() !== "off"
+    if ((masterFxEnabled && masterFx.stack.getActivePasses().length > 0) || masterHasColorFilter) {
       stageTex = masterFx.renderStack(stageTex, masterFxRT, renderer, pgmWidth, pgmHeight, dt, masterSignalBus)
     }
     if (hasGlobalLayers) {
@@ -412,6 +413,7 @@ export function createDualStage({
         fxStack: masterFx.stack.snapshot(),
         fxParams: masterFx.getParamsList(null, masterSignalBus),
         fxColors: masterFx.getColors(),
+        colorFilter: masterFx.getColorFilter(),
         layers: masterLayers.getSnapshotState(),
         dimmer,
         blackout,
