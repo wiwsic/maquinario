@@ -21,6 +21,9 @@
       object-fit: contain;
       background: #000000;
     }
+    body.spout-mode video {
+      object-fit: fill;
+    }
     #status {
       position: fixed;
       top: 12px;
@@ -36,81 +39,155 @@
       transition: opacity 180ms ease;
     }
     #status.visible { opacity: 1; }
+    body.spout-mode #status { display: none; }
   </style>
 </head>
 <body>
   <video id="pgm-video" autoplay muted playsinline></video>
   <div id="status">MAQUINÁRIO · PROJEÇÃO PGM</div>
   <script type="module">
+    const params = new URLSearchParams(location.search);
+    const isSpoutMode = params.get('spout') === '1';
     const video = document.getElementById('pgm-video');
     const statusEl = document.getElementById('status');
-    const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('maquinario-projector') : null;
 
-    let hudVisible = false;
-    let cursorTimer = null;
-    let frames = 0;
-    let lastReportAt = performance.now();
+    if (isSpoutMode) {
+      // ── Modo Spout2 Zero-Copy (janela offscreen DX11 useSharedTexture) ──
+      // Recebe o PGM do Cockpit via loopback WebRTC local (0ms rede, acelerado em GPU)
+      // e compõe frame limpo 1:1 sem barras ou HUD direto na textura compartilhada DX11.
+      document.body.classList.add('spout-mode');
+      const rtcBc = new BroadcastChannel('maquinario-spout-rtc');
+      let pc = null;
+      let connected = false;
+      let helloTimer = null;
 
-    function attachStream() {
-      try {
-        const stream = window.opener && window.opener.__MAQUINARIO_PGM_STREAM__;
-        if (stream) {
+      function setupPeer() {
+        if (pc) {
+          try { pc.close(); } catch {}
+        }
+        pc = new RTCPeerConnection({ iceServers: [] });
+        pc.ontrack = (ev) => {
+          connected = true;
+          if (helloTimer) { clearInterval(helloTimer); helloTimer = null; }
+          if (ev.receiver && 'playoutDelayHint' in ev.receiver) {
+            try { ev.receiver.playoutDelayHint = 0; } catch {}
+          }
+          const stream = (ev.streams && ev.streams[0]) || new MediaStream([ev.track]);
           video.srcObject = stream;
           video.play().catch(() => {});
-          if (bc) bc.postMessage({ type: 'projector-ready', w: window.innerWidth, h: window.innerHeight });
-          return true;
+        };
+        pc.onicecandidate = (ev) => {
+          if (ev.candidate) {
+            rtcBc.postMessage({ type: 'spout-ice-rx', candidate: ev.candidate.toJSON() });
+          }
+        };
+        pc.onconnectionstatechange = () => {
+          if (pc && (pc.connectionState === 'disconnected' || pc.connectionState === 'failed' || pc.connectionState === 'closed')) {
+            connected = false;
+            startHelloLoop();
+          }
+        };
+      }
+
+      function startHelloLoop() {
+        if (helloTimer) clearInterval(helloTimer);
+        rtcBc.postMessage({ type: 'spout-hello' });
+        helloTimer = setInterval(() => {
+          if (!connected) rtcBc.postMessage({ type: 'spout-hello' });
+        }, 450);
+      }
+
+      rtcBc.onmessage = async (ev) => {
+        const msg = ev.data;
+        if (!msg || typeof msg !== 'object') return;
+        try {
+          if (msg.type === 'spout-offer' && msg.sdp) {
+            setupPeer();
+            await pc.setRemoteDescription(msg.sdp);
+            const answer = await pc.createAnswer();
+            await pc.setLocalDescription(answer);
+            rtcBc.postMessage({ type: 'spout-answer', sdp: pc.localDescription.toJSON() });
+          } else if (msg.type === 'spout-ice-tx' && msg.candidate && pc) {
+            await pc.addIceCandidate(msg.candidate);
+          }
+        } catch {}
+      };
+
+      window.addEventListener('beforeunload', () => {
+        if (helloTimer) clearInterval(helloTimer);
+        if (pc) try { pc.close(); } catch {}
+        rtcBc.close();
+      });
+
+      startHelloLoop();
+    } else {
+      // ── Modo Projeção HDMI Multi-Monitor (same-origin zero-encode via window.opener) ──
+      const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('maquinario-projector') : null;
+      let hudVisible = false;
+      let cursorTimer = null;
+      let frames = 0;
+      let lastReportAt = performance.now();
+
+      function attachStream() {
+        try {
+          const stream = window.opener && window.opener.__MAQUINARIO_PGM_STREAM__;
+          if (stream) {
+            video.srcObject = stream;
+            video.play().catch(() => {});
+            if (bc) bc.postMessage({ type: 'projector-ready', w: window.innerWidth, h: window.innerHeight });
+            return true;
+          }
+        } catch {}
+        return false;
+      }
+
+      if (!attachStream()) {
+        const retry = setInterval(() => {
+          if (attachStream()) clearInterval(retry);
+        }, 150);
+        setTimeout(() => clearInterval(retry), 10000);
+      }
+
+      function onFrame() {
+        frames++;
+        const now = performance.now();
+        if (now - lastReportAt >= 1000) {
+          const fps = Math.round((frames * 1000) / (now - lastReportAt));
+          frames = 0;
+          lastReportAt = now;
+          if (hudVisible) statusEl.textContent = `MAQUINÁRIO · PROJEÇÃO ${window.innerWidth}×${window.innerHeight} · ${fps} FPS`;
+          if (bc) bc.postMessage({ type: 'projector-fps', fps, w: window.innerWidth, h: window.innerHeight });
         }
-      } catch {}
-      return false;
-    }
-
-    if (!attachStream()) {
-      const retry = setInterval(() => {
-        if (attachStream()) clearInterval(retry);
-      }, 150);
-      setTimeout(() => clearInterval(retry), 10000);
-    }
-
-    // Effective wall-clock Projector FPS telemetry
-    function onFrame() {
-      frames++;
-      const now = performance.now();
-      if (now - lastReportAt >= 1000) {
-        const fps = Math.round((frames * 1000) / (now - lastReportAt));
-        frames = 0;
-        lastReportAt = now;
-        if (hudVisible) statusEl.textContent = `MAQUINÁRIO · PROJEÇÃO ${window.innerWidth}×${window.innerHeight} · ${fps} FPS`;
-        if (bc) bc.postMessage({ type: 'projector-fps', fps, w: window.innerWidth, h: window.innerHeight });
+        if ('requestVideoFrameCallback' in video) {
+          video.requestVideoFrameCallback(onFrame);
+        } else {
+          requestAnimationFrame(onFrame);
+        }
       }
-      if ('requestVideoFrameCallback' in video) {
-        video.requestVideoFrameCallback(onFrame);
-      } else {
-        requestAnimationFrame(onFrame);
-      }
-    }
-    if ('requestVideoFrameCallback' in video) video.requestVideoFrameCallback(onFrame);
-    else requestAnimationFrame(onFrame);
+      if ('requestVideoFrameCallback' in video) video.requestVideoFrameCallback(onFrame);
+      else requestAnimationFrame(onFrame);
 
-    window.addEventListener('mousemove', () => {
-      document.body.classList.add('show-cursor');
-      if (cursorTimer) clearTimeout(cursorTimer);
-      cursorTimer = setTimeout(() => document.body.classList.remove('show-cursor'), 1800);
-    });
-    window.addEventListener('dblclick', () => {
-      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
-      else document.exitFullscreen?.().catch(() => {});
-    });
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'h' || e.key === 'H') {
-        hudVisible = !hudVisible;
-        statusEl.classList.toggle('visible', hudVisible);
-      } else if (e.key === 'Escape' && !document.fullscreenElement) {
-        window.close();
-      }
-    });
-    window.addEventListener('beforeunload', () => {
-      if (bc) bc.postMessage({ type: 'projector-closed' });
-    });
+      window.addEventListener('mousemove', () => {
+        document.body.classList.add('show-cursor');
+        if (cursorTimer) clearTimeout(cursorTimer);
+        cursorTimer = setTimeout(() => document.body.classList.remove('show-cursor'), 1800);
+      });
+      window.addEventListener('dblclick', () => {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+        else document.exitFullscreen?.().catch(() => {});
+      });
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'h' || e.key === 'H') {
+          hudVisible = !hudVisible;
+          statusEl.classList.toggle('visible', hudVisible);
+        } else if (e.key === 'Escape' && !document.fullscreenElement) {
+          window.close();
+        }
+      });
+      window.addEventListener('beforeunload', () => {
+        if (bc) bc.postMessage({ type: 'projector-closed' });
+      });
+    }
   </script>
 </body>
 </html>

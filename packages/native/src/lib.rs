@@ -1,6 +1,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // packages/native/src/lib.rs — Exports napi-rs para Node.js / Electron
 // ═══════════════════════════════════════════════════════════════════════════
+use napi::bindgen_prelude::Buffer;
 use napi_derive::napi;
 use std::sync::{Mutex, OnceLock};
 
@@ -62,6 +63,9 @@ pub struct JsSpoutState {
     pub width: u32,
     pub height: u32,
     pub supported: bool,
+    pub zero_copy: bool,
+    pub frames_published: f64,
+    pub last_error: Option<String>,
 }
 
 #[napi]
@@ -164,10 +168,7 @@ pub fn get_link_state() -> JsLinkSnapshot {
     }
 }
 
-#[napi]
-pub fn set_spout_enabled(enabled: bool, sender_name: Option<String>) -> JsSpoutState {
-    let mut vo = video_out_slot().lock().unwrap();
-    vo.configure(enabled, sender_name);
+fn to_js_spout_state(vo: &VideoOutState) -> JsSpoutState {
     JsSpoutState {
         enabled: vo.enabled,
         backend: vo.backend.clone(),
@@ -175,18 +176,46 @@ pub fn set_spout_enabled(enabled: bool, sender_name: Option<String>) -> JsSpoutS
         width: vo.width,
         height: vo.height,
         supported: vo.supported,
+        zero_copy: vo.zero_copy,
+        frames_published: vo.frames_published as f64,
+        last_error: vo.last_error.clone(),
     }
+}
+
+#[napi]
+pub fn set_spout_enabled(
+    enabled: bool,
+    sender_name: Option<String>,
+    width: Option<u32>,
+    height: Option<u32>,
+) -> JsSpoutState {
+    let mut vo = video_out_slot().lock().unwrap();
+    vo.configure(enabled, sender_name, width, height);
+    to_js_spout_state(&vo)
+}
+
+#[napi]
+pub fn publish_spout_shared_handle(
+    handle_buf: Buffer,
+    width: u32,
+    height: u32,
+) -> napi::Result<f64> {
+    let mut vo = video_out_slot().lock().unwrap();
+    let count = vo
+        .publish_shared_handle(handle_buf.as_ref(), width, height)
+        .map_err(napi::Error::from_reason)?;
+    Ok(count as f64)
+}
+
+#[napi]
+pub fn stop_spout() -> bool {
+    let mut vo = video_out_slot().lock().unwrap();
+    vo.stop();
+    true
 }
 
 #[napi]
 pub fn get_spout_state() -> JsSpoutState {
     let vo = video_out_slot().lock().unwrap();
-    JsSpoutState {
-        enabled: vo.enabled,
-        backend: vo.backend.clone(),
-        sender_name: vo.sender_name.clone(),
-        width: vo.width,
-        height: vo.height,
-        supported: vo.supported,
-    }
+    to_js_spout_state(&vo)
 }

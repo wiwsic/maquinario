@@ -424,3 +424,17 @@ body.compact-mode .mq-decks-strip { padding: 4px 10px; gap: 6px; }
 .mq-toast.purple { border-color: var(--purple); color: var(--purple); }
 .mq-toast.blue { border-color: var(--blue); color: var(--blue); }
 .mq-toast.red { border-color: var(--red); color: var(--red); }
+
+/* Spout2 Zero-Copy Popover */
+.mq-spout-popover {
+  position: fixed;
+  top: 52px;
+  right: 16px;
+  width: min(320px, calc(100vw - 24px));
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(22, 20, 18, 0.98);
+  border: 1px solid var(--gold);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+  z-index: 1900;
+}

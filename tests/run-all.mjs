@@ -224,6 +224,18 @@ await test("Addon Nativo Rust (napi-rs): Capabilities, MIDI CC, Link BPM/Fase e 
   assert.equal(msgs[0].address, "/maquinario/tbar")
   const args = JSON.parse(msgs[0].argsJson)
   assert.ok(Math.abs(args[0] - 0.42) < 1e-3)
+
+  // Spout2 Zero-Copy API contract (real DX11 on Windows, graceful unsupported on Linux/macOS)
+  const spInit = native.getSpoutState()
+  assert.equal(spInit.senderName, "Maquinario PGM")
+  assert.equal(typeof spInit.zeroCopy, "boolean")
+  assert.equal(typeof native.publishSpoutSharedHandle, "function")
+  assert.equal(typeof native.stopSpout, "function")
+  const spCfg = native.setSpoutEnabled(true, "Maquinario Live", 1920, 1080)
+  assert.equal(spCfg.senderName, "Maquinario Live")
+  assert.equal(spCfg.width, 1920)
+  assert.equal(spCfg.height, 1080)
+  assert.equal(native.stopSpout(), true)
 })
 
 console.log(`[maquinario/test] ${passed}/${passed} testes passaram!`)

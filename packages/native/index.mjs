@@ -41,5 +41,7 @@ export const {
   setLinkBpm,
   getLinkState,
   setSpoutEnabled,
+  publishSpoutSharedHandle,
+  stopSpout,
   getSpoutState,
 } = binding

@@ -98,6 +98,26 @@
   let selectedDisplayId = $state<number>(0);
   let projectorOpen = $state(false);
   let nativeStatus = $state<any>(null);
+  let spoutState = $state<any>({
+    enabled: false,
+    supported: false,
+    zeroCopy: false,
+    backend: 'web',
+    senderName: 'Maquinario PGM',
+    width: 1280,
+    height: 720,
+    fps: 60,
+    liveFps: 0,
+    framesPublished: 0,
+    lastError: null,
+  });
+  let spoutPopoverOpen = $state(false);
+  let spoutRes = $state<'720p' | '1080p'>('720p');
+  let spoutSenderNameDraft = $state('Maquinario PGM');
+  let spoutBusy = $state(false);
+  let spoutRtcBc: BroadcastChannel | null = null;
+  let spoutRtcPc: RTCPeerConnection | null = null;
+  let spoutCaptureStream: MediaStream | null = null;
   let webProjWin: Window | null = null;
   let desktopUnsubs: Array<() => void> = [];
 
@@ -280,6 +300,7 @@
     if (webProjWin && !webProjWin.closed) {
       try {
         const stream = pgmCanvas.captureStream(60);
+        (window as any).__MAQUINARIO_PGM_STREAM__ = stream;
         if (typeof (webProjWin as any).__MAQUINARIO_ATTACH_STREAM__ === 'function') {
           (webProjWin as any).__MAQUINARIO_ATTACH_STREAM__(stream);
         } else {
@@ -290,6 +311,107 @@
           }
         }
       } catch {}
+    }
+  }
+
+  // ── Spout2 Zero-Copy Local Loopback Streamer (0% overhead quando OFF) ──
+  function stopSpoutStreamBridge() {
+    if (spoutRtcPc) {
+      try { spoutRtcPc.close(); } catch {}
+      spoutRtcPc = null;
+    }
+    if (spoutCaptureStream) {
+      try { spoutCaptureStream.getTracks().forEach((t) => t.stop()); } catch {}
+      spoutCaptureStream = null;
+    }
+    if (spoutRtcBc) {
+      try { spoutRtcBc.close(); } catch {}
+      spoutRtcBc = null;
+    }
+  }
+
+  function startSpoutStreamBridge() {
+    stopSpoutStreamBridge();
+    if (!pgmCanvas || typeof pgmCanvas.captureStream !== 'function' || typeof BroadcastChannel === 'undefined') return;
+    spoutCaptureStream = pgmCanvas.captureStream(60);
+    const vTrack = spoutCaptureStream.getVideoTracks()[0];
+    if (vTrack && 'contentHint' in vTrack) {
+      try { (vTrack as any).contentHint = 'motion'; } catch {}
+    }
+    spoutRtcBc = new BroadcastChannel('maquinario-spout-rtc');
+    spoutRtcBc.onmessage = async (ev) => {
+      const msg = ev.data;
+      if (!msg || typeof msg !== 'object') return;
+      try {
+        if (msg.type === 'spout-hello') {
+          if (spoutRtcPc) {
+            try { spoutRtcPc.close(); } catch {}
+          }
+          spoutRtcPc = new RTCPeerConnection({ iceServers: [] });
+          if (spoutCaptureStream) {
+            for (const track of spoutCaptureStream.getVideoTracks()) {
+              const sender = spoutRtcPc.addTrack(track, spoutCaptureStream);
+              try {
+                const p = sender.getParameters();
+                if (!p.encodings || p.encodings.length === 0) p.encodings = [{}];
+                p.encodings[0].maxBitrate = 25_000_000;
+                p.encodings[0].maxFramerate = 60;
+                (p as any).degradationPreference = 'maintain-framerate';
+                await sender.setParameters(p);
+              } catch {}
+            }
+          }
+          spoutRtcPc.onicecandidate = (iceEv) => {
+            if (iceEv.candidate && spoutRtcBc) {
+              spoutRtcBc.postMessage({ type: 'spout-ice-tx', candidate: iceEv.candidate.toJSON() });
+            }
+          };
+          const offer = await spoutRtcPc.createOffer();
+          await spoutRtcPc.setLocalDescription(offer);
+          spoutRtcBc?.postMessage({ type: 'spout-offer', sdp: spoutRtcPc.localDescription?.toJSON() });
+        } else if (msg.type === 'spout-answer' && msg.sdp && spoutRtcPc) {
+          await spoutRtcPc.setRemoteDescription(msg.sdp);
+        } else if (msg.type === 'spout-ice-rx' && msg.candidate && spoutRtcPc) {
+          await spoutRtcPc.addIceCandidate(msg.candidate);
+        }
+      } catch {}
+    };
+  }
+
+  async function setSpoutEnabled(nextEnabled: boolean) {
+    const mq = (window as any).maquinarioDesktop;
+    if (!mq || !mq.isDesktop || typeof mq.nativeSetSpoutEnabled !== 'function') {
+      stageBridge.notify('SPOUT2 REQUER O APP DESKTOP WINDOWS (.EXE)', 'red');
+      return;
+    }
+    spoutBusy = true;
+    try {
+      const width = spoutRes === '1080p' ? 1920 : 1280;
+      const height = spoutRes === '1080p' ? 1080 : 720;
+      const senderName = (spoutSenderNameDraft || 'Maquinario PGM').trim() || 'Maquinario PGM';
+      if (nextEnabled) startSpoutStreamBridge();
+      const res = await mq.nativeSetSpoutEnabled({
+        enabled: nextEnabled,
+        senderName,
+        width,
+        height,
+        fps: 60,
+      });
+      if (res?.state) spoutState = res.state;
+      if (nextEnabled && res?.ok) {
+        stageBridge.notify(`SPOUT2 ZERO-COPY ON · ${senderName} (${width}×${height})`, 'blue');
+      } else if (nextEnabled && !res?.ok) {
+        stopSpoutStreamBridge();
+        stageBridge.notify(res?.state?.lastError || 'SPOUT2 DISPONÍVEL APENAS NO WINDOWS DX11', 'red');
+      } else {
+        stopSpoutStreamBridge();
+        stageBridge.notify('SPOUT2 ZERO-COPY DESATIVADO', 'blue');
+      }
+    } catch (err: any) {
+      stopSpoutStreamBridge();
+      stageBridge.notify(`ERRO SPOUT2: ${err?.message || err}`, 'red');
+    } finally {
+      spoutBusy = false;
     }
   }
 
@@ -389,6 +511,20 @@
             })
           );
         }
+        if (typeof mqDesktop.nativeGetSpoutState === 'function') {
+          const sp = await mqDesktop.nativeGetSpoutState().catch(() => null);
+          if (sp) {
+            spoutState = sp;
+            if (sp.senderName) spoutSenderNameDraft = sp.senderName;
+          }
+        }
+        if (typeof mqDesktop.onSpoutStatus === 'function') {
+          desktopUnsubs.push(
+            mqDesktop.onSpoutStatus((sp: any) => {
+              if (sp) spoutState = sp;
+            })
+          );
+        }
       }
 
       const params = new URLSearchParams(window.location.search);
@@ -416,6 +552,7 @@
   });
 
   onDestroy(() => {
+    stopSpoutStreamBridge();
     desktopUnsubs.forEach((u) => { try { u(); } catch {} });
     if (runtime && typeof runtime.dispose === 'function') runtime.dispose();
   });
@@ -1182,6 +1319,79 @@
           {/each}
         </select>
       {/if}
+      <div style="position:relative; display:inline-flex;">
+        <button
+          id="btn-spout-toggle"
+          type="button"
+          class="mq-btn {spoutState?.enabled ? 'gold-active' : ''}"
+          onclick={() => (spoutPopoverOpen = !spoutPopoverOpen)}
+          title={spoutState?.enabled
+            ? `Spout2 Zero-Copy ATIVO: ${spoutState.senderName} (${spoutState.width}×${spoutState.height} · ${spoutState.liveFps || spoutState.fps || 60} FPS)`
+            : 'Saída Spout2 Zero-Copy (DirectX 11) para OBS Studio, Resolume e TouchDesigner'}
+        >
+          {#if spoutState?.enabled}
+            📡 Spout ON · {spoutState.liveFps || 60}
+          {:else}
+            📡 Spout
+          {/if}
+        </button>
+        {#if spoutPopoverOpen}
+          <div class="mq-spout-popover" role="dialog" aria-label="Saída Spout2 Zero-Copy">
+            <div class="mq-row" style="justify-content:space-between; margin-bottom:6px;">
+              <strong class="st-mono" style="font-size:11px; color:var(--gold); letter-spacing:0.05em;">📡 SPOUT2 ZERO-COPY (DX11)</strong>
+              <button type="button" class="mq-btn mini" onclick={() => (spoutPopoverOpen = false)}>✕</button>
+            </div>
+            <div class="st-mono" style="font-size:10px; color:var(--muted); margin-bottom:8px; line-height:1.45;">
+              Compartilha o PGM direto da VRAM (DirectX 11) para <strong>OBS Studio</strong> (<code>obs-spout2-plugin</code>), Resolume ou TouchDesigner sem copiar quadros pela CPU.
+            </div>
+            <div style="display:flex; flex-direction:column; gap:6px;">
+              <label class="mq-row" style="justify-content:space-between; gap:6px;">
+                <span class="st-mono" style="font-size:10px; color:var(--muted);">Sender:</span>
+                <input
+                  class="mq-input"
+                  style="flex:1; font-size:11px; padding:3px 7px;"
+                  bind:value={spoutSenderNameDraft}
+                  disabled={spoutState?.enabled}
+                  placeholder="Maquinario PGM"
+                />
+              </label>
+              <div class="mq-row" style="justify-content:space-between; gap:6px;">
+                <span class="st-mono" style="font-size:10px; color:var(--muted);">Resolução:</span>
+                <div class="mq-row" style="gap:4px;">
+                  <button type="button" class="mq-btn mini {spoutRes === '720p' ? 'primary' : ''}" disabled={spoutState?.enabled} onclick={() => (spoutRes = '720p')}>1280×720</button>
+                  <button type="button" class="mq-btn mini {spoutRes === '1080p' ? 'primary' : ''}" disabled={spoutState?.enabled} onclick={() => (spoutRes = '1080p')}>1920×1080</button>
+                </div>
+              </div>
+              <div class="mq-row" style="justify-content:space-between; gap:6px; margin-top:2px;">
+                <span class="st-mono" style="font-size:10px; color:{spoutState?.enabled ? 'var(--gold)' : 'var(--dim)'};">
+                  {#if !isDesktop}
+                    Modo Web (requer .exe Windows)
+                  {:else if spoutState?.enabled}
+                    ATIVO · {spoutState.width}×{spoutState.height} · {spoutState.liveFps || 0} FPS
+                  {:else if spoutState?.supported}
+                    Pronto · {spoutState.backend}
+                  {:else}
+                    Windows DX11 apenas ({spoutState?.backend || 'SO atual'})
+                  {/if}
+                </span>
+                <button
+                  type="button"
+                  class="mq-btn {spoutState?.enabled ? 'danger on' : 'primary'}"
+                  disabled={spoutBusy || !isDesktop}
+                  onclick={() => setSpoutEnabled(!spoutState?.enabled)}
+                >
+                  {spoutBusy ? '…' : spoutState?.enabled ? '■ Desligar Spout' : '▶ Ligar Spout2'}
+                </button>
+              </div>
+              {#if spoutState?.lastError}
+                <div class="st-mono" style="font-size:9.5px; color:var(--red); padding:4px 6px; border-radius:4px; background:rgba(217,98,76,0.12); border:1px solid rgba(217,98,76,0.35);">
+                  {spoutState.lastError}
+                </div>
+              {/if}
+            </div>
+          </div>
+        {/if}
+      </div>
       <button type="button" class="mq-btn {projectorOpen ? 'gold-active' : ''}" onclick={() => (projectorOpen ? closeProjector() : openProjector())}>
         {projectorOpen ? '■ Fechar Projeção' : '↗ Projeção'}
       </button>

@@ -46,9 +46,157 @@ if (process.env.MAQUINARIO_SWIFTSHADER === "1") {
 let serverInfo = null
 let cockpitWin = null
 let projectorWin = null
+let spoutWin = null
 let powerBlockerId = null
 let selectedDisplayId = null
 let nativeAddon = null
+
+let spoutLiveFps = 0
+let spoutFrameAccum = 0
+let spoutFpsLastAt = Date.now()
+let spoutLastErrAt = 0
+let spoutTargetFps = 60
+let spoutLastError = null
+
+function getSpoutSnapshot() {
+  const base =
+    nativeAddon && typeof nativeAddon.getSpoutState === "function"
+      ? nativeAddon.getSpoutState()
+      : {
+          enabled: false,
+          backend: process.platform === "win32" ? "spout2-dx11-zerocopy" : "unsupported",
+          senderName: "Maquinario PGM",
+          width: 1280,
+          height: 720,
+          supported: false,
+          zeroCopy: false,
+          framesPublished: 0,
+          lastError: "Addon nativo Rust não carregado",
+        }
+  return {
+    ...base,
+    fps: spoutTargetFps,
+    liveFps: spoutWin && !spoutWin.isDestroyed() ? spoutLiveFps : 0,
+    windowActive: Boolean(spoutWin && !spoutWin.isDestroyed()),
+    lastError: spoutLastError || base.lastError || null,
+  }
+}
+
+function broadcastSpoutStatus() {
+  if (cockpitWin && !cockpitWin.isDestroyed()) {
+    cockpitWin.webContents.send("desktop:spoutStatus", getSpoutSnapshot())
+  }
+}
+
+function stopSpoutOutput() {
+  if (spoutWin && !spoutWin.isDestroyed()) {
+    try { spoutWin.destroy() } catch {}
+  }
+  spoutWin = null
+  spoutLiveFps = 0
+  spoutFrameAccum = 0
+  spoutLastError = null
+  if (nativeAddon && typeof nativeAddon.stopSpout === "function") {
+    try { nativeAddon.stopSpout() } catch {}
+  } else if (nativeAddon && typeof nativeAddon.setSpoutEnabled === "function") {
+    try { nativeAddon.setSpoutEnabled(false, null, null, null) } catch {}
+  }
+  broadcastSpoutStatus()
+  return { ok: true, state: getSpoutSnapshot() }
+}
+
+function startSpoutOutput({ senderName = "Maquinario PGM", width = 1280, height = 720, fps = 60 } = {}) {
+  if (!nativeAddon || typeof nativeAddon.setSpoutEnabled !== "function") {
+    spoutLastError = "Addon Rust nativo não carregado"
+    return { ok: false, reason: "native-unavailable", state: getSpoutSnapshot() }
+  }
+
+  const w = Math.max(320, Math.min(3840, Number(width) || 1280))
+  const h = Math.max(180, Math.min(2160, Number(height) || 720))
+  const targetFps = Math.max(15, Math.min(120, Number(fps) || 60))
+  spoutTargetFps = targetFps
+  spoutLastError = null
+
+  const st = nativeAddon.setSpoutEnabled(true, String(senderName || "Maquinario PGM"), w, h)
+  if (!st || !st.enabled) {
+    spoutLastError = st?.lastError || "Spout2 DX11 disponível somente no Windows"
+    broadcastSpoutStatus()
+    return { ok: false, reason: st?.supported ? "init-failed" : "unsupported-os", state: getSpoutSnapshot() }
+  }
+
+  // Recria janela offscreen DX11 shared-texture limpa na resolução exata
+  if (spoutWin && !spoutWin.isDestroyed()) {
+    try { spoutWin.destroy() } catch {}
+    spoutWin = null
+  }
+
+  spoutFrameAccum = 0
+  spoutLiveFps = 0
+  spoutFpsLastAt = Date.now()
+
+  spoutWin = new BrowserWindow({
+    show: false,
+    width: w,
+    height: h,
+    useContentSize: true,
+    frame: false,
+    transparent: false,
+    backgroundColor: "#000000",
+    webPreferences: {
+      offscreen: { useSharedTexture: true },
+      backgroundThrottling: false,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  })
+
+  spoutWin.webContents.setFrameRate(targetFps)
+  spoutWin.webContents.on("paint", (event) => {
+    const tex = event && event.texture
+    if (!tex) return
+    try {
+      const info = tex.textureInfo || {}
+      const handleBuf = info.sharedTextureHandle || (tex.handle && tex.handle.ntHandle)
+      const fw = (info.codedSize && info.codedSize.width) || w
+      const fh = (info.codedSize && info.codedSize.height) || h
+      if (handleBuf && nativeAddon && typeof nativeAddon.publishSpoutSharedHandle === "function") {
+        nativeAddon.publishSpoutSharedHandle(handleBuf, fw, fh)
+        spoutFrameAccum++
+        const now = Date.now()
+        if (now - spoutFpsLastAt >= 1000) {
+          spoutLiveFps = Math.round((spoutFrameAccum * 1000) / (now - spoutFpsLastAt))
+          spoutFrameAccum = 0
+          spoutFpsLastAt = now
+          broadcastSpoutStatus()
+        }
+      }
+    } catch (err) {
+      spoutLastError = err?.message || String(err)
+      if (Date.now() - spoutLastErrAt > 3000) {
+        spoutLastErrAt = Date.now()
+        console.warn("[maquinario/spout] Erro ao publicar textura DX11:", spoutLastError)
+        broadcastSpoutStatus()
+      }
+    } finally {
+      if (typeof tex.release === "function") {
+        try { tex.release() } catch {}
+      }
+    }
+  })
+
+  spoutWin.on("closed", () => {
+    spoutWin = null
+  })
+
+  if (serverInfo && serverInfo.url) {
+    spoutWin.loadURL(`${serverInfo.url}/console/projector.html?spout=1&w=${w}&h=${h}`)
+  }
+
+  console.log(`[maquinario/spout] Spout2 Zero-Copy ATIVO: "${st.senderName}" (${w}×${h} @ ${targetFps} FPS)`)
+  broadcastSpoutStatus()
+  return { ok: true, state: getSpoutSnapshot() }
+}
 
 async function tryLoadNativeAddon() {
   try {
@@ -167,6 +315,7 @@ function createCockpitWindow(baseUrl) {
   cockpitWin.loadURL(`${baseUrl}/console/${showQp}`)
 
   cockpitWin.on("closed", () => {
+    stopSpoutOutput()
     if (projectorWin && !projectorWin.isDestroyed()) projectorWin.close()
     cockpitWin = null
   })
@@ -284,10 +433,18 @@ function registerIpcHandlers() {
     return { ok: nativeAddon.setLinkEnabled(Boolean(enabled)) }
   })
 
-  ipcMain.handle("native:setSpoutEnabled", (_ev, { enabled, senderName = "Maquinario PGM" } = {}) => {
-    if (!nativeAddon || typeof nativeAddon.setSpoutEnabled !== "function") return { ok: false, reason: "native-unavailable" }
-    return { ok: nativeAddon.setSpoutEnabled(Boolean(enabled), String(senderName)) }
+  ipcMain.handle("native:setSpoutEnabled", (_ev, opts = {}) => {
+    const enabled = Boolean(opts?.enabled)
+    if (!enabled) return stopSpoutOutput()
+    return startSpoutOutput({
+      senderName: opts?.senderName || "Maquinario PGM",
+      width: opts?.width || 1280,
+      height: opts?.height || 720,
+      fps: opts?.fps || 60,
+    })
   })
+
+  ipcMain.handle("native:getSpoutState", () => getSpoutSnapshot())
 }
 
 app.whenReady().then(async () => {
@@ -317,6 +474,7 @@ app.whenReady().then(async () => {
 
 app.on("window-all-closed", async () => {
   if (oscPollTimer) { clearInterval(oscPollTimer); oscPollTimer = null }
+  stopSpoutOutput()
   if (nativeAddon && typeof nativeAddon.stopOscServer === "function") {
     try { nativeAddon.stopOscServer() } catch {}
   }

@@ -21,12 +21,24 @@ contextBridge.exposeInMainWorld("maquinarioDesktop", {
   nativeStartMidi: (portName) => ipcRenderer.invoke("native:startMidi", portName),
   nativeStartOsc: (port) => ipcRenderer.invoke("native:startOsc", port),
   nativeSetLinkEnabled: (enabled) => ipcRenderer.invoke("native:setLinkEnabled", Boolean(enabled)),
-  nativeSetSpoutEnabled: (enabled, senderName) => ipcRenderer.invoke("native:setSpoutEnabled", { enabled: Boolean(enabled), senderName }),
+  nativeSetSpoutEnabled: (enabledOrOpts, senderName) => {
+    const payload =
+      enabledOrOpts && typeof enabledOrOpts === "object"
+        ? enabledOrOpts
+        : { enabled: Boolean(enabledOrOpts), senderName }
+    return ipcRenderer.invoke("native:setSpoutEnabled", payload)
+  },
+  nativeGetSpoutState: () => ipcRenderer.invoke("native:getSpoutState"),
 
   onDisplaysChanged: (cb) => {
     const handler = (_ev, displays) => cb(displays)
     ipcRenderer.on("desktop:displaysChanged", handler)
     return () => ipcRenderer.removeListener("desktop:displaysChanged", handler)
+  },
+  onSpoutStatus: (cb) => {
+    const handler = (_ev, status) => cb(status)
+    ipcRenderer.on("desktop:spoutStatus", handler)
+    return () => ipcRenderer.removeListener("desktop:spoutStatus", handler)
   },
   onNativeMidiCC: (cb) => {
     const handler = (_ev, msg) => cb(msg)
