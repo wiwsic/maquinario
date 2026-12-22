@@ -1,0 +1,1825 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maquinário · Curadoria Machine Learning Rodada 2 (15–28)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #11100f;
+      --panel: #171513;
+      --card: #1d1b18;
+      --void: #0b0a09;
+      --line: rgba(237, 231, 220, 0.11);
+      --line-strong: rgba(237, 231, 220, 0.22);
+      --ink: #ede7dc;
+      --muted: #9b9183;
+      --dim: #6f675d;
+      --gold: #dfb06a;
+      --red: #d9624c;
+      --blue: #789cf5;
+      --purple: #b08af7;
+      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      --serif: "Instrument Serif", Georgia, "Times New Roman", serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg); color: var(--ink);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .topbar {
+      position: sticky; top: 0; z-index: 60;
+      background: #11100f;
+      border-bottom: 1px solid var(--line-strong);
+      padding: 10px 18px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .brand-tag {
+      background: var(--purple); color: #12100e;
+      font-family: var(--mono); font-size: 10px; font-weight: 800;
+      letter-spacing: 0.11em; padding: 4px 8px; border-radius: 4px; text-transform: uppercase;
+    }
+    .brand-title { font-family: var(--serif); font-size: 20px; font-weight: 400; letter-spacing: 0.01em; }
+    .brand-sub { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+
+    .top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .seg {
+      display: inline-flex; align-items: center; gap: 2px;
+      background: var(--void); border: 1px solid var(--line); border-radius: 7px; padding: 2px;
+    }
+    .btn {
+      appearance: none; background: var(--card); color: var(--ink);
+      border: 1px solid var(--line-strong); border-radius: 6px;
+      font-family: var(--mono); font-size: 10px; font-weight: 600;
+      letter-spacing: 0.05em; text-transform: uppercase;
+      padding: 6px 10px; cursor: pointer; transition: all 120ms ease;
+      text-decoration: none; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .btn:hover { border-color: var(--gold); color: var(--gold); }
+    .btn.primary { background: var(--ink); color: var(--void); border-color: var(--ink); }
+    .btn.primary:hover { background: var(--gold); border-color: var(--gold); color: var(--void); }
+    .btn.gold { background: rgba(223, 176, 106, 0.18); border-color: var(--gold); color: var(--gold); }
+    .btn.red { background: rgba(217, 98, 76, 0.18); border-color: var(--red); color: var(--red); }
+    .btn.blue { background: rgba(120, 156, 245, 0.18); border-color: var(--blue); color: var(--blue); }
+    .btn.purple { background: rgba(176, 138, 247, 0.18); border-color: var(--purple); color: var(--purple); }
+    .btn.seg-btn { border: none; background: transparent; color: var(--muted); padding: 5px 9px; border-radius: 5px; }
+    .btn.seg-btn:hover { color: var(--ink); }
+    .btn.seg-btn.active, .btn.seg-btn.active:hover { background: var(--ink); color: var(--void); border-color: transparent; }
+
+    select.sel {
+      background: var(--void); color: var(--ink); border: 1px solid var(--line-strong);
+      border-radius: 6px; padding: 5px 8px; font-family: var(--mono); font-size: 10px;
+    }
+
+    .wrap { max-width: 1540px; margin: 0 auto; padding: 16px 18px 90px; }
+
+    .hero-note {
+      display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: center;
+      padding: 12px 16px; margin-bottom: 14px;
+      background: var(--panel); border: 1px solid var(--line); border-radius: 9px;
+      font-size: 12.5px; line-height: 1.5; color: var(--muted);
+    }
+    .hero-note strong { color: var(--ink); }
+    .ml-status-pill {
+      font-family: var(--mono); font-size: 10px; padding: 5px 10px; border-radius: 6px;
+      background: var(--void); border: 1px solid var(--line-strong); color: var(--muted);
+      white-space: nowrap;
+    }
+    .ml-status-pill.ready { border-color: var(--purple); color: var(--purple); background: rgba(176,138,247,0.14); }
+
+    .filterbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 14px; margin-bottom: 16px;
+      background: var(--panel); border: 1px solid var(--line); border-radius: 9px;
+    }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+    .chip {
+      appearance: none; background: var(--card); color: var(--muted);
+      border: 1px solid var(--line); border-radius: 99px;
+      font-family: var(--mono); font-size: 10px; font-weight: 600;
+      letter-spacing: 0.05em; text-transform: uppercase;
+      padding: 5px 10px; cursor: pointer; transition: all 120ms ease;
+    }
+    .chip:hover { color: var(--ink); border-color: var(--line-strong); }
+    .chip.active { background: rgba(176, 138, 247, 0.16); border-color: var(--purple); color: var(--purple); }
+
+    .stats { font-family: var(--mono); font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 12px; }
+    .stats strong { color: var(--ink); }
+    .stats .st-gold { color: var(--gold); }
+
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    @media (max-width: 1180px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 740px)  { .grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+      overflow: hidden; display: flex; flex-direction: column;
+      transition: border-color 140ms ease, opacity 140ms ease;
+    }
+    .card:hover { border-color: var(--line-strong); }
+    .card.vote-want { border-color: rgba(223, 176, 106, 0.72); box-shadow: 0 0 0 1px rgba(223, 176, 106, 0.22); }
+    .card.vote-drop { opacity: 0.42; }
+
+    .stage-wrap {
+      position: relative; aspect-ratio: 16 / 9; background: var(--void);
+      cursor: pointer; overflow: hidden; border-bottom: 1px solid var(--line);
+    }
+    .stage-wrap canvas { width: 100%; height: 100%; display: block; }
+    .badge-num {
+      position: absolute; top: 8px; left: 8px;
+      font-family: var(--mono); font-size: 10px; font-weight: 700;
+      padding: 2px 6px; border-radius: 4px;
+      background: rgba(11, 10, 9, 0.84); border: 1px solid var(--line-strong); color: var(--ink);
+    }
+    .badge-tech {
+      position: absolute; top: 8px; right: 8px;
+      font-family: var(--mono); font-size: 9px; font-weight: 700; letter-spacing: 0.06em;
+      padding: 2px 7px; border-radius: 4px; text-transform: uppercase;
+      background: rgba(11, 10, 9, 0.86); border: 1px solid var(--line-strong);
+    }
+    .badge-tech.ml { color: var(--purple); border-color: rgba(176, 138, 247, 0.45); }
+    .badge-tech.depth { color: var(--blue); border-color: rgba(120, 156, 245, 0.45); }
+    .badge-tech.glitch { color: var(--red); border-color: rgba(217, 98, 76, 0.45); }
+    .badge-tech.gold { color: var(--gold); border-color: rgba(223, 176, 106, 0.45); }
+
+    .card-body { padding: 12px 13px 13px; display: flex; flex-direction: column; gap: 7px; flex: 1; }
+    .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+    .card-title { font-family: var(--serif); font-size: 19px; color: var(--ink); line-height: 1.12; }
+    .card-cat { font-family: var(--mono); font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--gold); white-space: nowrap; }
+    .card-ref { font-family: var(--mono); font-size: 10px; color: var(--dim); }
+    .card-desc { font-size: 12px; line-height: 1.46; color: var(--muted); flex: 1; }
+    .card-use {
+      font-size: 11px; line-height: 1.4; color: var(--ink);
+      background: rgba(237, 231, 220, 0.04); border: 1px solid var(--line);
+      border-radius: 6px; padding: 6px 8px;
+    }
+    .card-use span { color: var(--gold); font-weight: 600; }
+
+    .vote-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; margin-top: 4px; }
+    .vbtn {
+      appearance: none; background: var(--void); color: var(--muted);
+      border: 1px solid var(--line); border-radius: 6px;
+      font-family: var(--mono); font-size: 9.5px; font-weight: 700;
+      letter-spacing: 0.04em; text-transform: uppercase;
+      padding: 6px 4px; cursor: pointer; transition: all 120ms ease;
+    }
+    .vbtn:hover { color: var(--ink); border-color: var(--line-strong); }
+    .vbtn.want.on { background: rgba(223, 176, 106, 0.2); border-color: var(--gold); color: var(--gold); }
+    .vbtn.pending.on { background: rgba(120, 156, 245, 0.16); border-color: var(--blue); color: var(--blue); }
+    .vbtn.drop.on { background: rgba(217, 98, 76, 0.16); border-color: var(--red); color: var(--red); }
+
+    /* Inspector Modal */
+    .modal-bg {
+      position: fixed; inset: 0; z-index: 100;
+      background: rgba(8, 7, 6, 0.88);
+      display: none; align-items: center; justify-content: center; padding: 20px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal-card {
+      width: min(1120px, 96vw); max-height: 92vh; overflow: auto;
+      background: var(--panel); border: 1px solid var(--line-strong); border-radius: 12px;
+      display: grid; grid-template-columns: 1.55fr 1fr; gap: 0;
+    }
+    @media (max-width: 900px) { .modal-card { grid-template-columns: 1fr; } }
+    .modal-stage { background: var(--void); border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+    .modal-stage canvas { width: 100%; aspect-ratio: 16 / 9; display: block; background: #000; }
+    .modal-signals {
+      padding: 10px 14px; border-top: 1px solid var(--line);
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+      font-family: var(--mono); font-size: 9.5px; color: var(--muted);
+    }
+    .sig-box { display: flex; flex-direction: column; gap: 4px; }
+    .sig-bar-track { height: 5px; background: rgba(237,231,220,0.08); border-radius: 99px; overflow: hidden; }
+    .sig-bar-fill { height: 100%; background: linear-gradient(90deg, var(--purple), var(--gold), var(--red)); width: 0%; }
+
+    .modal-side { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+    .modal-title { font-family: var(--serif); font-size: 26px; line-height: 1.1; }
+    .slider-list { display: flex; flex-direction: column; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .s-row { display: grid; grid-template-columns: 125px 1fr 48px; align-items: center; gap: 8px; font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+    .s-row input[type="range"] { width: 100%; accent-color: var(--purple); }
+    .s-val { text-align: right; color: var(--ink); }
+
+    .toast {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%) translateY(16px);
+      background: var(--ink); color: var(--void);
+      font-family: var(--mono); font-size: 11px; font-weight: 700;
+      padding: 9px 16px; border-radius: 8px; opacity: 0; pointer-events: none;
+      transition: all 180ms ease; z-index: 200;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-tag">MAQUINÁRIO · ML RODADA 2</span>
+      <span class="brand-title">Curadoria Machine Learning Avançado (15–28)</span>
+      <span class="brand-sub">Detecção COCO · Profundidade Z · LiDAR · Gestos · K-Means · Glitch Neural</span>
+    </div>
+
+    <div class="top-actions">
+      <div class="seg" role="group" aria-label="Fonte de Vídeo">
+        <button class="btn seg-btn active" id="src-sim-stage">🎭 Solo Palco</button>
+        <button class="btn seg-btn" id="src-sim-crowd">👥 Banda / Público</button>
+        <button class="btn seg-btn" id="src-webcam">📷 Minha Webcam</button>
+      </div>
+      <select class="sel" id="cam-select" style="display:none;" aria-label="Escolher Câmera"></select>
+      <button class="btn" id="btn-mirror" title="Espelhar câmera horizontalmente">⇄ Espelhar</button>
+      <button class="btn" id="btn-badcam" title="Simular câmera escura / ruído ISO de show">🌑 Câmera Escura</button>
+      <button class="btn purple" id="btn-mediapipe" title="Carregar modelos neurais reais MediaPipe (COCO ObjectDetector, GestureRecognizer, Multiclass Segmenter, Pose)">🧠 Carregar Redes Neurais (MediaPipe)</button>
+      <button class="btn primary" id="btn-export">📋 Exportar Rodada 2</button>
+      <a class="btn" href="/curadoria-ml.html">← Rodada 1</a>
+      <a class="btn" href="/console/">← Cockpit</a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero-note">
+      <div>
+        <strong>Rodada 2 · Foco Total em Inteligência Neural:</strong> Baseada nos seus 7 favoritos da Rodada 1 (Recorte, Portal, Esqueleto, Mãos, Fantasma, Blobs HUD e Night Vision), esta nova safra traz <strong>14 módulos inéditos de Machine Learning</strong> — incluindo <strong>Detector COCO (80 classes)</strong>, <strong>Segmentação Multi-Classe</strong> (pele/roupa/cabelo), <strong>Profundidade Monocular Z</strong>, <strong>Scanner LiDAR 2.5D</strong>, <strong>Reconhecedor de Gestos</strong>, <strong>Glitch seletivo só no corpo</strong> e <strong>Paleta Neural K-Means</strong>. Clique em qualquer card para testar sliders e sinais ao vivo!
+      </div>
+      <div class="ml-status-pill" id="ml-status">Pipeline ML Híbrido 60fps · Redes MediaPipe: Sob demanda</div>
+    </section>
+
+    <section class="filterbar">
+      <div class="chip-row" id="cat-chips"></div>
+      <div class="stats" id="stats-bar"></div>
+    </section>
+
+    <section class="grid" id="cards-grid"></section>
+  </main>
+
+  <!-- Inspector Modal -->
+  <div class="modal-bg" id="inspector-modal">
+    <div class="modal-card" id="inspector-card">
+      <div class="modal-stage">
+        <canvas id="modal-canvas" width="640" height="360"></canvas>
+        <div class="modal-signals">
+          <div class="sig-box"><span>CONFIANÇA ML <b id="sv-conf">0%</b></span><div class="sig-bar-track"><div class="sig-bar-fill" id="sb-conf"></div></div></div>
+          <div class="sig-box"><span>PROFUNDIDADE Z <b id="sv-z">0%</b></span><div class="sig-bar-track"><div class="sig-bar-fill" id="sb-z"></div></div></div>
+          <div class="sig-box"><span>GESTO ATIVO <b id="sv-gest">—</b></span><div class="sig-bar-track"><div class="sig-bar-fill" id="sb-gest"></div></div></div>
+          <div class="sig-box"><span>ENERGIA PÚBLICO <b id="sv-crowd">0%</b></span><div class="sig-bar-track"><div class="sig-bar-fill" id="sb-crowd"></div></div></div>
+          <div class="sig-box"><span>SIMETRIA POSE <b id="sv-sym">0%</b></span><div class="sig-bar-track"><div class="sig-bar-fill" id="sb-sym"></div></div></div>
+          <div class="sig-box"><span>OBJETOS DETECT. <b id="sv-obj">0</b></span><div class="sig-bar-track"><div class="sig-bar-fill" id="sb-obj"></div></div></div>
+        </div>
+      </div>
+      <div class="modal-side">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+          <div>
+            <div class="card-cat" id="m-cat"></div>
+            <div class="modal-title" id="m-title"></div>
+            <div class="card-ref" id="m-ref" style="margin-top:4px;"></div>
+          </div>
+          <button class="btn" id="m-close">✕</button>
+        </div>
+        <div class="card-desc" id="m-desc"></div>
+        <div class="card-use" id="m-use"></div>
+        <div class="slider-list" id="m-sliders"></div>
+        <div class="vote-row" id="m-votes"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const CATEGORIES = [
+      { id: "all",       label: "Todos (14)" },
+      { id: "detect",    label: "Detecção & Vigilância" },
+      { id: "depth",     label: "Profundidade & LiDAR" },
+      { id: "semantic",  label: "Corpo Semântico & Glitch" },
+      { id: "gesture",   label: "Gestos & Postura" },
+      { id: "ai_color",  label: "IA de Cor & Multidão" },
+    ];
+
+    const LABS = [
+      {
+        id: "ml-15-coco-detector",
+        num: "15",
+        name: "Detector Neural COCO · HUD Vigilância",
+        cat: "detect",
+        catLabel: "Detecção & Vigilância",
+        badge: "ML · OBJECT DETECTOR",
+        badgeClass: "ml",
+        ref: "MediaPipe EfficientDet-Lite0 (80 classes COCO)",
+        desc: "Rede neural classifica pessoas, guitarras, microfones e objetos ao vivo com caixas táticas, score de confiança (%) e linhas de grafo conectando cada alvo.",
+        usage: "<span>Uso no Maquinário:</span> Estética brutalista de visão de máquina / câmera de segurança IA sobre a banda inteira — lê múltiplos integrantes de uma vez.",
+        params: [
+          { id: "p1", label: "Limiar Score",   min: 0.2, max: 0.85, step: 0.05, val: 0.45 },
+          { id: "p2", label: "Grafo Conexão",  min: 0, max: 1, step: 1, val: 1 },
+          { id: "p3", label: "Fundo Câmera",   min: 0, max: 1, step: 0.05, val: 0.55 },
+        ],
+      },
+      {
+        id: "ml-16-multiclass-body",
+        num: "16",
+        name: "Segmentação Multi-Classe (Pele · Roupa · Cabelo)",
+        cat: "semantic",
+        catLabel: "Corpo Semântico & Glitch",
+        badge: "ML · 6-CLASS MASK",
+        badgeClass: "ml",
+        ref: "MediaPipe Multiclass Selfie Segmenter (6 classes neurais)",
+        desc: "Separa independentemente cabelo, rosto/pele, roupas, corpo e fundo — permitindo pintar cada região anatômica com texturas, hachuras ou cores distintas.",
+        usage: "<span>Uso no Maquinário:</span> Pintura semântica ao vivo: roupa vira trama editorial, pele vira ouro luminoso e o fundo do palco some completamente.",
+        params: [
+          { id: "p1", label: "Hachura Roupa",  min: 0, max: 1, step: 0.05, val: 0.85 },
+          { id: "p2", label: "Destaque Pele",  min: 0.3, max: 1.8, step: 0.1, val: 1.2 },
+          { id: "p3", label: "Opac. Fundo",    min: 0, max: 0.5, step: 0.05, val: 0.08 },
+        ],
+      },
+      {
+        id: "ml-17-monocular-depth",
+        num: "17",
+        name: "Profundidade Monocular · Topografia Z",
+        cat: "depth",
+        catLabel: "Profundidade & LiDAR",
+        badge: "ML · DEPTH Z-SLICE",
+        badgeClass: "depth",
+        ref: "Estimativa Monocular de Profundidade (Depth-Anything / Z-Slice)",
+        desc: "Estima a distância (eixo Z) de cada região em uma webcam comum 2D e fatia a imagem em curvas de nível topográficas — cortando fora tudo que está atrás do plano focal.",
+        usage: "<span>Uso no Maquinário:</span> Isola quem está na frente do palco por distância Z e alimenta shaders de relevo (`Sobel Topo`, `Relight 3D`, `Terraços`).",
+        params: [
+          { id: "p1", label: "Plano de Corte Z", min: 0.1, max: 0.9, step: 0.04, val: 0.36 },
+          { id: "p2", label: "Curvas de Nível",  min: 4, max: 20, step: 1, val: 10 },
+          { id: "p3", label: "Modo Mapa Z",      min: 0, max: 1, step: 1, val: 1 },
+        ],
+      },
+      {
+        id: "ml-18-lidar-pointcloud",
+        num: "18",
+        name: "Nuvem de Pontos LiDAR 2.5D",
+        cat: "depth",
+        catLabel: "Profundidade & LiDAR",
+        badge: "ML · LIDAR 3D",
+        badgeClass: "depth",
+        ref: "Depth Map Neural + Projeção Perspectiva 3D (House of Cards)",
+        desc: "Transforma a webcam 2D num scanner laser volumétrico LiDAR: projeta o corpo em milhares de pontos 3D com paralaxe orbital e feixe de varredura contínuo.",
+        usage: "<span>Uso no Maquinário:</span> Converte qualquer câmera barata numa escultura volumétrica 3D de altíssima definição — zero estética de webcam.",
+        params: [
+          { id: "p1", label: "Órbita Câmera",   min: 0, max: 1.5, step: 0.05, val: 0.65 },
+          { id: "p2", label: "Extrusão Z",      min: 10, max: 90, step: 2, val: 48 },
+          { id: "p3", label: "Tamanho Ponto",   min: 1, max: 3.5, step: 0.2, val: 1.8 },
+        ],
+      },
+      {
+        id: "ml-19-gesture-triggers",
+        num: "19",
+        name: "Reconhecedor de Gestos → Disparador",
+        cat: "gesture",
+        catLabel: "Gestos & Postura",
+        badge: "ML · 7 GESTOS",
+        badgeClass: "ml",
+        ref: "MediaPipe GestureRecognizer (✊ ✋ ✌️ ☝️ 👍 🤘)",
+        desc: "Classifica gestos de mão em tempo real com barra de confirmação anti-ruído: cada gesto vira um gatilho macro (`BLACKOUT`, `STROBE`, `AUTO-FADE`, `RANDOM CUE`).",
+        usage: "<span>Uso no Maquinário:</span> Permite que o vocalista ou você mesmo no ar dispare trocas de cena, invert ou glitch só levantando um gesto para a câmera.",
+        params: [
+          { id: "p1", label: "Hold Disparo",    min: 0.2, max: 1.2, step: 0.05, val: 0.45 },
+          { id: "p2", label: "Escala HUD",      min: 0.7, max: 1.4, step: 0.05, val: 1.0 },
+          { id: "p3", label: "Flash Gatilho",   min: 0, max: 1, step: 1, val: 1 },
+        ],
+      },
+      {
+        id: "ml-20-silhouette-echoes",
+        num: "20",
+        name: "Eco Cronológico de Silhuetas",
+        cat: "semantic",
+        catLabel: "Corpo Semântico & Glitch",
+        badge: "ML · BODY ECHO",
+        badgeClass: "gold",
+        ref: "Body Segmenter + Ring Buffer de 8 Máscaras Recortadas",
+        desc: "Congela e empilha 8 recortes neurais passados do corpo em cascata com escala, deslocamento e paletas quentes — fundo 100% preto/transparente.",
+        usage: "<span>Uso no Maquinário:</span> Multiplica o músico em camadas surreais por cima de Hydra/Physarum sem vazar nenhuma sujeira do cenário.",
+        params: [
+          { id: "p1", label: "Nº de Ecos",      min: 3, max: 9, step: 1, val: 6 },
+          { id: "p2", label: "Espaço Tempo",    min: 1, max: 4, step: 1, val: 2 },
+          { id: "p3", label: "Zoom Cascata",    min: -0.08, max: 0.12, step: 0.01, val: 0.04 },
+        ],
+      },
+      {
+        id: "ml-21-pose-delaunay",
+        num: "21",
+        name: "Esqueleto Poligonal · Delaunay Corporal",
+        cat: "gesture",
+        catLabel: "Gestos & Postura",
+        badge: "ML · POSE MESH",
+        badgeClass: "ml",
+        ref: "MediaPipe Pose 33 Pontos + Triangulação Bauhaus",
+        desc: "Converte as 33 articulações do corpo numa escultura geométrica facetada de triângulos translúcidos com vetores de aceleração — arte generativa pura movida pela pose.",
+        usage: "<span>Uso no Maquinário:</span> Visual construtivista super limpo mesmo no breu total; perfeito combinado com `Origami Facets` ou `Sobel Topo`.",
+        params: [
+          { id: "p1", label: "Preenchimento",   min: 0, max: 1, step: 0.05, val: 0.55 },
+          { id: "p2", label: "Espess. Aresta",  min: 0.8, max: 3.5, step: 0.2, val: 1.6 },
+          { id: "p3", label: "Fundo Câmera",    min: 0, max: 0.5, step: 0.05, val: 0.1 },
+        ],
+      },
+      {
+        id: "ml-22-neural-body-glitch",
+        num: "22",
+        name: "Glitch Cirúrgico só no Corpo (Databend)",
+        cat: "semantic",
+        catLabel: "Corpo Semântico & Glitch",
+        badge: "ML · BODY GLITCH",
+        badgeClass: "glitch",
+        ref: "Body Mask Neural + Pixel-Sort & Rasgo Horizontal Seletivo",
+        desc: "Aplica pixel-sort, rasgo horizontal e deslocamento cromático EXCLUSIVAMENTE dentro da silhueta recortada pela IA (ou invertido: só no fundo!).",
+        usage: "<span>Uso no Maquinário:</span> O corpo do músico desmaterializa em glitch digital na batida enquanto o resto do quadro permanece nítido.",
+        params: [
+          { id: "p1", label: "Força Glitch",    min: 0.1, max: 1.5, step: 0.05, val: 0.85 },
+          { id: "p2", label: "Tamanho Bloco",   min: 3, max: 16, step: 1, val: 7 },
+          { id: "p3", label: "Inverter (Fundo)",min: 0, max: 1, step: 1, val: 0 },
+        ],
+      },
+      {
+        id: "ml-23-body-slitscan",
+        num: "23",
+        name: "Slit-Scan Corporal Neural",
+        cat: "semantic",
+        catLabel: "Corpo Semântico & Glitch",
+        badge: "ML · TIME SLICE",
+        badgeClass: "glitch",
+        ref: "Body Segmenter + Fatiamento Temporal (Slit-Scan sem fundo)",
+        desc: "Fatia apenas o corpo recortado pela rede neural ao longo do tempo e desenrola uma escultura elástica contínua pelo quadro — sem arrastar parede ou fundo.",
+        usage: "<span>Uso no Maquinário:</span> Efeito icônico de vídeo-arte contemporânea; quanto mais o músico balança, mais escultórica fica a fita.",
+        params: [
+          { id: "p1", label: "Veloc. Varredura",min: 1, max: 6, step: 1, val: 2 },
+          { id: "p2", label: "Brilho Borda",    min: 0.2, max: 1.5, step: 0.05, val: 0.85 },
+          { id: "p3", label: "Corpo Vivo",      min: 0, max: 1, step: 1, val: 1 },
+        ],
+      },
+      {
+        id: "ml-24-pose-heatmap",
+        num: "24",
+        name: "Mapa de Calor Coreográfico (KDE)",
+        cat: "detect",
+        catLabel: "Detecção & Vigilância",
+        badge: "ML · HEATMAP KDE",
+        badgeClass: "gold",
+        ref: "Pose Landmarks + Acumulador de Densidade Espacial (Isobárico)",
+        desc: "Acumula por onde o corpo e os braços passaram ao longo da música, desenhando um mapa térmico isobárico editorial da ocupação do palco.",
+        usage: "<span>Uso no Maquinário:</span> Constrói uma memória visual orgânica de cada faixa e gera máscara de calor pronta para modular saturação/warp.",
+        params: [
+          { id: "p1", label: "Persistência",    min: 0.88, max: 0.992, step: 0.004, val: 0.965 },
+          { id: "p2", label: "Isolinhas",       min: 0, max: 1, step: 1, val: 1 },
+          { id: "p3", label: "Ganho Calor",     min: 0.6, max: 2.2, step: 0.1, val: 1.3 },
+        ],
+      },
+      {
+        id: "ml-25-kmeans-palette",
+        num: "25",
+        name: "Paleta Neural K-Means (Auto-Colorist)",
+        cat: "ai_color",
+        catLabel: "IA de Cor & Multidão",
+        badge: "ML · K-MEANS 5 CORES",
+        badgeClass: "gold",
+        ref: "Unsupervised K-Means Clustering (5 centróides RGB ao vivo)",
+        desc: "Algoritmo de ML não-supervisionado lê a luz real do palco (canhões de LED, fumaça) e extrai 5 cores dominantes em tempo real, posterizando a cena na paleta do show.",
+        usage: "<span>Uso no Maquinário:</span> Sincroniza automaticamente as paletas dos seus Post-FX e shaders com a iluminação física da casa de show!",
+        params: [
+          { id: "p1", label: "Nº Clusters K",   min: 3, max: 6, step: 1, val: 5 },
+          { id: "p2", label: "Saturação",       min: 0.7, max: 2.0, step: 0.1, val: 1.25 },
+          { id: "p3", label: "Suavizar Cores",  min: 0.05, max: 0.45, step: 0.05, val: 0.16 },
+        ],
+      },
+      {
+        id: "ml-26-crowd-pulse",
+        num: "26",
+        name: "Pulso da Multidão · BPM Visual Coletivo",
+        cat: "ai_color",
+        catLabel: "IA de Cor & Multidão",
+        badge: "ML · CROWD PULSE",
+        badgeClass: "ml",
+        ref: "Grade Multi-Agente + Detecção de Sincronia Coletiva",
+        desc: "Mede a sincronia de pulos/movimento de várias pessoas ao mesmo tempo (banda ou pista), desenha ondas de impacto nos focos mais quentes e estima o BPM visual.",
+        usage: "<span>Uso no Maquinário:</span> Aponte uma webcam pro público: quando a pista explode junto, o sinal `cam:crowdPeak` dispara clímax/strobe no telão!",
+        params: [
+          { id: "p1", label: "Sensib. Pogo",    min: 0.5, max: 2.2, step: 0.1, val: 1.2 },
+          { id: "p2", label: "Ondas Impacto",   min: 0, max: 1, step: 1, val: 1 },
+          { id: "p3", label: "Grade Setores",   min: 0, max: 1, step: 1, val: 1 },
+        ],
+      },
+      {
+        id: "ml-27-posture-xray",
+        num: "27",
+        name: "Raio-X Biométrico · Ângulos & Eixo",
+        cat: "gesture",
+        catLabel: "Gestos & Postura",
+        badge: "ML · BIOMETRIA",
+        badgeClass: "depth",
+        ref: "Pose 33 Pontos + Cinemática (Ângulos, Simetria, Eixo de Massa)",
+        desc: "Calcula ângulos exatos de braços, inclinação de ombros e eixo de gravidade em tempo real, traçando transferidores técnicos e telemetria biométrica sobre a silhueta.",
+        usage: "<span>Uso no Maquinário:</span> Estética científica/cibernética impecável + extrai 4 sinais angulares ultra-limpos (sem tremedeira) para modular shaders.",
+        params: [
+          { id: "p1", label: "Raio Arcos",      min: 14, max: 42, step: 2, val: 24 },
+          { id: "p2", label: "Eixo Prumo",      min: 0, max: 1, step: 1, val: 1 },
+          { id: "p3", label: "Fundo Raio-X",    min: 0, max: 0.8, step: 0.05, val: 0.35 },
+        ],
+      },
+      {
+        id: "ml-28-neural-shadow",
+        num: "28",
+        name: "Teatro de Sombras Monumental (God-Rays)",
+        cat: "depth",
+        catLabel: "Profundidade & LiDAR",
+        badge: "ML · VOLUMÉTRICO",
+        badgeClass: "gold",
+        ref: "Body Segmenter + Projeção de Sombra Direcional & Feixe Volumétrico",
+        desc: "Usa o recorte neural do músico como máscara de luz para projetar sombras gigantes expressionistas e feixes volumétricos que giram conforme o corpo se move.",
+        usage: "<span>Uso no Maquinário:</span> Escala de cinema em palco pequeno/escuro — a silhueta do músico vira uma escultura de luz e sombra gigante no telão.",
+        params: [
+          { id: "p1", label: "Comprim. Feixe",  min: 0.3, max: 1.4, step: 0.05, val: 0.9 },
+          { id: "p2", label: "Nº de Luzes",     min: 1, max: 3, step: 1, val: 2 },
+          { id: "p3", label: "Contraste",       min: 0.8, max: 2.0, step: 0.1, val: 1.3 },
+        ],
+      },
+    ];
+
+    const VOTE_KEY = "maquinario_ml_curadoria_r2_v1";
+    const votes = JSON.parse(localStorage.getItem(VOTE_KEY) || "{}");
+    const getVote = (id) => votes[id] || "pending";
+    const setVote = (id, v) => { votes[id] = v; localStorage.setItem(VOTE_KEY, JSON.stringify(votes)); };
+
+    const paramState = {};
+    for (const l of LABS) {
+      paramState[l.id] = {};
+      for (const p of l.params) paramState[l.id][p.id] = p.val;
+    }
+
+    let activeCat = "all";
+    let sourceMode = "sim-stage"; // 'sim-stage' | 'sim-crowd' | 'webcam'
+    let mirrorInput = true;
+    let simulateBadCam = false;
+    let openModalId = null;
+
+    // Shared 240x135 analysis pipeline
+    const AW = 240, AH = 135;
+    const srcCanvas = document.createElement("canvas");
+    srcCanvas.width = AW; srcCanvas.height = AH;
+    const srcCtx = srcCanvas.getContext("2d", { willReadFrequently: true });
+
+    let videoEl = null;
+    let mediaStream = null;
+
+    // Vision buffers
+    let prevGray = new Float32Array(AW * AH);
+    let bgGray = new Float32Array(AW * AH);
+    let bgInit = false;
+    let bodyMask = new Float32Array(AW * AH);       // 0..1 person mask
+    let classMask = new Uint8Array(AW * AH);        // 0=bg, 1=hair, 2=skin, 3=clothes, 4=body
+    let depthMap = new Float32Array(AW * AH);       // 0=far .. 1=near
+    let heatmap = new Float32Array(AW * AH);        // KDE accumulator
+
+    // Ring buffers for Silhouette Echoes & Slit-Scan
+    const maskRing = [];
+    const MASK_RING_MAX = 24;
+    const slitCanvas = document.createElement("canvas");
+    slitCanvas.width = AW; slitCanvas.height = AH;
+    const slitCtx = slitCanvas.getContext("2d");
+    let slitX = 0;
+
+    // K-Means 5 live RGB centroids (initialized to warm gallery monograph seeds)
+    const kCentroids = [
+      [28, 24, 22], [220, 176, 108], [216, 98, 76], [116, 152, 238], [236, 228, 214], [174, 134, 238]
+    ];
+
+    // Crowd sector grid (8x5)
+    const CW = 8, CH = 5;
+    const crowdGrid = new Float32Array(CW * CH);
+    const crowdPulses = [];
+
+    // Neural outputs
+    let detections = []; // { label, score, x, y, w, h } normalized
+    let currentPose = null;
+    let currentGesture = { name: "OPEN_PALM", label: "✋ PALMA ABERTA", action: "RESET / BLOOM", score: 0.92, hold: 0 };
+
+    const mlSignals = {
+      conf: 0.88, depthZ: 0.62, crowd: 0.3, sym: 0.85, objCount: 3, gestureScore: 0.9,
+    };
+
+    // Optional Real MediaPipe Tasks Vision models
+    const mp = {
+      loading: false, ready: false, tick: 0,
+      detector: null, gesture: null, segmenter: null, pose: null,
+    };
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 2800);
+    }
+
+    async function loadMediaPipeModels() {
+      if (mp.ready) { showToast("Redes Neurais MediaPipe já estão ativas!"); return; }
+      if (mp.loading) return;
+      mp.loading = true;
+      const statusEl = document.getElementById("ml-status");
+      const btn = document.getElementById("btn-mediapipe");
+      statusEl.textContent = "Baixando WASM + Modelos Neurais (COCO / Gestos / Multi-Classe / Pose)...";
+      btn.textContent = "⏳ Carregando IA...";
+      try {
+        const vision = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+        const { FilesetResolver, ObjectDetector, GestureRecognizer, ImageSegmenter, PoseLandmarker } = vision;
+        const fileset = await FilesetResolver.forVisionTasks(
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+        );
+        const [det, gest, seg, pose] = await Promise.all([
+          ObjectDetector.createFromOptions(fileset, {
+            baseOptions: {
+              modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite",
+              delegate: "GPU",
+            },
+            runningMode: "VIDEO",
+            scoreThreshold: 0.25,
+            maxResults: 6,
+          }).catch(() => null),
+          GestureRecognizer.createFromOptions(fileset, {
+            baseOptions: {
+              modelAssetPath: "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task",
+              delegate: "GPU",
+            },
+            runningMode: "VIDEO",
+            numHands: 2,
+          }).catch(() => null),
+          ImageSegmenter.createFromOptions(fileset, {
+            baseOptions: {
+              modelAssetPath: "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite",
+              delegate: "GPU",
+            },
+            runningMode: "VIDEO",
+            outputCategoryMask: true,
+          }).catch(() => null),
+          PoseLandmarker.createFromOptions(fileset, {
+            baseOptions: {
+              modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+              delegate: "GPU",
+            },
+            runningMode: "VIDEO",
+            numPoses: 1,
+          }).catch(() => null),
+        ]);
+        mp.detector = det;
+        mp.gesture = gest;
+        mp.segmenter = seg;
+        mp.pose = pose;
+        mp.ready = Boolean(det || gest || seg || pose);
+        mp.loading = false;
+        const activeList = [det && "COCO", gest && "Gestos", seg && "6-Class", pose && "Pose"].filter(Boolean).join(" + ");
+        statusEl.textContent = mp.ready
+          ? `IA NEURAL ATIVA (GPU): ${activeList}`
+          : "Fallback CV ativo (modelos bloqueados pela rede)";
+        if (mp.ready) statusEl.classList.add("ready");
+        btn.textContent = mp.ready ? "🧠 Redes Neurais ATIVAS" : "🧠 Tentar MediaPipe";
+        showToast(mp.ready ? `MediaPipe ativo: ${activeList}` : "Falha parcial ao carregar CDN; modo híbrido ativo.");
+      } catch (err) {
+        mp.loading = false;
+        statusEl.textContent = "Modo Híbrido CV ativo (MediaPipe offline)";
+        btn.textContent = "🧠 Carregar Redes Neurais";
+        showToast("MediaPipe indisponível agora (" + (err.message || err) + ") — pipeline híbrido continua rodando.");
+      }
+    }
+
+    async function startWebcam(deviceId) {
+      try {
+        if (mediaStream) mediaStream.getTracks().forEach(t => t.stop());
+        const constraints = {
+          video: deviceId
+            ? { deviceId: { exact: deviceId }, width: { ideal: 640 }, height: { ideal: 360 } }
+            : { width: { ideal: 640 }, height: { ideal: 360 } },
+          audio: false,
+        };
+        mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+        if (!videoEl) {
+          videoEl = document.createElement("video");
+          videoEl.muted = true; videoEl.playsInline = true; videoEl.autoplay = true;
+          videoEl.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0.001;pointer-events:none;";
+          document.body.appendChild(videoEl);
+        }
+        videoEl.srcObject = mediaStream;
+        await videoEl.play();
+        sourceMode = "webcam";
+        bgInit = false;
+        updateSourceButtons();
+        const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+        const sel = document.getElementById("cam-select");
+        sel.innerHTML = devs.map((d, i) => `<option value="${d.deviceId}">${d.label || "Câmera " + (i + 1)}</option>`).join("");
+        sel.style.display = devs.length > 0 ? "inline-block" : "none";
+        showToast("WEBCAM CONECTADA! Clique em 🧠 para ativar COCO, Gestos e 6-Class reais.");
+      } catch (err) {
+        showToast("Não foi possível abrir a webcam: " + (err.message || err));
+      }
+    }
+
+    // ─── Synthetic Performer / Band / Crowd Simulator ────────────────────────
+    const SIM_GESTURES = [
+      { name: "Closed_Fist", label: "✊ PUNHO FECHADO", action: "GLITCH / BLACKOUT" },
+      { name: "Open_Palm",   label: "✋ PALMA ABERTA",  action: "RESET / BLOOM" },
+      { name: "Victory",     label: "✌️ PAZ / V",       action: "PRÓXIMA CUE" },
+      { name: "Pointing_Up", label: "☝️ APONTAR",       action: "LASER SPOTLIGHT" },
+      { name: "Thumb_Up",    label: "👍 POLEGAR",       action: "AUTO-FADE A↔B" },
+      { name: "ILoveYou",    label: "🤘 ROCK / CHIFRE", action: "STROBE CLÍMAX" },
+    ];
+
+    function renderSyntheticSource(t) {
+      const c = srcCtx;
+      // Rich stage lighting backdrop (changes color subtly so K-Means visibly tracks stage light!)
+      const hueShift = Math.sin(t * 0.35);
+      const grad = c.createLinearGradient(0, 0, AW, AH);
+      grad.addColorStop(0, hueShift > 0 ? "#181422" : "#221310");
+      grad.addColorStop(0.5, "#141211");
+      grad.addColorStop(1, hueShift > 0 ? "#241612" : "#121928");
+      c.fillStyle = grad;
+      c.fillRect(0, 0, AW, AH);
+
+      // Stage backlight beams (warm gold + cobalt + terracotta)
+      c.save();
+      c.globalAlpha = 0.22 + 0.08 * Math.sin(t * 2.2);
+      c.fillStyle = hueShift > 0 ? "#4c72b8" : "#c85c44";
+      c.beginPath(); c.moveTo(AW * 0.14, 0); c.lineTo(AW * 0.48, AH); c.lineTo(0, AH); c.fill();
+      c.fillStyle = "#d9a458";
+      c.beginPath(); c.moveTo(AW * 0.84, 0); c.lineTo(AW, AH); c.lineTo(AW * 0.52, AH); c.fill();
+      c.restore();
+
+      const drawPerformer = (cx, cy, scale, phase, shirtCol, withGuitar) => {
+        const headX = cx + Math.sin(t * 1.8 + phase) * 6 * scale;
+        const headY = cy - 35 * scale + Math.cos(t * 2.6 + phase) * 3 * scale;
+        const lShX = cx - 17 * scale, lShY = cy - 17 * scale;
+        const rShX = cx + 17 * scale, rShY = cy - 17 * scale;
+        const lElX = lShX - 16 * scale + Math.sin(t * 2.4 + phase) * 13 * scale;
+        const lElY = lShY + 13 * scale + Math.cos(t * 2.0 + phase) * 11 * scale;
+        const rElX = rShX + 16 * scale + Math.cos(t * 2.2 + phase) * 15 * scale;
+        const rElY = rShY + 9 * scale + Math.sin(t * 2.7 + phase) * 13 * scale;
+        const lWrX = lElX - 12 * scale + Math.sin(t * 3.1 + phase) * 18 * scale;
+        const lWrY = lElY - 14 * scale + Math.cos(t * 2.8 + phase) * 20 * scale;
+        const rWrX = rElX + 14 * scale + Math.cos(t * 2.9 + phase) * 18 * scale;
+        const rWrY = rElY - 17 * scale + Math.sin(t * 3.4 + phase) * 22 * scale;
+        const lHipX = cx - 11 * scale, lHipY = cy + 20 * scale;
+        const rHipX = cx + 11 * scale, rHipY = cy + 20 * scale;
+
+        c.save();
+        c.lineCap = "round"; c.lineJoin = "round";
+        // Torso (clothes)
+        c.fillStyle = shirtCol;
+        c.beginPath();
+        c.moveTo(lShX, lShY); c.lineTo(rShX, rShY); c.lineTo(rHipX, rHipY); c.lineTo(lHipX, lHipY);
+        c.closePath(); c.fill();
+        // Legs
+        c.strokeStyle = "#525866"; c.lineWidth = 10 * scale;
+        c.beginPath(); c.moveTo(lHipX, lHipY); c.lineTo(lHipX - 7 * scale, AH + 6); c.stroke();
+        c.beginPath(); c.moveTo(rHipX, rHipY); c.lineTo(rHipX + 7 * scale, AH + 6); c.stroke();
+        // Arms
+        c.strokeStyle = shirtCol; c.lineWidth = 7.5 * scale;
+        c.beginPath(); c.moveTo(lShX, lShY); c.lineTo(lElX, lElY); c.lineTo(lWrX, lWrY); c.stroke();
+        c.beginPath(); c.moveTo(rShX, rShY); c.lineTo(rElX, rElY); c.lineTo(rWrX, rWrY); c.stroke();
+        // Hair crown + Face skin
+        c.fillStyle = "#3a2e28";
+        c.beginPath(); c.arc(headX, headY - 3 * scale, 13 * scale, Math.PI, Math.PI * 2); c.fill();
+        c.fillStyle = "#e6c3a5";
+        c.beginPath(); c.arc(headX, headY + 1 * scale, 11.5 * scale, 0, Math.PI * 2); c.fill();
+        // Hands (skin)
+        c.beginPath(); c.arc(lWrX, lWrY, 5.5 * scale, 0, Math.PI * 2); c.fill();
+        c.beginPath(); c.arc(rWrX, rWrY, 5.5 * scale, 0, Math.PI * 2); c.fill();
+
+        // Optional electric guitar silhouette for COCO object detection demo
+        if (withGuitar) {
+          c.strokeStyle = "#dfb06a"; c.lineWidth = 4 * scale;
+          c.beginPath(); c.moveTo(cx - 28 * scale, cy + 4 * scale); c.lineTo(cx + 28 * scale, cy - 12 * scale); c.stroke();
+          c.fillStyle = "#c95944";
+          c.beginPath(); c.ellipse(cx - 12 * scale, cy + 5 * scale, 14 * scale, 10 * scale, -0.25, 0, Math.PI * 2); c.fill();
+        }
+        c.restore();
+
+        return { cx, cy, headX, headY, lShX, lShY, rShX, rShY, lElX, lElY, rElX, rElY, lWrX, lWrY, rWrX, rWrY, lHipX, lHipY, rHipX, rHipY };
+      };
+
+      const simDets = [];
+      let mainRig = null;
+
+      if (sourceMode === "sim-crowd") {
+        // 3 performers / crowd silhouettes bouncing in rhythmic sync
+        const bounce = Math.abs(Math.sin(t * 4.2)) * 12;
+        const p1 = drawPerformer(AW * 0.24, AH * 0.62 - bounce * 0.8, 0.78, 0.4, "#8fa8d8", true);
+        const p2 = drawPerformer(AW * 0.52, AH * 0.56 - bounce, 0.96, 1.8, "#d49d5e", false);
+        const p3 = drawPerformer(AW * 0.79, AH * 0.63 - bounce * 0.7, 0.74, 3.1, "#c86855", false);
+        mainRig = p2;
+        simDets.push(
+          { label: "PERSON", score: 0.96, x: 0.11, y: 0.18 - bounce / AH * 0.4, w: 0.26, h: 0.78 },
+          { label: "GUITAR", score: 0.84, x: 0.12, y: 0.46, w: 0.24, h: 0.22 },
+          { label: "PERSON", score: 0.98, x: 0.36, y: 0.10 - bounce / AH * 0.5, w: 0.31, h: 0.86 },
+          { label: "PERSON", score: 0.91, x: 0.66, y: 0.20 - bounce / AH * 0.4, w: 0.25, h: 0.76 },
+        );
+      } else {
+        const cx = AW * (0.5 + Math.sin(t * 0.8) * 0.14);
+        const cy = AH * (0.56 + Math.sin(t * 2.5) * 0.03);
+        mainRig = drawPerformer(cx, cy, 1.0, 0, "#c8b9a6", true);
+        // Mic stand on the right
+        c.strokeStyle = "#8a8278"; c.lineWidth = 2.5;
+        c.beginPath(); c.moveTo(AW * 0.80, AH); c.lineTo(AW * 0.76, AH * 0.38); c.stroke();
+        c.fillStyle = "#d9d2c7";
+        c.beginPath(); c.arc(AW * 0.75, AH * 0.36, 4.5, 0, Math.PI * 2); c.fill();
+
+        const bx = Math.max(0.04, (cx - 54) / AW);
+        simDets.push(
+          { label: "PERSON", score: 0.97, x: bx, y: 0.08, w: 0.45, h: 0.88 },
+          { label: "GUITAR", score: 0.88, x: Math.max(0.05, (cx - 34) / AW), y: 0.44, w: 0.28, h: 0.22 },
+          { label: "MICROPHONE", score: 0.79, x: 0.70, y: 0.28, w: 0.14, h: 0.26 },
+        );
+      }
+
+      // Build normalized 33-point pose from mainRig
+      const rig = mainRig;
+      const pose = new Array(33).fill(null).map(() => ({ x: rig.cx / AW, y: rig.cy / AH, z: 0 }));
+      pose[0]  = { x: rig.headX / AW, y: rig.headY / AH, z: -0.25 };
+      pose[11] = { x: rig.lShX / AW,  y: rig.lShY / AH,  z: -0.1 };
+      pose[12] = { x: rig.rShX / AW,  y: rig.rShY / AH,  z: -0.1 };
+      pose[13] = { x: rig.lElX / AW,  y: rig.lElY / AH,  z: -0.18 };
+      pose[14] = { x: rig.rElX / AW,  y: rig.rElY / AH,  z: -0.18 };
+      pose[15] = { x: rig.lWrX / AW,  y: rig.lWrY / AH,  z: -0.35 };
+      pose[16] = { x: rig.rWrX / AW,  y: rig.rWrY / AH,  z: -0.35 };
+      pose[23] = { x: rig.lHipX / AW, y: rig.lHipY / AH, z: 0 };
+      pose[24] = { x: rig.rHipX / AW, y: rig.rHipY / AH, z: 0 };
+      pose[25] = { x: (rig.lHipX - 5) / AW, y: Math.min(0.95, (rig.lHipY + 26) / AH), z: 0.05 };
+      pose[26] = { x: (rig.rHipX + 5) / AW, y: Math.min(0.95, (rig.rHipY + 26) / AH), z: 0.05 };
+      pose[27] = { x: (rig.lHipX - 8) / AW, y: 0.97, z: 0.1 };
+      pose[28] = { x: (rig.rHipX + 8) / AW, y: 0.97, z: 0.1 };
+
+      if (!mp.ready) {
+        currentPose = pose;
+        detections = simDets;
+        const gIdx = Math.floor(t / 2.6) % SIM_GESTURES.length;
+        const gProg = (t % 2.6) / 2.6;
+        currentGesture = {
+          ...SIM_GESTURES[gIdx],
+          score: 0.86 + Math.sin(t * 3) * 0.08,
+          hold: Math.min(1, gProg * 1.4),
+        };
+      }
+    }
+
+    // ─── Shared Vision + ML Pipeline (runs 1×/frame for all 14 labs) ──────────
+    let frameData = null;
+    let lastNow = performance.now();
+
+    function stepPipeline(now) {
+      const t = now * 0.001;
+      lastNow = now;
+
+      if (sourceMode === "webcam" && videoEl && videoEl.readyState >= 2) {
+        srcCtx.save();
+        if (mirrorInput) { srcCtx.translate(AW, 0); srcCtx.scale(-1, 1); }
+        srcCtx.drawImage(videoEl, 0, 0, AW, AH);
+        srcCtx.restore();
+      } else {
+        renderSyntheticSource(t);
+      }
+
+      const img = srcCtx.getImageData(0, 0, AW, AH);
+      const d = img.data;
+
+      if (simulateBadCam) {
+        for (let i = 0; i < d.length; i += 4) {
+          const grain = (Math.random() - 0.5) * 44;
+          d[i]     = Math.max(0, Math.min(255, d[i] * 0.34 + grain));
+          d[i + 1] = Math.max(0, Math.min(255, d[i + 1] * 0.32 + grain));
+          d[i + 2] = Math.max(0, Math.min(255, d[i + 2] * 0.36 + grain));
+        }
+        srcCtx.putImageData(img, 0, 0);
+      }
+      frameData = d;
+
+      // 1) Optional real MediaPipe inference (throttled for smooth 60fps!)
+      if (mp.ready && sourceMode === "webcam" && videoEl && videoEl.readyState >= 2) {
+        mp.tick++;
+        try {
+          if (mp.detector && mp.tick % 3 === 0) {
+            const res = mp.detector.detectForVideo(videoEl, now);
+            const vw = videoEl.videoWidth || 640, vh = videoEl.videoHeight || 360;
+            detections = (res.detections || []).map(det => {
+              const b = det.boundingBox;
+              const cat = det.categories?.[0];
+              const nx = mirrorInput ? 1 - (b.originX + b.width) / vw : b.originX / vw;
+              return {
+                label: (cat?.categoryName || "OBJECT").toUpperCase(),
+                score: cat?.score || 0.5,
+                x: Math.max(0, nx), y: Math.max(0, b.originY / vh),
+                w: b.width / vw, h: b.height / vh,
+              };
+            });
+          }
+          if (mp.gesture && mp.tick % 2 === 0) {
+            const res = mp.gesture.recognizeForVideo(videoEl, now);
+            const g = res.gestures?.[0]?.[0];
+            if (g && g.categoryName !== "None") {
+              const matched = SIM_GESTURES.find(sg => sg.name === g.categoryName) || {
+                name: g.categoryName, label: "✋ " + g.categoryName.toUpperCase(), action: "CUSTOM TRIGGER"
+              };
+              currentGesture = {
+                ...matched,
+                score: g.score,
+                hold: Math.min(1, (currentGesture.name === g.categoryName ? currentGesture.hold + 0.14 : 0.15)),
+              };
+            } else {
+              currentGesture.hold = Math.max(0, currentGesture.hold - 0.12);
+            }
+          }
+          if (mp.pose && mp.tick % 2 === 1) {
+            const res = mp.pose.detectForVideo(videoEl, now);
+            if (res.landmarks?.[0]) {
+              currentPose = res.landmarks[0].map(p => ({ x: mirrorInput ? 1 - p.x : p.x, y: p.y, z: p.z || 0 }));
+            }
+          }
+          if (mp.segmenter && mp.tick % 2 === 0) {
+            mp.segmenter.segmentForVideo(videoEl, now, (res) => {
+              const cm = res.categoryMask;
+              if (!cm) return;
+              const arr = cm.getAsUint8Array();
+              const mw = cm.width, mh = cm.height;
+              for (let y = 0; y < AH; y++) {
+                const sy = Math.floor((y / AH) * mh);
+                for (let x = 0; x < AW; x++) {
+                  const sx = mirrorInput ? mw - 1 - Math.floor((x / AW) * mw) : Math.floor((x / AW) * mw);
+                  const cls = arr[sy * mw + sx] || 0;
+                  const idx = y * AW + x;
+                  classMask[idx] = cls;
+                  bodyMask[idx] = cls > 0 ? 1.0 : 0.0;
+                }
+              }
+            });
+          }
+        } catch (_) {}
+      }
+
+      // 2) Hybrid foreground mask + pseudo-multiclass + monocular depth + crowd grid
+      let totalCrowd = 0;
+      crowdGrid.fill(0);
+      const useNeuralSeg = mp.ready && mp.segmenter && sourceMode === "webcam";
+      let sumX = 0, sumY = 0, fgCnt = 0;
+
+      for (let y = 0; y < AH; y++) {
+        for (let x = 0; x < AW; x++) {
+          const i = y * AW + x;
+          const o = i * 4;
+          const r = d[o], g = d[o + 1], b = d[o + 2];
+          const lum = r * 0.299 + g * 0.587 + b * 0.114;
+
+          if (!bgInit) bgGray[i] = lum;
+          const diff = Math.abs(lum - prevGray[i]);
+          prevGray[i] = lum;
+
+          if (diff < 16) bgGray[i] = bgGray[i] * 0.992 + lum * 0.008;
+
+          // Crowd grid motion accumulation
+          const gx = Math.min(CW - 1, Math.floor((x / AW) * CW));
+          const gy = Math.min(CH - 1, Math.floor((y / AH) * CH));
+          if (diff > 10) {
+            crowdGrid[gy * CW + gx] += diff / 255;
+            totalCrowd += diff / 255;
+          }
+
+          if (!useNeuralSeg) {
+            const bgDiff = Math.abs(lum - bgGray[i]);
+            const brightFg = lum > (simulateBadCam ? 28 : 58);
+            const rawFg = (bgDiff > (simulateBadCam ? 12 : 20) || brightFg) ? 1.0 : 0.0;
+            bodyMask[i] = bodyMask[i] * 0.45 + rawFg * 0.55;
+
+            // Semantic pseudo-class: 0=bg, 1=hair (top dark), 2=skin (warm/face), 3=clothes (mid), 4=body
+            if (bodyMask[i] < 0.35) {
+              classMask[i] = 0;
+            } else {
+              const isWarmSkin = (r > g * 1.06 && r > b * 1.15 && lum > (simulateBadCam ? 30 : 75));
+              if (y < AH * 0.26 && lum < (simulateBadCam ? 45 : 95)) classMask[i] = 1;
+              else if (isWarmSkin && (y < AH * 0.46 || diff > 14)) classMask[i] = 2;
+              else if (y < AH * 0.72) classMask[i] = 3;
+              else classMask[i] = 4;
+            }
+          }
+
+          // Monocular pseudo-depth Z (foreground + vertical perspective + radial convexity + luminance)
+          const fg = bodyMask[i];
+          const cxDist = Math.abs(x / AW - 0.5) * 2;
+          const nearness = fg > 0.35
+            ? Math.min(1, 0.52 + (lum / 255) * 0.36 + (1 - cxDist) * 0.16)
+            : Math.max(0, 0.10 + (y / AH) * 0.26);
+          depthMap[i] = depthMap[i] * 0.55 + nearness * 0.45;
+
+          if (fg > 0.4) { sumX += x; sumY += y; fgCnt++; }
+        }
+      }
+      bgInit = true;
+
+      // Webcam fallback pose/detections if MediaPipe isn't loaded yet
+      if (sourceMode === "webcam" && !mp.ready) {
+        const bx = fgCnt > 20 ? (sumX / fgCnt) / AW : 0.5;
+        const by = fgCnt > 20 ? (sumY / fgCnt) / AH : 0.52;
+        detections = fgCnt > 40 ? [{ label: "PERSON (CV)", score: 0.82, x: Math.max(0.05, bx - 0.22), y: Math.max(0.05, by - 0.32), w: 0.44, h: 0.68 }] : [];
+        const pose = new Array(33).fill(null).map(() => ({ x: bx, y: by, z: 0 }));
+        pose[0] = { x: bx, y: Math.max(0.1, by - 0.22), z: -0.2 };
+        pose[11] = { x: bx - 0.1, y: by - 0.1, z: -0.1 };
+        pose[12] = { x: bx + 0.1, y: by - 0.1, z: -0.1 };
+        pose[13] = { x: bx - 0.17, y: by + 0.02, z: -0.15 };
+        pose[14] = { x: bx + 0.17, y: by + 0.02, z: -0.15 };
+        pose[15] = { x: bx - 0.22, y: by - 0.05 + Math.sin(t * 2.5) * 0.04, z: -0.28 };
+        pose[16] = { x: bx + 0.22, y: by - 0.05 + Math.cos(t * 2.5) * 0.04, z: -0.28 };
+        pose[23] = { x: bx - 0.07, y: by + 0.15, z: 0 };
+        pose[24] = { x: bx + 0.07, y: by + 0.15, z: 0 };
+        pose[25] = { x: bx - 0.09, y: Math.min(0.95, by + 0.32), z: 0.05 };
+        pose[26] = { x: bx + 0.09, y: Math.min(0.95, by + 0.32), z: 0.05 };
+        pose[27] = { x: bx - 0.10, y: 0.96, z: 0.1 };
+        pose[28] = { x: bx + 0.10, y: 0.96, z: 0.1 };
+        currentPose = pose;
+      }
+
+      // 3) Silhouette Ring Buffer (for Lab 20)
+      if (Math.floor(now / 45) !== (stepPipeline._lastRing || 0)) {
+        stepPipeline._lastRing = Math.floor(now / 45);
+        const snap = new Uint8Array(AW * AH);
+        for (let i = 0; i < AW * AH; i++) snap[i] = bodyMask[i] > 0.42 ? 255 : 0;
+        maskRing.unshift(snap);
+        if (maskRing.length > MASK_RING_MAX) maskRing.pop();
+      }
+
+      // 4) Pose Heatmap KDE accumulator (for Lab 24)
+      const hDecay = paramState["ml-24-pose-heatmap"].p1;
+      for (let i = 0; i < AW * AH; i++) heatmap[i] *= hDecay;
+      if (currentPose) {
+        const hotJoints = [0, 11, 12, 13, 14, 15, 16, 23, 24];
+        for (const ji of hotJoints) {
+          const p = currentPose[ji];
+          if (!p) continue;
+          const px = Math.floor(p.x * AW), py = Math.floor(p.y * AH);
+          const rad = (ji === 15 || ji === 16) ? 10 : 7;
+          for (let dy = -rad; dy <= rad; dy++) {
+            const yy = py + dy; if (yy < 0 || yy >= AH) continue;
+            for (let dx = -rad; dx <= rad; dx++) {
+              const xx = px + dx; if (xx < 0 || xx >= AW) continue;
+              const dist = Math.hypot(dx, dy) / rad;
+              if (dist < 1) heatmap[yy * AW + xx] = Math.min(255, heatmap[yy * AW + xx] + (1 - dist) * 14);
+            }
+          }
+        }
+      }
+
+      // 5) Online K-Means 5-Cluster Palette Update (for Lab 25)
+      const kCount = Math.round(paramState["ml-25-kmeans-palette"].p1);
+      const kLerp = paramState["ml-25-kmeans-palette"].p3;
+      const sumR = new Float32Array(kCount), sumG = new Float32Array(kCount), sumB = new Float32Array(kCount), cnt = new Int32Array(kCount);
+      for (let i = 0; i < AW * AH; i += 17) {
+        const o = i * 4;
+        const r = d[o], g = d[o + 1], b = d[o + 2];
+        let best = 0, bestD = 1e9;
+        for (let k = 0; k < kCount; k++) {
+          const dr = r - kCentroids[k][0], dg = g - kCentroids[k][1], db = b - kCentroids[k][2];
+          const dd = dr * dr + dg * dg + db * db;
+          if (dd < bestD) { bestD = dd; best = k; }
+        }
+        sumR[best] += r; sumG[best] += g; sumB[best] += b; cnt[best]++;
+      }
+      for (let k = 0; k < kCount; k++) {
+        if (cnt[k] > 3) {
+          kCentroids[k][0] += (sumR[k] / cnt[k] - kCentroids[k][0]) * kLerp;
+          kCentroids[k][1] += (sumG[k] / cnt[k] - kCentroids[k][1]) * kLerp;
+          kCentroids[k][2] += (sumB[k] / cnt[k] - kCentroids[k][2]) * kLerp;
+        }
+      }
+
+      // 6) Crowd pulses (for Lab 26)
+      const crowdEnergy = Math.min(1, totalCrowd / 320);
+      if (crowdEnergy > 0.22 && crowdPulses.length < 14 && Math.random() < 0.25) {
+        let bestCell = 0, bestV = 0;
+        for (let c = 0; c < CW * CH; c++) { if (crowdGrid[c] > bestV) { bestV = crowdGrid[c]; bestCell = c; } }
+        crowdPulses.push({
+          x: ((bestCell % CW) + 0.5) / CW,
+          y: (Math.floor(bestCell / CW) + 0.5) / CH,
+          r: 0.02, alpha: 0.9,
+        });
+      }
+      for (let i = crowdPulses.length - 1; i >= 0; i--) {
+        crowdPulses[i].r += 0.018;
+        crowdPulses[i].alpha *= 0.94;
+        if (crowdPulses[i].alpha < 0.04) crowdPulses.splice(i, 1);
+      }
+
+      // Update live ML signals
+      mlSignals.conf = detections.length ? detections[0].score : 0.5;
+      mlSignals.depthZ = fgCnt > 10 ? 0.55 + Math.min(0.42, fgCnt / (AW * AH)) : 0.2;
+      mlSignals.crowd = mlSignals.crowd * 0.78 + crowdEnergy * 0.22;
+      mlSignals.objCount = detections.length;
+      if (currentPose && currentPose[15] && currentPose[16]) {
+        mlSignals.sym = Math.max(0, 1 - Math.abs(currentPose[15].y - currentPose[16].y) * 2.2);
+      }
+      mlSignals.gestureScore = currentGesture.score || 0;
+    }
+
+    // Offscreen reusable pixel canvas
+    const pixCanvas = document.createElement("canvas");
+    pixCanvas.width = AW; pixCanvas.height = AH;
+    const pixCtx = pixCanvas.getContext("2d");
+    const pixImg = pixCtx.createImageData(AW, AH);
+
+    // ─── Render each of the 14 Round-2 ML Labs ───────────────────────────────
+    function renderLab(lab, ctx, W, H, t) {
+      const p = paramState[lab.id];
+      const p1 = p.p1, p2 = p.p2, p3 = p.p3;
+      const d = frameData;
+      if (!d) return;
+
+      if (lab.id === "ml-15-coco-detector") {
+        // 15: COCO Object Detector + Tactical Graph HUD
+        ctx.fillStyle = "#0b0a09"; ctx.fillRect(0, 0, W, H);
+        ctx.save(); ctx.globalAlpha = p3; ctx.drawImage(srcCanvas, 0, 0, W, H); ctx.restore();
+        // Subtle surveillance scan grid
+        ctx.strokeStyle = "rgba(237,231,220,0.06)"; ctx.lineWidth = 1;
+        for (let x = 0; x < W; x += 28) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+        for (let y = 0; y < H; y += 28) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+        const valid = detections.filter(det => det.score >= p1);
+        // Graph edges between detected objects
+        if (p2 > 0.5 && valid.length > 1) {
+          ctx.strokeStyle = "rgba(176,138,247,0.52)"; ctx.lineWidth = 1.2; ctx.setLineDash([4, 4]);
+          for (let i = 0; i < valid.length; i++) {
+            for (let j = i + 1; j < valid.length; j++) {
+              const a = valid[i], b = valid[j];
+              ctx.beginPath();
+              ctx.moveTo((a.x + a.w * 0.5) * W, (a.y + a.h * 0.5) * H);
+              ctx.lineTo((b.x + b.w * 0.5) * W, (b.y + b.h * 0.5) * H);
+              ctx.stroke();
+            }
+          }
+          ctx.setLineDash([]);
+        }
+        // Bounding boxes + corner brackets + labels
+        valid.forEach((det, idx) => {
+          const bx = det.x * W, by = det.y * H, bw = det.w * W, bh = det.h * H;
+          const col = det.label.includes("PERSON") ? "#dfb06a" : det.label.includes("GUITAR") ? "#d9624c" : "#789cf5";
+          ctx.strokeStyle = col; ctx.lineWidth = 1.6;
+          ctx.strokeRect(bx, by, bw, bh);
+          // Corner ticks
+          const cL = Math.min(12, bw * 0.2, bh * 0.2);
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(bx, by + cL); ctx.lineTo(bx, by); ctx.lineTo(bx + cL, by);
+          ctx.moveTo(bx + bw - cL, by); ctx.lineTo(bx + bw, by); ctx.lineTo(bx + bw, by + cL);
+          ctx.moveTo(bx, by + bh - cL); ctx.lineTo(bx, by + bh); ctx.lineTo(bx + cL, by + bh);
+          ctx.moveTo(bx + bw - cL, by + bh); ctx.lineTo(bx + bw, by + bh); ctx.lineTo(bx + bw, by + bh - cL);
+          ctx.stroke();
+          // Tag
+          const tag = `${det.label} ${Math.round(det.score * 100)}%`;
+          ctx.font = "bold 9.5px monospace";
+          const tw = ctx.measureText(tag).width + 8;
+          ctx.fillStyle = col;
+          ctx.fillRect(bx, Math.max(24, by - 14), tw, 13);
+          ctx.fillStyle = "#11100f";
+          ctx.fillText(tag, bx + 4, Math.max(33, by - 4));
+        });
+      }
+      else if (lab.id === "ml-16-multiclass-body") {
+        // 16: 6-Class Semantic Body Segmentation (Hair / Skin / Clothes / Body)
+        const out = pixImg.data;
+        for (let y = 0; y < AH; y++) {
+          for (let x = 0; x < AW; x++) {
+            const i = y * AW + x, o = i * 4;
+            const cls = classMask[i];
+            if (cls === 0) {
+              out[o] = d[o] * p3; out[o + 1] = d[o + 1] * p3; out[o + 2] = d[o + 2] * p3;
+            } else if (cls === 1) { // Hair -> Deep Cobalt/Violet
+              out[o] = 128; out[o + 1] = 104; out[o + 2] = 228;
+            } else if (cls === 2) { // Skin/Face -> Radiant Editorial Gold
+              out[o] = Math.min(255, 232 * p2); out[o + 1] = Math.min(255, 184 * p2); out[o + 2] = Math.min(255, 114 * p2);
+            } else if (cls === 3) { // Clothes -> Diagonal Editorial Hatching Terracotta/Cream
+              const hatch = ((x + y + Math.floor(t * 14)) % 6) < 2 ? 1 : 0;
+              const mix = hatch * p1;
+              out[o] = 217 * mix + 54 * (1 - mix);
+              out[o + 1] = 98 * mix + 46 * (1 - mix);
+              out[o + 2] = 76 * mix + 42 * (1 - mix);
+            } else { // Lower body -> Cool Slate Contour
+              const stripe = (y % 5) === 0 ? 1.25 : 0.72;
+              out[o] = 122 * stripe; out[o + 1] = 154 * stripe; out[o + 2] = 228 * stripe;
+            }
+            out[o + 3] = 255;
+          }
+        }
+        pixCtx.putImageData(pixImg, 0, 0);
+        ctx.drawImage(pixCanvas, 0, 0, W, H);
+      }
+      else if (lab.id === "ml-17-monocular-depth") {
+        // 17: Monocular Depth Topography & Z-Slice Cutout
+        const out = pixImg.data;
+        const cutZ = p1, levels = p2, mapMode = p3 > 0.5;
+        for (let y = 0; y < AH; y++) {
+          for (let x = 0; x < AW; x++) {
+            const i = y * AW + x, o = i * 4;
+            const z = depthMap[i];
+            if (z < cutZ) {
+              out[o] = 14; out[o + 1] = 13; out[o + 2] = 12; out[o + 3] = 255;
+              continue;
+            }
+            const zn = (z - cutZ) / (1 - cutZ);
+            const band = Math.floor(zn * levels);
+            const bRight = Math.floor(((depthMap[Math.min(AW * AH - 1, i + 1)] - cutZ) / (1 - cutZ)) * levels);
+            const bDown  = Math.floor(((depthMap[Math.min(AW * AH - 1, i + AW)] - cutZ) / (1 - cutZ)) * levels);
+            const isIso = (band !== bRight || band !== bDown);
+            if (mapMode) {
+              if (isIso) {
+                out[o] = 244; out[o + 1] = 236; out[o + 2] = 220;
+              } else {
+                // Depth thermal-editorial ramp: cobalt far -> purple mid -> terracotta/gold near
+                out[o] = Math.min(255, 42 + zn * 208);
+                out[o + 1] = Math.min(255, 58 + zn * 130);
+                out[o + 2] = Math.min(255, 195 * (1 - zn * 0.65) + zn * 82);
+              }
+            } else {
+              out[o] = isIso ? 223 : d[o];
+              out[o + 1] = isIso ? 176 : d[o + 1];
+              out[o + 2] = isIso ? 106 : d[o + 2];
+            }
+            out[o + 3] = 255;
+          }
+        }
+        pixCtx.putImageData(pixImg, 0, 0);
+        ctx.drawImage(pixCanvas, 0, 0, W, H);
+      }
+      else if (lab.id === "ml-18-lidar-pointcloud") {
+        // 18: 2.5D LiDAR Point-Cloud Scanner
+        ctx.fillStyle = "#0a0908"; ctx.fillRect(0, 0, W, H);
+        const angle = Math.sin(t * 0.85) * 0.55 * p1;
+        const cosA = Math.cos(angle), sinA = Math.sin(angle);
+        const scanY = ((t * 0.45) % 1) * AH;
+        const step = 4;
+        for (let y = 2; y < AH - 2; y += step) {
+          const isScan = Math.abs(y - scanY) < 4;
+          for (let x = 2; x < AW - 2; x += step) {
+            const i = y * AW + x;
+            const z = depthMap[i];
+            if (z < 0.34 && !isScan) continue;
+            const nx = (x / AW - 0.5) * 2;
+            const ny = (y / AH - 0.5) * 2;
+            const nz = (z - 0.45) * (p2 / 42);
+            // Rotate Y
+            const rx = nx * cosA + nz * sinA;
+            const rz = -nx * sinA + nz * cosA;
+            const persp = 1.65 / (1.85 - rz * 0.7);
+            const sx = W * 0.5 + rx * (W * 0.44) * persp;
+            const sy = H * 0.5 + ny * (H * 0.44) * persp;
+            const sz = Math.max(0.8, p3 * persp * (isScan ? 1.5 : 1));
+            ctx.fillStyle = isScan
+              ? "#d9624c"
+              : z > 0.72 ? "#ede7dc" : z > 0.55 ? "#dfb06a" : "#789cf5";
+            ctx.fillRect(sx, sy, sz, sz);
+          }
+        }
+      }
+      else if (lab.id === "ml-19-gesture-triggers") {
+        // 19: Neural Gesture Command Deck (7 Hand Gestures -> Macro Triggers)
+        ctx.fillStyle = "#0b0a09"; ctx.fillRect(0, 0, W, H);
+        ctx.save(); ctx.globalAlpha = 0.42; ctx.drawImage(srcCanvas, 0, 0, W, H); ctx.restore();
+        const triggered = currentGesture.hold >= p1;
+        if (triggered && p3 > 0.5) {
+          ctx.fillStyle = "rgba(223,176,106,0.14)";
+          ctx.fillRect(0, 0, W, H);
+        }
+        // Highlight hand ring around right wrist
+        const hw = currentPose?.[16] || { x: 0.68, y: 0.42 };
+        const hx = hw.x * W, hy = hw.y * H;
+        const rad = 28 * p2;
+        ctx.strokeStyle = triggered ? "#dfb06a" : "rgba(176,138,247,0.65)";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(hx, hy, rad, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, currentGesture.hold / p1)); ctx.stroke();
+        ctx.strokeStyle = "rgba(237,231,220,0.22)"; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(hx, hy, rad + 6, 0, Math.PI * 2); ctx.stroke();
+
+        // Command HUD card at bottom
+        const pad = 12, boxH = 54;
+        ctx.fillStyle = "rgba(17,16,15,0.88)";
+        ctx.fillRect(pad, H - boxH - pad, W - pad * 2, boxH);
+        ctx.strokeStyle = triggered ? "#dfb06a" : "rgba(176,138,247,0.5)";
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(pad, H - boxH - pad, W - pad * 2, boxH);
+        ctx.fillStyle = "#ede7dc"; ctx.font = "bold 12px monospace";
+        ctx.fillText(currentGesture.label, pad + 10, H - boxH - pad + 20);
+        ctx.fillStyle = triggered ? "#dfb06a" : "#b08af7"; ctx.font = "bold 10.5px monospace";
+        ctx.fillText(`→ AÇÃO: ${currentGesture.action} ${triggered ? "⚡ DISPARADO" : ""}`, pad + 10, H - boxH - pad + 38);
+        // Confidence bar
+        const bw = (W - pad * 2 - 20) * Math.min(1, currentGesture.hold / p1);
+        ctx.fillStyle = triggered ? "#dfb06a" : "#b08af7";
+        ctx.fillRect(pad + 10, H - pad - 6, bw, 3);
+      }
+      else if (lab.id === "ml-20-silhouette-echoes") {
+        // 20: Chronological Body Silhouette Echoes (Clean Black BG)
+        ctx.fillStyle = "#0a0908"; ctx.fillRect(0, 0, W, H);
+        const count = Math.min(Math.round(p1), maskRing.length);
+        const stride = Math.max(1, Math.round(p2));
+        const palette = [
+          [237, 231, 220], [223, 176, 106], [217, 98, 76], [176, 138, 247],
+          [120, 156, 245], [223, 176, 106], [217, 98, 76], [120, 156, 245], [176, 138, 247]
+        ];
+        for (let k = count - 1; k >= 0; k--) {
+          const snap = maskRing[Math.min(maskRing.length - 1, k * stride)];
+          if (!snap) continue;
+          const out = pixImg.data;
+          const col = palette[k % palette.length];
+          const alpha = k === 0 ? 245 : Math.max(48, Math.round(210 * (1 - k / (count + 0.5))));
+          for (let i = 0; i < AW * AH; i++) {
+            const o = i * 4;
+            if (snap[i] > 128) {
+              out[o] = col[0]; out[o + 1] = col[1]; out[o + 2] = col[2]; out[o + 3] = alpha;
+            } else {
+              out[o + 3] = 0;
+            }
+          }
+          pixCtx.putImageData(pixImg, 0, 0);
+          ctx.save();
+          const sc = 1 + k * p3;
+          ctx.translate(W * 0.5, H * 0.5);
+          ctx.scale(sc, sc);
+          ctx.drawImage(pixCanvas, -W * 0.5, -H * 0.5, W, H);
+          ctx.restore();
+        }
+      }
+      else if (lab.id === "ml-21-pose-delaunay") {
+        // 21: Geometric Bauhaus Pose Triangulation
+        ctx.fillStyle = "#0e0d0c"; ctx.fillRect(0, 0, W, H);
+        if (p3 > 0.01) { ctx.save(); ctx.globalAlpha = p3; ctx.drawImage(srcCanvas, 0, 0, W, H); ctx.restore(); }
+        if (currentPose) {
+          const P = (idx) => [currentPose[idx].x * W, currentPose[idx].y * H];
+          const tris = [
+            [0, 11, 12, "rgba(223,176,106,"],
+            [11, 12, 23, "rgba(217,98,76,"],
+            [12, 24, 23, "rgba(176,138,247,"],
+            [11, 13, 23, "rgba(120,156,245,"],
+            [12, 14, 24, "rgba(120,156,245,"],
+            [0, 11, 15, "rgba(237,231,220,"],
+            [0, 12, 16, "rgba(237,231,220,"],
+            [13, 15, 23, "rgba(223,176,106,"],
+            [14, 16, 24, "rgba(217,98,76,"],
+            [23, 24, 25, "rgba(176,138,247,"],
+            [24, 26, 25, "rgba(120,156,245,"],
+          ];
+          tris.forEach(([a, b, c, col]) => {
+            const [ax, ay] = P(a), [bx, by] = P(b), [cx, cy] = P(c);
+            ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.lineTo(cx, cy); ctx.closePath();
+            ctx.fillStyle = `${col}${p1 * 0.42})`;
+            ctx.fill();
+            ctx.strokeStyle = `${col}0.9)`;
+            ctx.lineWidth = p2;
+            ctx.stroke();
+          });
+          // Joint nodes
+          [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26].forEach(idx => {
+            const [x, y] = P(idx);
+            ctx.fillStyle = "#ede7dc";
+            ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill();
+          });
+        }
+      }
+      else if (lab.id === "ml-22-neural-body-glitch") {
+        // 22: Neural Selective Body Glitch (Pixel-Sort + Horizontal Tear ONLY inside body mask)
+        const out = pixImg.data;
+        const blk = Math.round(p2);
+        const invert = p3 > 0.5;
+        for (let y = 0; y < AH; y++) {
+          const bandShift = Math.floor(Math.sin(y * 0.25 + t * 14) * 18 * p1) * (Math.floor(y / blk) % 2 === 0 ? 1 : -1);
+          const chromaShift = Math.floor(6 * p1);
+          for (let x = 0; x < AW; x++) {
+            const i = y * AW + x, o = i * 4;
+            const inTarget = invert ? (bodyMask[i] < 0.35) : (bodyMask[i] >= 0.35);
+            if (inTarget) {
+              const sx = (x + bandShift + AW) % AW;
+              const sr = ((sx + chromaShift) % AW);
+              const sb = ((sx - chromaShift + AW) % AW);
+              const qy = Math.floor(y / blk) * blk;
+              const oR = (qy * AW + sr) * 4;
+              const oG = (y * AW + sx) * 4;
+              const oB = (qy * AW + sb) * 4;
+              out[o]     = Math.min(255, d[oR] * 1.25);
+              out[o + 1] = Math.min(255, d[oG + 1] * 1.05);
+              out[o + 2] = Math.min(255, d[oB + 2] * 1.3);
+            } else {
+              out[o] = d[o] * 0.72; out[o + 1] = d[o + 1] * 0.72; out[o + 2] = d[o + 2] * 0.72;
+            }
+            out[o + 3] = 255;
+          }
+        }
+        pixCtx.putImageData(pixImg, 0, 0);
+        ctx.drawImage(pixCanvas, 0, 0, W, H);
+      }
+      else if (lab.id === "ml-23-body-slitscan") {
+        // 23: Neural Body Slit-Scan (Background erased, body stretched across time!)
+        const spd = Math.max(2, Math.round(p1) * 2);
+        // Shift slitCanvas left by spd px
+        slitCtx.drawImage(slitCanvas, -spd, 0);
+        slitCtx.fillStyle = "#0b0a09";
+        slitCtx.fillRect(AW - spd, 0, spd, AH);
+        // Sample vertical slice near body center & paint onto right edge
+        const sampleX = Math.floor(AW * 0.5);
+        for (let y = 0; y < AH; y++) {
+          const i = y * AW + sampleX;
+          if (bodyMask[i] > 0.34) {
+            const o = i * 4;
+            const r = Math.min(255, d[o] * (0.95 + p2 * 0.45));
+            const g = Math.min(255, d[o + 1] * (0.85 + p2 * 0.32));
+            const b = Math.min(255, d[o + 2] * (0.8 + p2 * 0.35));
+            slitCtx.fillStyle = `rgb(${r|0},${g|0},${b|0})`;
+            slitCtx.fillRect(AW - spd, y, spd, 1);
+          }
+        }
+        ctx.drawImage(slitCanvas, 0, 0, W, H);
+        // Live golden slit cursor + subtle ghost of live body on right edge
+        if (p3 > 0.5) {
+          ctx.save(); ctx.globalAlpha = 0.24; ctx.drawImage(srcCanvas, W * 0.65, 0, W * 0.35, H); ctx.restore();
+          ctx.strokeStyle = "rgba(223,176,106,0.75)"; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.moveTo(W - 6, 0); ctx.lineTo(W - 6, H); ctx.stroke();
+        }
+      }
+      else if (lab.id === "ml-24-pose-heatmap") {
+        // 24: Choreographic KDE Spatial Heatmap + Iso-Contours
+        const out = pixImg.data;
+        const iso = p2 > 0.5, gain = p3;
+        for (let i = 0; i < AW * AH; i++) {
+          const v = Math.min(1, (heatmap[i] / 120) * gain);
+          const o = i * 4;
+          const band = Math.floor(v * 7);
+          const bandR = Math.floor(Math.min(1, (heatmap[Math.min(AW * AH - 1, i + 1)] / 120) * gain) * 7);
+          const isLine = iso && v > 0.08 && band !== bandR;
+          if (isLine) {
+            out[o] = 245; out[o + 1] = 238; out[o + 2] = 222;
+          } else if (v < 0.04) {
+            out[o] = 14 + d[o] * 0.14; out[o + 1] = 13 + d[o + 1] * 0.14; out[o + 2] = 12 + d[o + 2] * 0.14;
+          } else {
+            // Deep violet -> terracotta -> gold -> cream
+            out[o]     = Math.min(255, v < 0.5 ? 60 + v * 320 : 220 + (v - 0.5) * 70);
+            out[o + 1] = Math.min(255, v < 0.4 ? 32 + v * 120 : 80 + (v - 0.4) * 260);
+            out[o + 2] = Math.min(255, v < 0.45 ? 165 - v * 120 : 110 * (1 - v) + 90 * v);
+          }
+          out[o + 3] = 255;
+        }
+        pixCtx.putImageData(pixImg, 0, 0);
+        ctx.drawImage(pixCanvas, 0, 0, W, H);
+      }
+      else if (lab.id === "ml-25-kmeans-palette") {
+        // 25: Live Unsupervised K-Means Auto-Colorist
+        const kCount = Math.round(p1);
+        const sat = p2;
+        const out = pixImg.data;
+        for (let i = 0; i < AW * AH; i++) {
+          const o = i * 4;
+          const r = d[o], g = d[o + 1], b = d[o + 2];
+          let best = 0, bestD = 1e9;
+          for (let k = 0; k < kCount; k++) {
+            const dr = r - kCentroids[k][0], dg = g - kCentroids[k][1], db = b - kCentroids[k][2];
+            const dd = dr * dr + dg * dg + db * db;
+            if (dd < bestD) { bestD = dd; best = k; }
+          }
+          const c = kCentroids[best];
+          const avg = (c[0] + c[1] + c[2]) / 3;
+          out[o]     = Math.max(0, Math.min(255, avg + (c[0] - avg) * sat));
+          out[o + 1] = Math.max(0, Math.min(255, avg + (c[1] - avg) * sat));
+          out[o + 2] = Math.max(0, Math.min(255, avg + (c[2] - avg) * sat));
+          out[o + 3] = 255;
+        }
+        pixCtx.putImageData(pixImg, 0, 0);
+        ctx.drawImage(pixCanvas, 0, 0, W, H);
+        // Bottom live HEX swatch bar
+        const swH = 26, swW = W / kCount;
+        for (let k = 0; k < kCount; k++) {
+          const r = Math.round(kCentroids[k][0]), g = Math.round(kCentroids[k][1]), b = Math.round(kCentroids[k][2]);
+          const hex = "#" + [r, g, b].map(v => Math.max(0, Math.min(255, v)).toString(16).padStart(2, "0")).join("").toUpperCase();
+          ctx.fillStyle = hex;
+          ctx.fillRect(k * swW, H - swH, swW, swH);
+          ctx.fillStyle = (r * 0.3 + g * 0.6 + b * 0.1) > 130 ? "#11100f" : "#ede7dc";
+          ctx.font = "bold 9px monospace";
+          ctx.fillText(hex, k * swW + 6, H - 9);
+        }
+      }
+      else if (lab.id === "ml-26-crowd-pulse") {
+        // 26: Crowd Sync & Collective Visual BPM Radar
+        ctx.fillStyle = "#0b0a09"; ctx.fillRect(0, 0, W, H);
+        ctx.save(); ctx.globalAlpha = 0.36; ctx.drawImage(srcCanvas, 0, 0, W, H); ctx.restore();
+        const cw = W / CW, ch = H / CH;
+        if (p3 > 0.5) {
+          for (let gy = 0; gy < CH; gy++) {
+            for (let gx = 0; gx < CW; gx++) {
+              const e = Math.min(1, (crowdGrid[gy * CW + gx] / 28) * p1);
+              ctx.fillStyle = `rgba(217, 98, 76, ${e * 0.45})`;
+              ctx.fillRect(gx * cw + 1, gy * ch + 1, cw - 2, ch - 2);
+              ctx.strokeStyle = "rgba(237,231,220,0.08)"; ctx.lineWidth = 1;
+              ctx.strokeRect(gx * cw, gy * ch, cw, ch);
+            }
+          }
+        }
+        if (p2 > 0.5) {
+          crowdPulses.forEach(cp => {
+            ctx.strokeStyle = `rgba(223,176,106,${cp.alpha})`;
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(cp.x * W, cp.y * H, cp.r * W * 0.6, 0, Math.PI * 2); ctx.stroke();
+          });
+        }
+        const visBpm = Math.round(112 + mlSignals.crowd * 32);
+        ctx.fillStyle = "rgba(11,10,9,0.82)"; ctx.fillRect(8, H - 28, 178, 20);
+        ctx.fillStyle = "#dfb06a"; ctx.font = "bold 10px monospace";
+        ctx.fillText(`CROWD SYNC ${Math.round(mlSignals.crowd * 100)}% · ~${visBpm} BPM`, 14, H - 14);
+      }
+      else if (lab.id === "ml-27-posture-xray") {
+        // 27: Biomechanical Posture X-Ray (Angles, Plumb Axis, Symmetry)
+        ctx.fillStyle = "#0b0c10"; ctx.fillRect(0, 0, W, H);
+        if (p3 > 0.01) { ctx.save(); ctx.globalAlpha = p3; ctx.filter = "grayscale(1) contrast(1.4)"; ctx.drawImage(srcCanvas, 0, 0, W, H); ctx.restore(); }
+        if (currentPose) {
+          const P = (i) => [currentPose[i].x * W, currentPose[i].y * H];
+          const [hx, hy] = P(0), [lsx, lsy] = P(11), [rsx, rsy] = P(12);
+          const [lex, ley] = P(13), [rex, rey] = P(14), [lwx, lwy] = P(15), [rwx, rwy] = P(16);
+          const [lhx, lhy] = P(23), [rhx, rhy] = P(24);
+          const comX = (lsx + rsx + lhx + rhx) / 4, comY = (lsy + rsy + lhy + rhy) / 4;
+
+          // Plumb line & horizon
+          if (p2 > 0.5) {
+            ctx.strokeStyle = "rgba(120,156,245,0.45)"; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+            ctx.beginPath(); ctx.moveTo(comX, 0); ctx.lineTo(comX, H); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, comY); ctx.lineTo(W, comY); ctx.stroke();
+            ctx.setLineDash([]);
+          }
+          // Bones
+          ctx.strokeStyle = "#ede7dc"; ctx.lineWidth = 2;
+          [[11,12],[11,23],[12,24],[23,24],[11,13],[13,15],[12,14],[14,16]].forEach(([a,b]) => {
+            const [ax,ay] = P(a), [bx,by] = P(b);
+            ctx.beginPath(); ctx.moveTo(ax,ay); ctx.lineTo(bx,by); ctx.stroke();
+          });
+          // Protractor arcs at elbows
+          const drawAngle = (ax, ay, bx, by, cx, cy, col) => {
+            const a1 = Math.atan2(ay - by, ax - bx), a2 = Math.atan2(cy - by, cx - bx);
+            let deg = Math.round(Math.abs(((a2 - a1) * 180) / Math.PI) % 360);
+            if (deg > 180) deg = 360 - deg;
+            ctx.strokeStyle = col; ctx.lineWidth = 1.6;
+            ctx.beginPath(); ctx.arc(bx, by, p1, Math.min(a1, a2), Math.max(a1, a2)); ctx.stroke();
+            ctx.fillStyle = col; ctx.font = "bold 9.5px monospace";
+            ctx.fillText(`${deg}°`, bx + 8, by - 6);
+          };
+          drawAngle(lsx, lsy, lex, ley, lwx, lwy, "#dfb06a");
+          drawAngle(rsx, rsy, rex, rey, rwx, rwy, "#d9624c");
+
+          // Center of mass reticle
+          ctx.strokeStyle = "#789cf5"; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.arc(comX, comY, 10, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = "#789cf5"; ctx.font = "9.5px monospace";
+          ctx.fillText(`SYM ${Math.round(mlSignals.sym * 100)}%`, 10, H - 10);
+        }
+      }
+      else if (lab.id === "ml-28-neural-shadow") {
+        // 28: Monumental Neural Shadow Caster & Volumetric God-Rays
+        ctx.fillStyle = "#090807"; ctx.fillRect(0, 0, W, H);
+        const lights = Math.round(p2);
+        const out = pixImg.data;
+        const l1x = AW * (0.5 + Math.sin(t * 0.7) * 0.35), l1y = AH * 0.12;
+        const l2x = AW * (0.5 - Math.cos(t * 0.55) * 0.38), l2y = AH * 0.16;
+
+        for (let y = 0; y < AH; y++) {
+          for (let x = 0; x < AW; x++) {
+            const i = y * AW + x, o = i * 4;
+            let ray1 = 0, ray2 = 0;
+            // March 6 radial steps toward light 1 to cast volumetric god-ray shadow!
+            const dx1 = (l1x - x) / 6 * p1, dy1 = (l1y - y) / 6 * p1;
+            let occ1 = 0;
+            for (let s = 1; s <= 6; s++) {
+              const sx = Math.max(0, Math.min(AW - 1, Math.round(x + dx1 * s)));
+              const sy = Math.max(0, Math.min(AH - 1, Math.round(y + dy1 * s)));
+              if (bodyMask[sy * AW + sx] > 0.42) occ1++;
+            }
+            const dist1 = Math.max(0.15, 1 - Math.hypot(x - l1x, y - l1y) / (AW * 1.15));
+            ray1 = (1 - occ1 / 6) * dist1;
+
+            if (lights >= 2) {
+              const dx2 = (l2x - x) / 6 * p1, dy2 = (l2y - y) / 6 * p1;
+              let occ2 = 0;
+              for (let s = 1; s <= 6; s++) {
+                const sx = Math.max(0, Math.min(AW - 1, Math.round(x + dx2 * s)));
+                const sy = Math.max(0, Math.min(AH - 1, Math.round(y + dy2 * s)));
+                if (bodyMask[sy * AW + sx] > 0.42) occ2++;
+              }
+              const dist2 = Math.max(0.15, 1 - Math.hypot(x - l2x, y - l2y) / (AW * 1.15));
+              ray2 = (1 - occ2 / 6) * dist2;
+            }
+
+            if (bodyMask[i] > 0.45) {
+              // Silhouette core stays dramatic dark monolith with subtle rim
+              out[o] = 18; out[o + 1] = 16; out[o + 2] = 15;
+            } else {
+              out[o]     = Math.min(255, (ray1 * 232 + ray2 * 115) * p3);
+              out[o + 1] = Math.min(255, (ray1 * 174 + ray2 * 142) * p3);
+              out[o + 2] = Math.min(255, (ray1 * 102 + ray2 * 238) * p3);
+            }
+            out[o + 3] = 255;
+          }
+        }
+        pixCtx.putImageData(pixImg, 0, 0);
+        ctx.drawImage(pixCanvas, 0, 0, W, H);
+      }
+    }
+
+    // ─── UI Cards, Filters, Inspector & Exporter ─────────────────────────────
+    const cardCanvasMap = new Map();
+
+    function renderFilterBar() {
+      const chips = document.getElementById("cat-chips");
+      chips.innerHTML = "";
+      for (const c of CATEGORIES) {
+        const b = document.createElement("button");
+        b.className = "chip" + (activeCat === c.id ? " active" : "");
+        b.textContent = c.label;
+        b.onclick = () => { activeCat = c.id; renderFilterBar(); renderCards(); };
+        chips.appendChild(b);
+      }
+      updateStats();
+    }
+
+    function updateStats() {
+      let want = 0, pend = 0, drop = 0;
+      for (const l of LABS) {
+        const v = getVote(l.id);
+        if (v === "want") want++; else if (v === "drop") drop++; else pend++;
+      }
+      document.getElementById("stats-bar").innerHTML =
+        `<span class="st-gold">★ <strong>${want}</strong> Quero</span>` +
+        `<span>• <strong>${pend}</strong> Pendente</span>` +
+        `<span>✕ <strong>${drop}</strong> Descartar</span>`;
+    }
+
+    function renderCards() {
+      const grid = document.getElementById("cards-grid");
+      grid.innerHTML = "";
+      cardCanvasMap.clear();
+
+      const list = activeCat === "all" ? LABS : LABS.filter(l => l.cat === activeCat);
+      for (const lab of list) {
+        const v = getVote(lab.id);
+        const card = document.createElement("article");
+        card.className = `card vote-${v}`;
+        card.innerHTML = `
+          <div class="stage-wrap" title="Clique para abrir o Inspetor com sliders e sinais ao vivo">
+            <canvas width="360" height="202"></canvas>
+            <span class="badge-num">${lab.num}</span>
+            <span class="badge-tech ${lab.badgeClass}">${lab.badge}</span>
+          </div>
+          <div class="card-body">
+            <div class="card-head">
+              <div class="card-title">${lab.name}</div>
+              <div class="card-cat">${lab.catLabel}</div>
+            </div>
+            <div class="card-ref">${lab.ref}</div>
+            <div class="card-desc">${lab.desc}</div>
+            <div class="card-use">${lab.usage}</div>
+            <div class="vote-row">
+              <button class="vbtn want ${v === "want" ? "on" : ""}" data-v="want">★ Quero</button>
+              <button class="vbtn pending ${v === "pending" ? "on" : ""}" data-v="pending">• Pendente</button>
+              <button class="vbtn drop ${v === "drop" ? "on" : ""}" data-v="drop">✕ Descartar</button>
+            </div>
+          </div>
+        `;
+        const cvs = card.querySelector("canvas");
+        cardCanvasMap.set(lab.id, { lab, ctx: cvs.getContext("2d"), w: cvs.width, h: cvs.height });
+        card.querySelector(".stage-wrap").onclick = () => openInspector(lab);
+        card.querySelectorAll(".vbtn").forEach(btn => {
+          btn.onclick = () => {
+            setVote(lab.id, btn.dataset.v);
+            card.className = `card vote-${btn.dataset.v}`;
+            card.querySelectorAll(".vbtn").forEach(x => x.classList.toggle("on", x.dataset.v === btn.dataset.v));
+            updateStats();
+            if (openModalId === lab.id) renderModalVotes(lab);
+          };
+        });
+        grid.appendChild(card);
+      }
+    }
+
+    function renderModalVotes(lab) {
+      const v = getVote(lab.id);
+      const wrap = document.getElementById("m-votes");
+      wrap.innerHTML = `
+        <button class="vbtn want ${v === "want" ? "on" : ""}" data-v="want">★ Quero</button>
+        <button class="vbtn pending ${v === "pending" ? "on" : ""}" data-v="pending">• Pendente</button>
+        <button class="vbtn drop ${v === "drop" ? "on" : ""}" data-v="drop">✕ Descartar</button>
+      `;
+      wrap.querySelectorAll(".vbtn").forEach(b => {
+        b.onclick = () => {
+          setVote(lab.id, b.dataset.v);
+          renderModalVotes(lab);
+          renderCards();
+          updateStats();
+        };
+      });
+    }
+
+    function openInspector(lab) {
+      openModalId = lab.id;
+      document.getElementById("m-cat").textContent = `${lab.num} · ${lab.catLabel} · ${lab.badge}`;
+      document.getElementById("m-title").textContent = lab.name;
+      document.getElementById("m-ref").textContent = lab.ref;
+      document.getElementById("m-desc").textContent = lab.desc;
+      document.getElementById("m-use").innerHTML = lab.usage;
+
+      const sList = document.getElementById("m-sliders");
+      sList.innerHTML = "";
+      for (const p of lab.params) {
+        const row = document.createElement("div");
+        row.className = "s-row";
+        const cur = paramState[lab.id][p.id];
+        row.innerHTML = `
+          <span>${p.label}</span>
+          <input type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${cur}" />
+          <span class="s-val">${cur}</span>
+        `;
+        const inp = row.querySelector("input");
+        const valEl = row.querySelector(".s-val");
+        inp.oninput = () => {
+          const nv = parseFloat(inp.value);
+          paramState[lab.id][p.id] = nv;
+          valEl.textContent = nv;
+        };
+        sList.appendChild(row);
+      }
+      renderModalVotes(lab);
+      document.getElementById("inspector-modal").classList.add("open");
+    }
+
+    function closeInspector() {
+      openModalId = null;
+      document.getElementById("inspector-modal").classList.remove("open");
+    }
+
+    function updateSourceButtons() {
+      document.getElementById("src-sim-stage").classList.toggle("active", sourceMode === "sim-stage");
+      document.getElementById("src-sim-crowd").classList.toggle("active", sourceMode === "sim-crowd");
+      document.getElementById("src-webcam").classList.toggle("active", sourceMode === "webcam");
+    }
+
+    document.getElementById("src-sim-stage").onclick = () => { sourceMode = "sim-stage"; bgInit = false; updateSourceButtons(); };
+    document.getElementById("src-sim-crowd").onclick = () => { sourceMode = "sim-crowd"; bgInit = false; updateSourceButtons(); };
+    document.getElementById("src-webcam").onclick = () => startWebcam();
+    document.getElementById("cam-select").onchange = (e) => startWebcam(e.target.value);
+    document.getElementById("btn-mirror").onclick = (e) => { mirrorInput = !mirrorInput; e.target.classList.toggle("gold", mirrorInput); };
+    document.getElementById("btn-mirror").classList.add("gold");
+    document.getElementById("btn-badcam").onclick = (e) => {
+      simulateBadCam = !simulateBadCam;
+      e.target.classList.toggle("red", simulateBadCam);
+      showToast(simulateBadCam ? "SIMULANDO CÂMERA ESCURA / RUÍDO ISO DE PALCO!" : "Simulação de câmera escura desligada");
+    };
+    document.getElementById("btn-mediapipe").onclick = () => loadMediaPipeModels();
+    document.getElementById("m-close").onclick = closeInspector;
+    document.getElementById("inspector-modal").onclick = (e) => { if (e.target.id === "inspector-modal") closeInspector(); };
+    window.addEventListener("keydown", e => { if (e.key === "Escape") closeInspector(); });
+
+    document.getElementById("btn-export").onclick = async () => {
+      const tagMap = { want: "[★ QUERO]", pending: "[• PENDENTE]", drop: "[✕ DESCARTAR]" };
+      const lines = ["=== MAQUINÁRIO · CURADORIA MACHINE LEARNING RODADA 2 (15–28) ===", ""];
+      for (const l of LABS) {
+        lines.push(`- ${l.num} ${l.name} ${tagMap[getVote(l.id)]} · ${l.catLabel}`);
+        lines.push(`  ID: ${l.id} | Motor: ${l.ref}`);
+      }
+      const txt = lines.join("\n");
+      try { await navigator.clipboard.writeText(txt); showToast("LISTA DA RODADA 2 COPIADA! COLE NO CHAT."); }
+      catch { prompt("Copie sua curadoria ML Rodada 2:", txt); }
+    };
+
+    // Main 60fps loop
+    const modalCanvas = document.getElementById("modal-canvas");
+    const modalCtx = modalCanvas.getContext("2d");
+
+    function tick(now) {
+      requestAnimationFrame(tick);
+      stepPipeline(now);
+      const t = now * 0.001;
+
+      if (openModalId) {
+        const lab = LABS.find(l => l.id === openModalId);
+        if (lab) renderLab(lab, modalCtx, modalCanvas.width, modalCanvas.height, t);
+        document.getElementById("sv-conf").textContent = `${Math.round(mlSignals.conf * 100)}%`;
+        document.getElementById("sb-conf").style.width = `${mlSignals.conf * 100}%`;
+        document.getElementById("sv-z").textContent = `${Math.round(mlSignals.depthZ * 100)}%`;
+        document.getElementById("sb-z").style.width = `${mlSignals.depthZ * 100}%`;
+        document.getElementById("sv-gest").textContent = currentGesture.label.split(" ")[0];
+        document.getElementById("sb-gest").style.width = `${mlSignals.gestureScore * 100}%`;
+        document.getElementById("sv-crowd").textContent = `${Math.round(mlSignals.crowd * 100)}%`;
+        document.getElementById("sb-crowd").style.width = `${mlSignals.crowd * 100}%`;
+        document.getElementById("sv-sym").textContent = `${Math.round(mlSignals.sym * 100)}%`;
+        document.getElementById("sb-sym").style.width = `${mlSignals.sym * 100}%`;
+        document.getElementById("sv-obj").textContent = `${mlSignals.objCount}`;
+        document.getElementById("sb-obj").style.width = `${Math.min(100, mlSignals.objCount * 22)}%`;
+      } else {
+        for (const entry of cardCanvasMap.values()) {
+          renderLab(entry.lab, entry.ctx, entry.w, entry.h, t);
+        }
+      }
+    }
+
+    renderFilterBar();
+    renderCards();
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>
