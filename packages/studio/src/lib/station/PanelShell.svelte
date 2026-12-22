@@ -1,11 +1,19 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { workspace } from '$lib/apofenia/workspace.svelte';
+  import {
+    workspace,
+    GRID_COLS,
+    GRID_ROW_H,
+    GRID_GAP,
+    type TabKey,
+  } from '$lib/apofenia/workspace.svelte';
 
   let {
     id,
     idx,
     label,
+    tab,
+    containerWidth,
     keepMounted = false,
     headerRight,
     children,
@@ -13,54 +21,147 @@
     id: string;
     idx: string;
     label: string;
+    tab: TabKey;
+    containerWidth: number;
     keepMounted?: boolean;
     headerRight?: Snippet;
     children: Snippet;
   } = $props();
 
-  let panelEl = $state<HTMLElement | null>(null);
-  let canDrag = $state(false);
-  let dropPos = $state<'before' | 'after' | null>(null);
-  let resizing = $state<false | 'x' | 'y' | 'xy'>(false);
-
   let minimized = $derived(workspace.isMinimized(id));
   let hidden = $derived(workspace.isHidden(id));
-  let customHeight = $derived(workspace.heights[id]);
-  let colSpan = $derived(workspace.getColSpan(id));
-  let isDragging = $derived(workspace.draggedId === id);
-  let isWide = $derived(colSpan >= 8);
   let locked = $derived(workspace.locked);
+  let rect = $derived(workspace.getRect(tab, id));
 
-  function startResize(e: PointerEvent, mode: 'x' | 'y' | 'xy') {
-    if (locked || !panelEl) return;
+  let isMobile = $derived(containerWidth > 0 && containerWidth < 900);
+  let colW = $derived(Math.max(18, (Math.max(900, containerWidth) - GRID_GAP * (GRID_COLS - 1)) / GRID_COLS));
+
+  // Local smooth visual offset while dragging / resizing this panel
+  let dragDelta = $state<{ x: number; y: number } | null>(null);
+  let resizePx = $state<{ w: number; h: number } | null>(null);
+  let activeMode = $state<'drag' | 'resize' | null>(null);
+
+  let pxLeft = $derived(rect.x * (colW + GRID_GAP));
+  let pxTop = $derived(rect.y * (GRID_ROW_H + GRID_GAP));
+  let pxW = $derived(rect.w * colW + Math.max(0, rect.w - 1) * GRID_GAP);
+  let pxH = $derived(rect.h * GRID_ROW_H + Math.max(0, rect.h - 1) * GRID_GAP);
+
+  let styleStr = $derived.by(() => {
+    if (isMobile) return '';
+    const w = resizePx ? resizePx.w : pxW;
+    const h = resizePx ? resizePx.h : pxH;
+    const tx = dragDelta ? dragDelta.x : 0;
+    const ty = dragDelta ? dragDelta.y : 0;
+    return `left:${pxLeft}px; top:${pxTop}px; width:${w}px; height:${h}px; transform:translate3d(${tx}px, ${ty}px, 0);`;
+  });
+
+  function startDrag(e: PointerEvent) {
+    if (locked || isMobile || e.button !== 0) return;
+    // Don't hijack clicks on buttons inside header
+    if ((e.target as HTMLElement)?.closest('button, input, select')) return;
     e.preventDefault();
     e.stopPropagation();
-    resizing = mode;
 
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const rect = panelEl.getBoundingClientRect();
-    const startH = rect.height;
-    const startSpan = workspace.getColSpan(id);
-    const parentW = panelEl.parentElement?.getBoundingClientRect().width || window.innerWidth;
-    const colUnit = Math.max(40, parentW / 12);
-    const maxH = Math.max(320, window.innerHeight * 0.88);
+    const startClientX = e.clientX;
+    const startClientY = e.clientY;
+    const startRect = { ...workspace.getRect(tab, id) };
+    const startLeft = startRect.x * (colW + GRID_GAP);
+    const startTop = startRect.y * (GRID_ROW_H + GRID_GAP);
+    const stepX = colW + GRID_GAP;
+    const stepY = GRID_ROW_H + GRID_GAP;
+
+    let lastGridX = startRect.x;
+    let lastGridY = startRect.y;
+
+    activeMode = 'drag';
+    dragDelta = { x: 0, y: 0 };
+    workspace.interaction = { id, tab, mode: 'drag', ghost: { ...startRect } };
 
     const onMove = (ev: PointerEvent) => {
-      if (mode === 'y' || mode === 'xy') {
-        const nextH = Math.max(110, Math.min(maxH, startH + (ev.clientY - startY)));
-        workspace.setHeight(id, nextH);
-      }
-      if (mode === 'x' || mode === 'xy') {
-        const deltaCols = Math.round((ev.clientX - startX) / colUnit);
-        const nextSpan = Math.max(3, Math.min(12, startSpan + deltaCols));
-        if (nextSpan !== workspace.getColSpan(id)) {
-          workspace.setColSpan(id, nextSpan);
-        }
+      const dxPx = ev.clientX - startClientX;
+      const dyPx = ev.clientY - startClientY;
+      const curRect = workspace.getRect(tab, id);
+      const curLeft = curRect.x * stepX;
+      const curTop = curRect.y * stepY;
+
+      // Visual floating delta relative to live snapped cell so panel tracks pointer 1:1
+      dragDelta = {
+        x: (startLeft + dxPx) - curLeft,
+        y: (startTop + dyPx) - curTop,
+      };
+
+      const targetX = Math.max(0, Math.min(GRID_COLS - curRect.w, Math.round((startLeft + dxPx) / stepX)));
+      const targetY = Math.max(0, Math.round((startTop + dyPx) / stepY));
+
+      if (targetX !== lastGridX || targetY !== lastGridY) {
+        const dir = { dx: targetX - lastGridX, dy: targetY - lastGridY };
+        lastGridX = targetX;
+        lastGridY = targetY;
+        workspace.updatePanelRect(tab, id, { x: targetX, y: targetY, w: curRect.w, h: curRect.h }, dir, false);
+        // Re-sync floating delta after snap
+        const updated = workspace.getRect(tab, id);
+        dragDelta = {
+          x: (startLeft + dxPx) - updated.x * stepX,
+          y: (startTop + dyPx) - updated.y * stepY,
+        };
       }
     };
+
     const onUp = () => {
-      resizing = false;
+      activeMode = null;
+      dragDelta = null;
+      workspace.commitInteraction();
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  }
+
+  function startResize(e: PointerEvent, axis: 'x' | 'y' | 'xy') {
+    if (locked || isMobile || e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const startClientX = e.clientX;
+    const startClientY = e.clientY;
+    const startRect = { ...workspace.getRect(tab, id) };
+    const startWpx = startRect.w * colW + Math.max(0, startRect.w - 1) * GRID_GAP;
+    const startHpx = startRect.h * GRID_ROW_H + Math.max(0, startRect.h - 1) * GRID_GAP;
+    const stepX = colW + GRID_GAP;
+    const stepY = GRID_ROW_H + GRID_GAP;
+
+    let lastW = startRect.w;
+    let lastH = startRect.h;
+
+    activeMode = 'resize';
+    resizePx = { w: startWpx, h: startHpx };
+    workspace.interaction = { id, tab, mode: 'resize', ghost: { ...startRect } };
+
+    const onMove = (ev: PointerEvent) => {
+      const dxPx = axis === 'y' ? 0 : ev.clientX - startClientX;
+      const dyPx = axis === 'x' ? 0 : ev.clientY - startClientY;
+      const curRect = workspace.getRect(tab, id);
+
+      const liveWpx = Math.max(150, Math.min(containerWidth - curRect.x * stepX, startWpx + dxPx));
+      const liveHpx = Math.max(110, Math.min(1400, startHpx + dyPx));
+      resizePx = { w: liveWpx, h: liveHpx };
+
+      const nextW = axis === 'y' ? curRect.w : Math.max(4, Math.min(GRID_COLS - curRect.x, Math.round((liveWpx + GRID_GAP) / stepX)));
+      const nextH = axis === 'x' ? curRect.h : Math.max(4, Math.min(44, Math.round((liveHpx + GRID_GAP) / stepY)));
+
+      if (nextW !== lastW || nextH !== lastH) {
+        const dir = { dx: nextW - lastW, dy: nextH - lastH };
+        lastW = nextW;
+        lastH = nextH;
+        workspace.updatePanelRect(tab, id, { x: curRect.x, y: curRect.y, w: nextW, h: nextH }, dir, false);
+      }
+    };
+
+    const onUp = () => {
+      activeMode = null;
+      resizePx = null;
+      workspace.commitInteraction();
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
     };
@@ -70,63 +171,20 @@
 </script>
 
 {#if !hidden}
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
   <section
-    bind:this={panelEl}
-    class="st-panel"
-    class:minimized
-    class:locked
-    class:wide={isWide}
-    class:dragging={isDragging}
-    class:resizing={Boolean(resizing)}
-    class:has-height={typeof customHeight === 'number' && !minimized}
-    class:drop-before={dropPos === 'before'}
-    class:drop-after={dropPos === 'after'}
-    style="grid-column: span {colSpan}; {!minimized && typeof customHeight === 'number' ? `height:${customHeight}px;` : ''}"
-    draggable={!locked && canDrag}
-    ondragstart={(e) => {
-      if (locked || !canDrag) { e.preventDefault(); return; }
-      workspace.draggedId = id;
-      if (e.dataTransfer) {
-        e.dataTransfer.effectAllowed = 'move';
-        try { e.dataTransfer.setData('text/plain', id); } catch {}
-      }
-    }}
-    ondragend={() => {
-      canDrag = false;
-      workspace.draggedId = null;
-      dropPos = null;
-    }}
-    ondragover={(e) => {
-      if (locked || !workspace.draggedId || workspace.draggedId === id) return;
-      e.preventDefault();
-      if (!panelEl) return;
-      const r = panelEl.getBoundingClientRect();
-      dropPos = e.clientX < r.left + r.width * 0.5 ? 'before' : 'after';
-    }}
-    ondragleave={() => { dropPos = null; }}
-    ondrop={(e) => {
-      if (locked || !workspace.draggedId || workspace.draggedId === id) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const before = dropPos !== 'after';
-      dropPos = null;
-      workspace.reorderPanel(workspace.draggedId, id, before);
-      workspace.draggedId = null;
-    }}
+    class="st-panel {isMobile ? 'is-mobile' : 'is-grid2d'} {minimized ? 'minimized' : ''} {locked ? 'locked' : ''} {activeMode === 'drag' ? 'is-dragging' : ''} {activeMode === 'resize' ? 'is-resizing' : ''}"
+    style={styleStr}
+    data-panel-id={id}
   >
-    <div class="st-panel-title">
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+      class="st-panel-title {!locked && !isMobile ? 'is-draggable' : ''}"
+      onpointerdown={startDrag}
+      title={!locked ? 'Arraste a barra de título para mover para qualquer linha/coluna (empurra outros blocos!)' : ''}
+    >
       <div class="title-left">
         {#if !locked}
-          <span
-            class="drag-handle"
-            role="button"
-            tabindex="-1"
-            title="Arrastar para reordenar este bloco na grade"
-            aria-label="Arrastar painel"
-            onpointerdown={() => { canDrag = true; }}
-            onpointerup={() => { canDrag = false; }}
-          >⋮⋮</span>
+          <span class="drag-handle" aria-hidden="true">⋮⋮</span>
         {/if}
         <span class="idx">{idx}</span>
         <span class="lbl">{label}</span>
@@ -141,50 +199,25 @@
             <button
               type="button"
               class="ctl-btn"
-              onclick={() => workspace.setColSpan(id, colSpan - 1)}
-              disabled={colSpan <= 3}
-              title="Diminuir largura ({colSpan}/12 colunas)"
-              aria-label="Diminuir largura"
-            >‹</button>
-            <button
-              type="button"
-              class="ctl-btn span-btn {isWide ? 'active' : ''}"
-              onclick={() => workspace.toggleWide(id)}
-              title="Alternar largura ({colSpan}/12 colunas) · ou arraste a borda direita"
-              aria-label="Alternar largura"
-            >{colSpan}c</button>
-            <button
-              type="button"
-              class="ctl-btn"
-              onclick={() => workspace.setColSpan(id, colSpan + 1)}
-              disabled={colSpan >= 12}
-              title="Aumentar largura ({colSpan}/12 colunas)"
-              aria-label="Aumentar largura"
-            >›</button>
-          {/if}
-          {#if typeof customHeight === 'number' && !locked && !minimized}
-            <button
-              type="button"
-              class="ctl-btn"
-              onclick={() => workspace.setHeight(id, null)}
-              title="Restaurar altura automática"
-              aria-label="Altura automática"
-            >↕</button>
+              onclick={() => workspace.resetPanelSize(tab, id)}
+              title="Restaurar tamanho padrão deste bloco"
+              aria-label="Restaurar tamanho padrão"
+            >↺</button>
           {/if}
           <button
             type="button"
             class="ctl-btn"
-            onclick={() => workspace.setMinimized(id, !minimized)}
-            title={minimized ? 'Expandir painel' : 'Recolher painel'}
-            aria-label={minimized ? 'Expandir painel' : 'Recolher painel'}
+            onclick={() => workspace.setMinimized(id, !minimized, tab)}
+            title={minimized ? 'Expandir bloco' : 'Recolher bloco'}
+            aria-label={minimized ? 'Expandir bloco' : 'Recolher bloco'}
           >{minimized ? '+' : '−'}</button>
           {#if !locked}
             <button
               type="button"
               class="ctl-btn hide"
-              onclick={() => workspace.setHidden(id, true)}
-              title="Ocultar painel (restaure em ⊞ Painéis)"
-              aria-label="Ocultar painel"
+              onclick={() => workspace.setHidden(id, true, tab)}
+              title="Ocultar este bloco (re-exiba pelo cabeçalho em ⊞ Painéis)"
+              aria-label="Ocultar bloco"
             >✕</button>
           {/if}
         </div>
@@ -195,29 +228,29 @@
       <div class="st-panel-body" style={minimized ? 'display:none;' : ''}>
         {@render children()}
       </div>
-      {#if !locked && !minimized}
+      {#if !locked && !minimized && !isMobile}
         <!-- Horizontal Right-Edge Resizer (↔) -->
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
           class="panel-resizer-x"
-          title="Arraste para aumentar/diminuir largura horizontal ({colSpan}/12 col)"
+          title="Arraste para redimensionar horizontalmente (empurra vizinhos)"
           onpointerdown={(e) => startResize(e, 'x')}
         ></div>
         <!-- Vertical Bottom-Edge Resizer (↕) -->
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
           class="panel-resizer-y"
-          title="Arraste para aumentar/diminuir altura vertical · 2× clique = altura automática"
+          title="Arraste para redimensionar verticalmente · 2× clique = tamanho padrão"
           onpointerdown={(e) => startResize(e, 'y')}
-          ondblclick={() => workspace.setHeight(id, null)}
+          ondblclick={() => workspace.resetPanelSize(tab, id)}
         ></div>
         <!-- Diagonal Corner 2D Resizer (⤡) -->
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
           class="panel-resizer-xy"
-          title="Arraste para redimensionar largura + altura ao mesmo tempo"
+          title="Arraste para redimensionar largura + altura ao mesmo tempo · 2× clique = tamanho padrão"
           onpointerdown={(e) => startResize(e, 'xy')}
-          ondblclick={() => workspace.setHeight(id, null)}
+          ondblclick={() => workspace.resetPanelSize(tab, id)}
         ></div>
       {/if}
     {/if}
@@ -230,49 +263,54 @@
 
 <style>
   .st-panel {
-    position: relative;
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: 10px;
-    padding: 11px 13px;
+    padding: 10px 12px;
     display: flex;
     flex-direction: column;
-    gap: 9px;
+    gap: 8px;
     min-width: 0;
-    align-self: start;
-    transition: border-color 140ms ease, box-shadow 140ms ease;
+    overflow: hidden;
+  }
+  .st-panel.is-grid2d {
+    position: absolute;
+    transition:
+      left 170ms cubic-bezier(0.22, 1, 0.36, 1),
+      top 170ms cubic-bezier(0.22, 1, 0.36, 1),
+      width 170ms cubic-bezier(0.22, 1, 0.36, 1),
+      height 170ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 140ms ease,
+      box-shadow 140ms ease;
+    will-change: left, top, width, height, transform;
+  }
+  .st-panel.is-mobile {
+    position: relative;
+    width: 100%;
+    margin-bottom: 9px;
   }
   .st-panel:hover:not(.locked) {
     border-color: var(--line-strong);
   }
-  .st-panel.resizing {
+  .st-panel.is-dragging {
+    transition: none;
+    z-index: 45;
     border-color: var(--gold);
-    box-shadow: 0 0 0 1px rgba(223, 176, 106, 0.35);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(223, 176, 106, 0.55);
+    opacity: 0.96;
     user-select: none;
   }
-  .st-panel.has-height {
-    overflow: hidden;
-  }
-  .st-panel.has-height > .st-panel-body {
-    overflow-y: auto;
-    padding-right: 4px;
-    flex: 1 1 auto;
-    min-height: 0;
+  .st-panel.is-resizing {
+    transition: none;
+    z-index: 45;
+    border-color: var(--gold);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(223, 176, 106, 0.5);
+    user-select: none;
   }
   .st-panel.minimized {
     padding-top: 8px;
     padding-bottom: 8px;
     gap: 0;
-  }
-  .st-panel.dragging {
-    opacity: 0.45;
-    border: 1.5px dashed var(--gold);
-  }
-  .st-panel.drop-before {
-    box-shadow: -3px 0 0 var(--gold);
-  }
-  .st-panel.drop-after {
-    box-shadow: 3px 0 0 var(--gold);
   }
 
   .st-panel-title {
@@ -283,6 +321,13 @@
     padding-bottom: 7px;
     border-bottom: 1px solid var(--line);
     user-select: none;
+    flex-shrink: 0;
+  }
+  .st-panel-title.is-draggable {
+    cursor: grab;
+  }
+  .st-panel.is-dragging .st-panel-title {
+    cursor: grabbing;
   }
   .st-panel.minimized .st-panel-title {
     padding-bottom: 0;
@@ -298,12 +343,10 @@
     color: var(--dim);
     font-family: var(--mono);
     font-size: 12px;
-    cursor: grab;
     padding: 0 2px;
     line-height: 1;
   }
-  .drag-handle:hover { color: var(--gold); }
-  .drag-handle:active { cursor: grabbing; }
+  .st-panel-title.is-draggable:hover .drag-handle { color: var(--gold); }
   .idx {
     font-family: var(--mono);
     font-size: 9.5px;
@@ -342,10 +385,10 @@
     color: var(--muted);
     border-radius: 4px;
     font-family: var(--mono);
-    font-size: 10px;
+    font-size: 10.5px;
     font-weight: 600;
-    min-width: 20px;
-    height: 20px;
+    min-width: 21px;
+    height: 21px;
     padding: 0 4px;
     cursor: pointer;
     display: inline-flex;
@@ -353,9 +396,7 @@
     justify-content: center;
     transition: all 100ms ease;
   }
-  .ctl-btn:hover:not(:disabled) { border-color: var(--gold); color: var(--gold); }
-  .ctl-btn:disabled { opacity: 0.3; cursor: default; }
-  .ctl-btn.span-btn.active { border-color: var(--gold); color: var(--gold); background: rgba(223, 176, 106, 0.14); }
+  .ctl-btn:hover { border-color: var(--gold); color: var(--gold); }
   .ctl-btn.hide:hover { border-color: var(--red); color: var(--red); }
 
   .st-panel-body {
@@ -363,43 +404,50 @@
     flex-direction: column;
     gap: 8px;
     min-width: 0;
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-right: 3px;
   }
+  .st-panel-body::-webkit-scrollbar { width: 5px; }
+  .st-panel-body::-webkit-scrollbar-thumb { background: rgba(237, 231, 220, 0.16); border-radius: 99px; }
 
   /* 2D Resizers: Right (X), Bottom (Y), Corner (XY) */
   .panel-resizer-x {
     position: absolute;
-    top: 28px;
-    right: -3px;
-    bottom: 14px;
-    width: 7px;
+    top: 30px;
+    right: -2px;
+    bottom: 16px;
+    width: 8px;
     cursor: ew-resize;
     z-index: 6;
   }
   .panel-resizer-x:hover::after {
     content: '';
     position: absolute;
-    top: 25%;
-    bottom: 25%;
-    left: 2px;
+    top: 22%;
+    bottom: 22%;
+    left: 3px;
     width: 2px;
     border-radius: 2px;
     background: var(--gold);
   }
   .panel-resizer-y {
     position: absolute;
-    left: 14px;
-    right: 16px;
-    bottom: -3px;
-    height: 7px;
+    left: 16px;
+    right: 18px;
+    bottom: -2px;
+    height: 8px;
     cursor: ns-resize;
     z-index: 6;
   }
   .panel-resizer-y:hover::after {
     content: '';
     position: absolute;
-    left: 35%;
-    right: 35%;
-    top: 2px;
+    left: 32%;
+    right: 32%;
+    top: 3px;
     height: 2px;
     border-radius: 2px;
     background: var(--gold);
@@ -408,20 +456,16 @@
     position: absolute;
     right: 2px;
     bottom: 2px;
-    width: 14px;
-    height: 14px;
+    width: 15px;
+    height: 15px;
     cursor: nwse-resize;
     z-index: 8;
-    opacity: 0.45;
+    opacity: 0.5;
     background: linear-gradient(135deg, transparent 45%, var(--muted) 45%, var(--muted) 55%, transparent 55%, transparent 70%, var(--muted) 70%, var(--muted) 80%, transparent 80%);
     transition: opacity 120ms ease;
   }
   .panel-resizer-xy:hover {
     opacity: 1;
     background: linear-gradient(135deg, transparent 45%, var(--gold) 45%, var(--gold) 55%, transparent 55%, transparent 70%, var(--gold) 70%, var(--gold) 80%, transparent 80%);
-  }
-
-  @media (max-width: 1024px) {
-    .st-panel { grid-column: span 12 !important; }
   }
 </style>

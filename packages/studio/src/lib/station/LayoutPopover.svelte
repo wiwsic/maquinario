@@ -1,14 +1,22 @@
 <script lang="ts">
-  import { workspace, PANEL_DEFS, DESK_DEFS, type ColMode } from '$lib/apofenia/workspace.svelte';
-
-  const COL_MODES: { id: ColMode; label: string }[] = [
-    { id: '2', label: '2 Col' },
-    { id: '3', label: '3 Col' },
-    { id: '4', label: '4 Col ↔' },
-    { id: 'wide', label: 'Wide ↔' },
-  ];
+  import { workspace, PANEL_DEFS, DESK_DEFS } from '$lib/apofenia/workspace.svelte';
 
   let popEl = $state<HTMLElement | null>(null);
+  let saveName = $state('');
+  let saveFeedback = $state('');
+
+  let hiddenCount = $derived(workspace.hidden.length);
+
+  function handleSaveNamed() {
+    const trimmed = saveName.trim();
+    if (!trimmed) return;
+    const saved = workspace.saveNamedLayout(trimmed);
+    if (saved) {
+      saveFeedback = `Layout "${saved.name}" salvo!`;
+      saveName = '';
+      setTimeout(() => (saveFeedback = ''), 2400);
+    }
+  }
 
   $effect(() => {
     if (!workspace.popoverOpen) return;
@@ -36,7 +44,7 @@
     bind:this={popEl}
     class="layout-popover"
     role="dialog"
-    aria-label="Layout dos painéis do Cockpit"
+    aria-label="Layouts e Painéis do Cockpit"
   >
     <div class="sec-hdr">
       <span>Workspace · {DESK_DEFS[workspace.activeDesk].label}</span>
@@ -48,18 +56,67 @@
       >✕</button>
     </div>
 
-    <div class="st-row">
-      {#each COL_MODES as m}
+    <!-- Salvar Layout com Nome -->
+    <div class="save-box">
+      <div class="sub-lbl">Salvar layout atual com nome</div>
+      <div class="st-row">
+        <input
+          type="text"
+          class="st-input"
+          style="flex:1; font-size:11.5px; padding:5px 8px;"
+          placeholder="Ex.: Show FirmaFest, Live Coding, Dual Cam…"
+          bind:value={saveName}
+          onkeydown={(e) => { if (e.key === 'Enter') handleSaveNamed(); }}
+        />
         <button
           type="button"
-          class="st-btn {workspace.cols === m.id ? 'active' : ''}"
-          style="flex:1"
-          onclick={() => workspace.setCols(m.id)}
-        >{m.label}</button>
-      {/each}
+          class="st-btn gold-btn"
+          onclick={handleSaveNamed}
+          disabled={!saveName.trim()}
+        >💾 Salvar</button>
+      </div>
+      {#if saveFeedback}
+        <div class="save-ok">{saveFeedback}</div>
+      {/if}
     </div>
 
-    <div class="st-row">
+    <!-- Layouts Salvos com Nome -->
+    {#if workspace.namedLayouts.length > 0}
+      <div class="sec-hdr">
+        <span>Meus Layouts Salvos</span>
+        <span class="st-muted">{workspace.namedLayouts.length}</span>
+      </div>
+      <div class="named-list">
+        {#each workspace.namedLayouts as nl (nl.id)}
+          <div class="named-row {workspace.activeNamedId === nl.id ? 'is-active' : ''}">
+            <button
+              type="button"
+              class="named-load"
+              onclick={() => workspace.loadNamedLayout(nl.id)}
+              title="Carregar layout salvo '{nl.name}'"
+            >
+              <span class="dot">{workspace.activeNamedId === nl.id ? '●' : '○'}</span>
+              <span>{nl.name}</span>
+            </button>
+            <button
+              type="button"
+              class="mini-x"
+              onclick={() => workspace.saveNamedLayout(nl.name)}
+              title="Atualizar '{nl.name}' com a organização atual"
+            >💾</button>
+            <button
+              type="button"
+              class="mini-x danger"
+              onclick={() => workspace.deleteNamedLayout(nl.id)}
+              title="Excluir layout '{nl.name}'"
+            >✕</button>
+          </div>
+        {/each}
+      </div>
+    {/if}
+
+    <!-- Ações Rápidas -->
+    <div class="st-row" style="flex-wrap:wrap;">
       <button
         type="button"
         class="st-btn {workspace.compact ? 'active' : ''}"
@@ -70,20 +127,28 @@
         type="button"
         class="st-btn {workspace.pgmPreviewHidden ? 'active' : ''}"
         onclick={() => workspace.togglePgmPreviewHidden()}
-        title="Ocultar ou mostrar a tela do meio (PGM)"
+        title="Ocultar ou mostrar o preview do meio (PGM)"
       >{workspace.pgmPreviewHidden ? '👁‍🗨 PGM Off' : '👁 PGM On'}</button>
       <button type="button" class="st-btn" onclick={() => workspace.setAllMinimized(true)}>− Todos</button>
       <button type="button" class="st-btn" onclick={() => workspace.setAllMinimized(false)}>+ Todos</button>
-      <button type="button" class="st-btn danger" onclick={() => workspace.reset()}>↺ Padrão</button>
+      <button type="button" class="st-btn danger" onclick={() => workspace.reset()} title="Restaurar todas as posições e tamanhos de fábrica">↺ Padrão</button>
     </div>
 
+    <!-- Painéis Visíveis / Ocultos -->
     <div class="sec-hdr">
-      <span>Painéis visíveis (clique para mostrar/ocultar)</span>
-      <span class="st-muted">{PANEL_DEFS.length - workspace.hidden.length}/{PANEL_DEFS.length}</span>
+      <span>Painéis (clique para mostrar/ocultar)</span>
+      <div style="display:flex; align-items:center; gap:6px;">
+        {#if hiddenCount > 0}
+          <button type="button" class="st-btn gold-btn" style="padding:2px 7px; font-size:9.5px;" onclick={() => workspace.showAllPanels()}>
+            Re-exibir todos ({hiddenCount})
+          </button>
+        {/if}
+        <span class="st-muted">{PANEL_DEFS.length - hiddenCount}/{PANEL_DEFS.length}</span>
+      </div>
     </div>
 
     <div class="panel-grid">
-      {#each PANEL_DEFS.filter(p => p.id !== 'patcher') as p}
+      {#each PANEL_DEFS as p (p.id)}
         {@const hidden = workspace.isHidden(p.id)}
         <button
           type="button"
@@ -93,13 +158,13 @@
         >
           <span class="dot">{hidden ? '○' : '●'}</span>
           <span class="p-idx">{p.idx}</span>
-          <span class="p-lbl">{p.label}</span>
+          <span class="p-lbl">{p.shortLabel}</span>
         </button>
       {/each}
     </div>
 
     <div class="st-muted tip">
-      Arraste <strong>⋮⋮</strong> para reordenar · Arraste a <strong>borda direita (↔)</strong> ou use <strong>‹ 5c ›</strong> p/ largura horizontal · Puxe a <strong>borda inferior (↕)</strong> ou o <strong>canto (⤡)</strong> p/ altura &amp; 2D (2× clique = auto).
+      Arraste a <strong>barra de título (⋮⋮)</strong> para qualquer lugar — os outros blocos abrem caminho automaticamente! Redimensione pela <strong>borda direita (↔)</strong>, <strong>inferior (↕)</strong> ou <strong>canto (⤡)</strong>, e clique em <strong>↺</strong> no bloco para restaurar o tamanho padrão.
     </div>
   </div>
 {/if}
@@ -110,18 +175,18 @@
     top: 52px;
     left: 14px;
     z-index: 950;
-    width: min(410px, 94vw);
+    width: min(440px, 95vw);
     max-height: calc(100vh - 68px);
     overflow-y: auto;
     background: var(--panel);
     color: var(--ink);
     border: 1px solid var(--line-strong);
     border-radius: 10px;
-    box-shadow: var(--shadow-lg);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.72);
     padding: 14px;
     display: flex;
     flex-direction: column;
-    gap: 11px;
+    gap: 10px;
   }
   .sec-hdr {
     font-family: var(--mono);
@@ -131,46 +196,121 @@
     text-transform: uppercase;
     color: var(--gold);
     border-bottom: 1px solid var(--line);
-    padding-bottom: 6px;
+    padding-bottom: 5px;
     display: flex;
     align-items: center;
     justify-content: space-between;
   }
+  .sub-lbl {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 5px;
+  }
+  .save-box {
+    background: var(--void);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 8px 9px;
+  }
+  .save-ok {
+    margin-top: 5px;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--gold);
+  }
+  .gold-btn {
+    background: rgba(223, 176, 106, 0.16);
+    border-color: var(--gold);
+    color: var(--gold);
+  }
+  .named-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .named-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 6px;
+    border-radius: 6px;
+    background: var(--void);
+    border: 1px solid var(--line);
+  }
+  .named-row.is-active {
+    border-color: var(--gold);
+    background: rgba(223, 176, 106, 0.1);
+  }
+  .named-load {
+    appearance: none;
+    background: transparent;
+    border: none;
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+    text-align: left;
+    cursor: pointer;
+  }
+  .named-row.is-active .dot { color: var(--gold); }
   .mini-x {
+    appearance: none;
+    background: transparent;
+    border: 1px solid var(--line);
+    color: var(--muted);
+    border-radius: 4px;
+    font-family: var(--mono);
+    font-size: 10px;
     width: 22px;
     height: 22px;
-    border-radius: 5px;
-    background: var(--card);
-    color: var(--muted);
-    border: 1px solid var(--line);
     cursor: pointer;
-    font-size: 11px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
-  .mini-x:hover { background: var(--red); color: #faf7f2; border-color: var(--red); }
+  .mini-x:hover { border-color: var(--gold); color: var(--gold); }
+  .mini-x.danger:hover { border-color: var(--red); color: var(--red); }
+
   .panel-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 5px;
   }
   .panel-chip {
+    appearance: none;
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
     padding: 6px 8px;
     border-radius: 6px;
+    background: var(--void);
+    border: 1px solid var(--line);
+    color: var(--ink);
     font-family: var(--sans);
     font-size: 11.5px;
-    text-align: left;
     cursor: pointer;
-    border: 1px solid var(--line);
-    background: var(--card);
-    color: var(--ink);
-    min-width: 0;
+    text-align: left;
+    transition: all 120ms ease;
   }
-  .panel-chip.on { border-color: var(--line-strong); }
+  .panel-chip.on { border-color: rgba(223, 176, 106, 0.35); }
   .panel-chip.on .dot { color: var(--gold); }
-  .panel-chip.off { opacity: 0.5; background: var(--void); color: var(--muted); }
-  .p-idx { font-family: var(--mono); font-size: 10px; color: var(--muted); flex-shrink: 0; }
+  .panel-chip.off { opacity: 0.55; color: var(--muted); border-style: dashed; }
+  .panel-chip:hover { border-color: var(--gold); opacity: 1; }
+  .p-idx {
+    font-family: var(--mono);
+    font-size: 9px;
+    color: var(--gold);
+    background: rgba(223, 176, 106, 0.12);
+    padding: 1px 4px;
+    border-radius: 3px;
+  }
   .p-lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tip { line-height: 1.45; padding-top: 4px; border-top: 1px solid var(--line); }
+  .tip { font-size: 11px; line-height: 1.45; }
+  .tip strong { color: var(--ink); }
 </style>

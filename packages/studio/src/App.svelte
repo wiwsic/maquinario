@@ -21,7 +21,17 @@
     SHADER_PALETTE_CATS,
     SHADER_COLOR_PRESETS,
   } from '$lib/apofenia/bridge.svelte';
-  import { workspace, PANEL_DEFS, DESK_DEFS, type PanelMeta } from '$lib/apofenia/workspace.svelte';
+  import {
+    workspace,
+    PANEL_DEFS,
+    DESK_DEFS,
+    GRID_COLS,
+    GRID_ROW_H,
+    GRID_GAP,
+    getPanelsForTab,
+    type PanelMeta,
+    type TabKey,
+  } from '$lib/apofenia/workspace.svelte';
   import PanelShell from '$lib/station/PanelShell.svelte';
   import LayoutPopover from '$lib/station/LayoutPopover.svelte';
   import MonographKnob from '$lib/station/MonographKnob.svelte';
@@ -36,6 +46,10 @@
   let pgmCanvas: HTMLCanvasElement;
   let deckACanvas: HTMLCanvasElement;
   let pvwCanvas: HTMLCanvasElement;
+  let gridHostEl = $state<HTMLElement | null>(null);
+  let gridWidth = $state(1380);
+  let projectorFps = $state<number | null>(null);
+  let projectorRes = $state('');
 
   let runtime: any = null;
   let bootError = $state('');
@@ -119,23 +133,46 @@
     send('setEditTarget', deck);
   }
 
-  function panelVisibleInCurrentView(panelId: string): boolean {
-    if (workspace.isHidden(panelId)) return false;
-    const meta = PANEL_BY_ID.get(panelId);
-    if (!meta) return false;
-    if (showAllMode) return true;
-    if (activeTab === 'deckA' || activeTab === 'deckB') return Boolean(meta.showInDeckTab);
-    return meta.tab === activeTab;
-  }
+  let currentTabKey = $derived<TabKey>(
+    showAllMode ? 'all' : activeTab === 'library' ? 'controls' : activeTab
+  );
 
   let visiblePanels = $derived.by(() => {
-    const out: PanelMeta[] = [];
-    for (const id of workspace.panelOrder) {
-      if (!panelVisibleInCurrentView(id)) continue;
-      const meta = PANEL_BY_ID.get(id);
-      if (meta) out.push(meta);
-    }
-    return out;
+    const hiddenSet = new Set(workspace.hidden);
+    return getPanelsForTab(currentTabKey).filter((p) => !hiddenSet.has(p.id));
+  });
+
+  let hiddenPanelsInTab = $derived.by(() => {
+    const hiddenSet = new Set(workspace.hidden);
+    return getPanelsForTab(currentTabKey).filter((p) => hiddenSet.has(p.id));
+  });
+
+  let gridColW = $derived(Math.max(18, (Math.max(900, gridWidth) - GRID_GAP * (GRID_COLS - 1)) / GRID_COLS));
+  let gridTotalHeightPx = $derived(
+    workspace.getTabTotalRows(currentTabKey) * (GRID_ROW_H + GRID_GAP) + 32
+  );
+  let ghostStyle = $derived.by(() => {
+    const inter = workspace.interaction;
+    if (!inter || inter.tab !== currentTabKey || gridWidth < 900) return '';
+    const g = inter.ghost;
+    const left = g.x * (gridColW + GRID_GAP);
+    const top = g.y * (GRID_ROW_H + GRID_GAP);
+    const width = g.w * gridColW + Math.max(0, g.w - 1) * GRID_GAP;
+    const height = g.h * GRID_ROW_H + Math.max(0, g.h - 1) * GRID_GAP;
+    return `left:${left}px; top:${top}px; width:${width}px; height:${height}px;`;
+  });
+
+  $effect(() => {
+    const el = gridHostEl;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const w = el.clientWidth;
+      if (w > 100) gridWidth = w;
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
   });
 
   let deckStripMode = $derived<'dual' | 'focus-a' | 'focus-b'>(
@@ -234,6 +271,8 @@
     if (webProjWin && !webProjWin.closed) webProjWin.close();
     webProjWin = null;
     projectorOpen = false;
+    projectorFps = null;
+    projectorRes = '';
   }
 
   function attachProjectorStream() {
@@ -279,6 +318,29 @@
   }
 
   onMount(async () => {
+    // Listen for real wall-clock Projector FPS telemetry from projector.html
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        const projBc = new BroadcastChannel('maquinario-projector');
+        projBc.onmessage = (ev) => {
+          const msg = ev.data;
+          if (!msg || typeof msg !== 'object') return;
+          if (msg.type === 'projector-fps') {
+            projectorFps = Number(msg.fps) || 0;
+            if (msg.w && msg.h) projectorRes = `${msg.w}×${msg.h}`;
+            projectorOpen = true;
+          } else if (msg.type === 'projector-ready') {
+            projectorOpen = true;
+          } else if (msg.type === 'projector-closed') {
+            projectorOpen = false;
+            projectorFps = null;
+            projectorRes = '';
+          }
+        };
+        desktopUnsubs.push(() => projBc.close());
+      } catch {}
+    }
+
     try {
       const mqDesktop = (window as any).maquinarioDesktop;
       if (mqDesktop && mqDesktop.isDesktop) {
@@ -1016,15 +1078,33 @@
         <h1>Maquinário</h1>
         <span>Dual-Engine · 16-bit</span>
       </div>
-      <!-- 3 Saved Desks + Lock + Layout Popover (recuperado do Apofenia!) -->
+      <!-- 3 Mesas Rápidas + Meus Layouts Salvos + Travar + Painéis Ocultos -->
       <div class="mq-row" style="gap:3px; margin-left:4px;">
         {#each DESK_DEFS as d (d.id)}
           <button
             type="button"
-            class="mq-btn mini {workspace.activeDesk === d.id ? 'primary' : ''}"
+            class="mq-btn mini {workspace.activeDesk === d.id && !workspace.activeNamedId ? 'primary' : ''}"
             onclick={() => workspace.selectDesk(d.id)}
+            title={d.label}
           >{d.shortLabel}</button>
         {/each}
+        {#if workspace.namedLayouts.length > 0}
+          <select
+            class="mq-select"
+            style="max-width:142px; padding:2px 6px; font-size:10.5px;"
+            aria-label="Layouts Salvos"
+            value={workspace.activeNamedId || ''}
+            onchange={(e) => {
+              const id = (e.currentTarget as HTMLSelectElement).value;
+              if (id) workspace.loadNamedLayout(id);
+            }}
+          >
+            <option value="">★ Layouts ({workspace.namedLayouts.length})</option>
+            {#each workspace.namedLayouts as nl (nl.id)}
+              <option value={nl.id}>★ {nl.name}</option>
+            {/each}
+          </select>
+        {/if}
         <button
           type="button"
           class="mq-btn mini {workspace.locked ? 'gold-active' : ''}"
@@ -1032,16 +1112,22 @@
           title="Travar arrasto/redimensionamento dos blocos durante o show"
         >{workspace.locked ? '🔒 Travado' : '🔓 Livre'}</button>
         <button
-          type="button"
-          class="mq-btn mini"
-          onclick={() => { workspace.saveDeskExplicit(); stageBridge.notify(`LAYOUT SALVO (${DESK_DEFS[workspace.activeDesk].shortLabel})`, 'blue'); }}
-        >💾 {workspace.lastSavedLabel || 'Layout'}</button>
-        <button
           id="station-layout-btn"
           type="button"
-          class="mq-btn mini {workspace.popoverOpen ? 'gold-active' : ''}"
+          class="mq-btn mini {workspace.popoverOpen || workspace.hidden.length > 0 ? 'gold-active' : ''}"
           onclick={() => (workspace.popoverOpen = !workspace.popoverOpen)}
-        >⊞ Painéis</button>
+          title="Salvar layout com nome, restaurar padrão ou re-exibir blocos ocultos"
+        >💾 Layouts / Painéis{workspace.hidden.length > 0 ? ` (${workspace.hidden.length} ocultos)` : ''}</button>
+        {#if hiddenPanelsInTab.length > 0}
+          {#each hiddenPanelsInTab as hp (hp.id)}
+            <button
+              type="button"
+              class="mq-btn mini pvw-active"
+              onclick={() => workspace.setHidden(hp.id, false, currentTabKey)}
+              title="Re-exibir bloco oculto: {hp.label}"
+            >+ {hp.shortLabel}</button>
+          {/each}
+        {/if}
       </div>
     </div>
 
@@ -1079,7 +1165,12 @@
 
     <div class="mq-row">
       <span class="mq-pill hdr">{st?.precision || '16-bit'}</span>
-      <span class="mq-pill">{st?.fps ?? 0} FPS</span>
+      <span class="mq-pill" title="FPS de renderização interna da GPU WebGL2 (Deck A + Deck B + Mixer no Cockpit)">GPU {st?.fps ?? 0} FPS</span>
+      {#if projectorOpen}
+        <span class="mq-pill hdr" title="FPS efetivo recebido e exibido na janela da Projeção HDMI ({projectorRes || 'ao vivo'})">
+          PROJ {projectorFps !== null ? `${projectorFps} FPS` : '…'}
+        </span>
+      {/if}
       <span class="mq-pill">{st?.vramMb ?? 0} MB</span>
       {#if st?.audio?.clipping || st?.audio?.hardwareClip}
         <span class="mq-pill clip">CLIP!</span>
@@ -1289,9 +1380,16 @@
       </div>
     {:else}
       <div class="cockpit-scroll">
-        <div class="cockpit-grid-12">
+        <div
+          bind:this={gridHostEl}
+          class="cockpit-grid-2d {gridWidth < 900 ? 'is-mobile' : ''}"
+          style={gridWidth >= 900 ? `min-height:${gridTotalHeightPx}px;` : ''}
+        >
+          {#if ghostStyle}
+            <div class="grid2d-ghost" style={ghostStyle} aria-hidden="true"></div>
+          {/if}
           {#each visiblePanels as p (p.id)}
-            <PanelShell id={p.id} idx={p.idx} label={p.label}>
+            <PanelShell id={p.id} idx={p.idx} label={p.label} tab={currentTabKey} containerWidth={gridWidth}>
               {@render renderPanelContent(p.id)}
             </PanelShell>
           {/each}

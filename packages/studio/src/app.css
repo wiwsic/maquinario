@@ -275,18 +275,28 @@ input[type="range"].st-range::-moz-range-thumb { width: 6px; height: 15px; borde
 .mq-decks-strip.scale-lg .mq-pgm-mini-stage { max-height: 156px; }
 .mq-pgm-mini-stage canvas { width: 100%; height: 100%; display: block; object-fit: contain; }
 
-/* Modular 12-Column Fluid 2D-Resizable Cockpit Grid */
+/* Modular 2D Fluid Collision-Push Grid (24 cols × 30px rows, zero vertical gaps!) */
 .cockpit-scroll {
   flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 9px 12px 24px;
 }
-.cockpit-grid-12 {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 9px;
-  align-items: start;
-  grid-auto-flow: dense;
+.cockpit-grid-2d {
+  position: relative;
+  width: 100%;
 }
-body.compact-mode .cockpit-grid-12 { gap: 6px; }
+.cockpit-grid-2d.is-mobile {
+  display: flex;
+  flex-direction: column;
+  min-height: auto !important;
+}
+.grid2d-ghost {
+  position: absolute;
+  border-radius: 10px;
+  border: 1.5px dashed var(--gold);
+  background: rgba(223, 176, 106, 0.11);
+  pointer-events: none;
+  z-index: 2;
+  transition: left 120ms ease, top 120ms ease, width 120ms ease, height 120ms ease;
+}
 body.compact-mode .st-panel { padding: 7px 9px; gap: 5px; }
 body.compact-mode .mq-decks-strip { padding: 4px 10px; gap: 6px; }
 
