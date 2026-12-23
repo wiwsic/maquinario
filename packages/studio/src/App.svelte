@@ -37,7 +37,6 @@
   import MediaTransformOverlay from '$lib/station/MediaTransformOverlay.svelte';
   import SaveSceneModal from '$lib/station/SaveSceneModal.svelte';
   import SetlistExpandedModal from '$lib/station/SetlistExpandedModal.svelte';
-  import ScenesLibraryTab from '$lib/station/ScenesLibraryTab.svelte';
   import VirtualMidiPad from '$lib/station/VirtualMidiPad.svelte';
 
   let pgmCanvas: HTMLCanvasElement;
@@ -51,8 +50,8 @@
   let runtime: any = null;
   let bootError = $state('');
 
-  // Main Sub-Tabs & Modals (Maquinário v1.0 Layer-First · 5 abas limpas!)
-  type MainTab = 'controls' | 'deckA' | 'deckB' | 'master' | 'audio' | 'library';
+  // Main Sub-Tabs & Modals (Maquinário Layer-First · 5 abas diretas!)
+  type MainTab = 'controls' | 'deckA' | 'deckB' | 'master' | 'audio';
   let activeTab = $state<MainTab>('controls');
   let showAllMode = $state(false);
   let saveModalOpen = $state(false);
@@ -152,8 +151,14 @@
   }
 
   let currentTabKey = $derived<TabKey>(
-    showAllMode ? 'all' : activeTab === 'library' ? 'controls' : activeTab
+    showAllMode ? 'all' : activeTab
   );
+
+  // Auto-close expanded focus panel whenever user switches tabs
+  $effect(() => {
+    void currentTabKey;
+    workspace.closeFocusPanel();
+  });
 
   let visiblePanels = $derived.by(() => {
     const hiddenSet = new Set(workspace.hidden);
@@ -1209,9 +1214,6 @@
       <button type="button" class="mq-tab-btn {activeTab === 'audio' && !showAllMode ? 'active' : ''}" onclick={() => { showAllMode = false; activeTab = 'audio'; }}>
         🎙 Áudio · MIDI {#if (st?.midi?.bindings?.length || 0) > 0}<span class="mq-tab-badge">{st.midi.bindings.length} CC</span>{/if}
       </button>
-      <button type="button" class="mq-tab-btn {activeTab === 'library' && !showAllMode ? 'active' : ''}" onclick={() => { showAllMode = false; activeTab = 'library'; }}>
-        📚 Biblioteca &amp; Acervo <span class="mq-tab-badge">{st?.library?.length || 0}</span>
-      </button>
     </div>
 
     <div class="mq-row">
@@ -1372,31 +1374,22 @@
 
   <!-- ═══ 12-COLUMN MODULAR DRAGGABLE & 2D-RESIZABLE WORKSPACE ════════════ -->
   <main class="mq-workspace {activeTab === 'master' ? 'target-master' : editTarget === 'B' ? 'target-b' : 'target-a'}">
-    {#if activeTab === 'library' && !showAllMode}
-      <div class="mq-grid-1">
-        <ScenesLibraryTab
-          onOpenSaveModal={(mode) => { saveModalInitialAction = mode; saveModalOpen = true; }}
-          onOpenBackups={() => { expandedModalFocus = 'backups'; expandedModalOpen = true; }}
-        />
+    <div class="cockpit-scroll">
+      <div
+        bind:this={gridHostEl}
+        class="cockpit-grid-2d {gridWidth < 900 ? 'is-mobile' : ''}"
+        style={gridWidth >= 900 ? `min-height:${gridTotalHeightPx}px;` : ''}
+      >
+        {#if ghostStyle}
+          <div class="grid2d-ghost" style={ghostStyle} aria-hidden="true"></div>
+        {/if}
+        {#each visiblePanels as p (p.id)}
+          <PanelShell id={p.id} idx={p.idx} label={p.label} tab={currentTabKey} containerWidth={gridWidth}>
+            {@render renderPanelContent(p.id)}
+          </PanelShell>
+        {/each}
       </div>
-    {:else}
-      <div class="cockpit-scroll">
-        <div
-          bind:this={gridHostEl}
-          class="cockpit-grid-2d {gridWidth < 900 ? 'is-mobile' : ''}"
-          style={gridWidth >= 900 ? `min-height:${gridTotalHeightPx}px;` : ''}
-        >
-          {#if ghostStyle}
-            <div class="grid2d-ghost" style={ghostStyle} aria-hidden="true"></div>
-          {/if}
-          {#each visiblePanels as p (p.id)}
-            <PanelShell id={p.id} idx={p.idx} label={p.label} tab={currentTabKey} containerWidth={gridWidth}>
-              {@render renderPanelContent(p.id)}
-            </PanelShell>
-          {/each}
-        </div>
-      </div>
-    {/if}
+    </div>
   </main>
 </div>
 

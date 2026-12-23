@@ -31,6 +31,7 @@
   let minimized = $derived(workspace.isMinimized(id));
   let hidden = $derived(workspace.isHidden(id));
   let locked = $derived(workspace.locked);
+  let focused = $derived(workspace.focusedPanelId === id);
   let rect = $derived(workspace.getRect(tab, id));
 
   let isMobile = $derived(containerWidth > 0 && containerWidth < 900);
@@ -47,7 +48,7 @@
   let pxH = $derived(rect.h * GRID_ROW_H + Math.max(0, rect.h - 1) * GRID_GAP);
 
   let styleStr = $derived.by(() => {
-    if (isMobile) return '';
+    if (isMobile || focused) return '';
     const w = resizePx ? resizePx.w : pxW;
     const h = resizePx ? resizePx.h : pxH;
     const tx = dragDelta ? dragDelta.x : 0;
@@ -55,8 +56,16 @@
     return `left:${pxLeft}px; top:${pxTop}px; width:${w}px; height:${h}px; transform:translate3d(${tx}px, ${ty}px, 0);`;
   });
 
+  function onWindowKeydown(e: KeyboardEvent) {
+    if (!focused || e.key !== 'Escape') return;
+    // Let higher modals (e.g. ParamModPopover / SaveSceneModal) handle Escape first!
+    if (document.querySelector('.mod-backdrop, .sm-backdrop, .se-backdrop')) return;
+    e.preventDefault();
+    workspace.closeFocusPanel();
+  }
+
   function startDrag(e: PointerEvent) {
-    if (locked || isMobile || e.button !== 0) return;
+    if (locked || isMobile || focused || e.button !== 0) return;
     // Don't hijack clicks on buttons inside header
     if ((e.target as HTMLElement)?.closest('button, input, select')) return;
     e.preventDefault();
@@ -170,24 +179,37 @@
   }
 </script>
 
+<svelte:window onkeydown={onWindowKeydown} />
+
 {#if !hidden}
+  {#if focused}
+    <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+    <div
+      class="panel-focus-backdrop"
+      onclick={() => workspace.closeFocusPanel()}
+      aria-hidden="true"
+    ></div>
+  {/if}
   <section
-    class="st-panel {isMobile ? 'is-mobile' : 'is-grid2d'} {minimized ? 'minimized' : ''} {locked ? 'locked' : ''} {activeMode === 'drag' ? 'is-dragging' : ''} {activeMode === 'resize' ? 'is-resizing' : ''}"
+    class="st-panel {focused ? 'is-focused' : isMobile ? 'is-mobile' : 'is-grid2d'} {minimized && !focused ? 'minimized' : ''} {locked ? 'locked' : ''} {activeMode === 'drag' ? 'is-dragging' : ''} {activeMode === 'resize' ? 'is-resizing' : ''}"
     style={styleStr}
     data-panel-id={id}
   >
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
-      class="st-panel-title {!locked && !isMobile ? 'is-draggable' : ''}"
+      class="st-panel-title {!locked && !isMobile && !focused ? 'is-draggable' : ''}"
       onpointerdown={startDrag}
-      title={!locked ? 'Arraste a barra de título para mover para qualquer linha/coluna (empurra outros blocos!)' : ''}
+      title={!locked && !focused ? 'Arraste a barra de título para mover para qualquer linha/coluna (empurra outros blocos!)' : ''}
     >
       <div class="title-left">
-        {#if !locked}
+        {#if !locked && !focused}
           <span class="drag-handle" aria-hidden="true">⋮⋮</span>
         {/if}
         <span class="idx">{idx}</span>
         <span class="lbl">{label}</span>
+        {#if focused}
+          <span class="focus-pill">MODO FOCO</span>
+        {/if}
       </div>
 
       <div class="title-right">
@@ -195,40 +217,49 @@
           {@render headerRight()}
         {/if}
         <div class="ctl-group">
-          {#if !locked}
+          <button
+            type="button"
+            class="ctl-btn expand {focused ? 'is-active' : ''}"
+            onclick={() => workspace.toggleFocusPanel(id)}
+            title={focused ? 'Recolher Modo Foco (Esc)' : 'Expandir este bloco em Modo Foco (sem distrações)'}
+            aria-label={focused ? 'Recolher Modo Foco' : 'Expandir bloco em Modo Foco'}
+          >{focused ? '⤡ Recolher' : '⤢'}</button>
+          {#if !focused}
+            {#if !locked}
+              <button
+                type="button"
+                class="ctl-btn"
+                onclick={() => workspace.resetPanelSize(tab, id)}
+                title="Restaurar tamanho padrão deste bloco"
+                aria-label="Restaurar tamanho padrão"
+              >↺</button>
+            {/if}
             <button
               type="button"
               class="ctl-btn"
-              onclick={() => workspace.resetPanelSize(tab, id)}
-              title="Restaurar tamanho padrão deste bloco"
-              aria-label="Restaurar tamanho padrão"
-            >↺</button>
-          {/if}
-          <button
-            type="button"
-            class="ctl-btn"
-            onclick={() => workspace.setMinimized(id, !minimized, tab)}
-            title={minimized ? 'Expandir bloco' : 'Recolher bloco'}
-            aria-label={minimized ? 'Expandir bloco' : 'Recolher bloco'}
-          >{minimized ? '+' : '−'}</button>
-          {#if !locked}
-            <button
-              type="button"
-              class="ctl-btn hide"
-              onclick={() => workspace.setHidden(id, true, tab)}
-              title="Ocultar este bloco (re-exiba pelo cabeçalho em ⊞ Painéis)"
-              aria-label="Ocultar bloco"
-            >✕</button>
+              onclick={() => workspace.setMinimized(id, !minimized, tab)}
+              title={minimized ? 'Expandir bloco' : 'Recolher bloco'}
+              aria-label={minimized ? 'Expandir bloco' : 'Recolher bloco'}
+            >{minimized ? '+' : '−'}</button>
+            {#if !locked}
+              <button
+                type="button"
+                class="ctl-btn hide"
+                onclick={() => workspace.setHidden(id, true, tab)}
+                title="Ocultar este bloco (re-exiba pelo cabeçalho em ⊞ Painéis)"
+                aria-label="Ocultar bloco"
+              >✕</button>
+            {/if}
           {/if}
         </div>
       </div>
     </div>
 
-    {#if keepMounted || !minimized}
-      <div class="st-panel-body" style={minimized ? 'display:none;' : ''}>
+    {#if keepMounted || !minimized || focused}
+      <div class="st-panel-body" style={minimized && !focused ? 'display:none;' : ''}>
         {@render children()}
       </div>
-      {#if !locked && !minimized && !isMobile}
+      {#if !locked && !minimized && !isMobile && !focused}
         <!-- Horizontal Right-Edge Resizer (↔) -->
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
@@ -288,6 +319,60 @@
     position: relative;
     width: 100%;
     margin-bottom: 9px;
+  }
+  .panel-focus-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 6400;
+    background: rgba(9, 8, 7, 0.78);
+    backdrop-filter: blur(5px);
+    animation: pf-fade-in 140ms ease;
+  }
+  .st-panel.is-focused {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(92vw, 980px);
+    height: min(86vh, 840px);
+    z-index: 6500;
+    padding: 14px 16px;
+    gap: 10px;
+    border: 1px solid rgba(223, 176, 106, 0.58);
+    box-shadow: 0 28px 80px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(223, 176, 106, 0.18);
+    background: var(--panel);
+    animation: pf-pop-in 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes pf-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes pf-pop-in {
+    from { opacity: 0; transform: translate(-50%, -48%) scale(0.97); }
+    to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  }
+  .focus-pill {
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--gold);
+    background: rgba(223, 176, 106, 0.14);
+    border: 1px solid rgba(223, 176, 106, 0.35);
+    padding: 1px 6px;
+    border-radius: 99px;
+    flex-shrink: 0;
+  }
+  .ctl-btn.expand {
+    color: var(--muted);
+  }
+  .ctl-btn.expand.is-active {
+    background: rgba(223, 176, 106, 0.16);
+    border-color: var(--gold);
+    color: var(--gold);
+    padding: 0 8px;
+    height: 23px;
+    font-size: 10.5px;
   }
   .st-panel:hover:not(.locked) {
     border-color: var(--line-strong);

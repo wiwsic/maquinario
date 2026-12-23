@@ -645,17 +645,29 @@ try {
     return `LFO Mod OK · BPM=${midiState.bpm} · SignalRoute OK · MIDI Learn+Clear OK`
   })
 
-  // ── 09. Biblioteca & Acervo (`+ CAMADA`, Create Scene, Backup Snapshot) ───
-  await suite("09. Biblioteca & Acervo (+ CAMADA direto do catálogo, Nova Cena & Backup)", async () => {
-    await page.locator(".mq-tab-btn:has-text('Biblioteca')").click({ force: true })
-    await page.waitForTimeout(350)
+  // ── 09. Catálogo via + Camada, Modo Foco (⤢) & Backup Snapshot ───────────
+  await suite("09. Catálogo via + Camada, Modo Foco (⤢) & Backup Snapshot", async () => {
+    await page.locator(".mq-tab-btn:has-text('Palco')").click({ force: true })
+    await page.waitForTimeout(300)
 
     const beforeCount = await page.evaluate(() => window.__MAQUINARIO__.getState().deckA.layerTree.telemetry.totalNodes)
-    // Click "+ CAMADA" on the first catalog card!
-    await page.locator(".lib-card-actions button:has-text('+ CAMADA')").first().click({ force: true })
+    // Open "+ Camada" -> "📜 Catálogo" and add first catalog script directly as a layer!
+    await page.locator("button[title*='Adicionar camada']").first().click({ force: true })
+    await page.waitForTimeout(250)
+    await page.locator(".lt-subtab:has-text('Catálogo')").first().click({ force: true })
+    await page.waitForTimeout(250)
+    await page.locator(".lt-cat-row").first().click({ force: true })
     await page.waitForTimeout(450)
     const afterCount = await page.evaluate(() => window.__MAQUINARIO__.getState().deckA.layerTree.telemetry.totalNodes)
-    assert.ok(afterCount > beforeCount, `+ CAMADA na Biblioteca deveria empilhar nó no Deck A (${beforeCount}→${afterCount})`)
+    assert.ok(afterCount > beforeCount, `+ Camada -> Catálogo deveria empilhar nó no Deck A (${beforeCount}→${afterCount})`)
+
+    // Test Focus-Expand (⤢) on Inspector panel & Escape to close
+    await page.locator("section[data-panel-id='inspector'] button.ctl-btn.expand").click({ force: true })
+    await page.waitForTimeout(250)
+    assert.equal(await page.locator("section[data-panel-id='inspector'].is-focused").count(), 1, "Modo Foco (⤢) não expandiu o Inspetor")
+    await page.keyboard.press("Escape")
+    await page.waitForTimeout(200)
+    assert.equal(await page.locator("section[data-panel-id='inspector'].is-focused").count(), 0, "Esc deveria recolher o Modo Foco")
 
     // Backup snapshot API
     const bkp = await page.evaluate(async () => {
@@ -668,7 +680,7 @@ try {
     })
     assert.equal(bkp.ok, true, "Backup snapshot deveria retornar ok:true")
 
-    return `+ CAMADA Biblioteca (${beforeCount}→${afterCount} nós) · Backup Snapshot OK`
+    return `+ Camada Catálogo (${beforeCount}→${afterCount} nós) · Modo Foco (⤢+Esc) · Backup Snapshot OK`
   })
 
   // ── 10. Workspace 2D Grid, Focus Deck A/B, PGM Hide, Named Layouts ────────

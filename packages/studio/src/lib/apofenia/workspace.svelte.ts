@@ -498,6 +498,7 @@ function createWorkspaceStore() {
     ghost: GridRect;
   } | null>(null);
   let lastSavedLabel = $state<string>('');
+  let focusedPanelId = $state<string | null>(null);
 
   function current(): LayoutData {
     return desks[activeDesk];
@@ -543,6 +544,13 @@ function createWorkspaceStore() {
     get activeNamedId() { return activeNamedId; },
     get namedLayouts() { return namedLayouts; },
     get locked() { return locked; },
+    get focusedPanelId() { return focusedPanelId; },
+    toggleFocusPanel(id: string) {
+      focusedPanelId = focusedPanelId === id ? null : id;
+    },
+    closeFocusPanel() {
+      focusedPanelId = null;
+    },
     get compact() { return current().compact; },
     get decksCollapsed() { return current().decksCollapsed; },
     get pgmPreviewHidden() { return current().pgmPreviewHidden; },
