@@ -11,7 +11,7 @@
 //   - 3 Mesas rápidas (1·Padrão, 2·Ensaio, 3·Palco) + Layouts Salvos com Nome!
 // ═══════════════════════════════════════════════════════════════════════════
 
-export type TabKey = 'controls' | 'deckA' | 'deckB' | 'layers' | 'master' | 'audio' | 'all';
+export type TabKey = 'controls' | 'deckA' | 'deckB' | 'master' | 'audio' | 'all';
 export type DeskId = 0 | 1 | 2;
 export type CtrlMode = 'c1' | 'c3';
 
@@ -31,7 +31,7 @@ export interface PanelMeta {
   idx: string;
   label: string;
   shortLabel: string;
-  tab: 'controls' | 'layers' | 'master' | 'audio';
+  tab: 'controls' | 'master' | 'audio';
   minW: number;
   minH: number;
   defaultW: number;
@@ -46,32 +46,29 @@ export const DESK_DEFS: { id: DeskId; shortLabel: string; label: string }[] = [
 ];
 
 export const PANEL_DEFS: PanelMeta[] = [
-  // Controles / Mixer A↔B
-  { id: 'setlist',       idx: '01', label: 'Setlist · Cenas & Decks',      shortLabel: 'Setlist',     tab: 'controls', minW: 4, minH: 6, defaultW: 6,  defaultH: 15, showInDeckTab: true },
-  { id: 'fx',            idx: '02', label: 'Post-FX · 43 Shaders & Paletas', shortLabel: 'Post-FX',     tab: 'controls', minW: 6, minH: 6, defaultW: 10, defaultH: 12, showInDeckTab: true },
-  { id: 'params',        idx: '03', label: 'Variáveis & _cc da Cena',      shortLabel: 'Variáveis',   tab: 'controls', minW: 5, minH: 5, defaultW: 8,  defaultH: 12, showInDeckTab: true },
-  { id: 'cues',          idx: '04', label: 'Modos / Cues da Cena',         shortLabel: 'Cues',        tab: 'controls', minW: 4, minH: 4, defaultW: 6,  defaultH: 8,  showInDeckTab: true },
-  { id: 'vmidi',         idx: '05', label: 'Virtual MIDI · XY Morph Pad',  shortLabel: 'Virtual MIDI',tab: 'controls', minW: 6, minH: 6, defaultW: 12, defaultH: 11, showInDeckTab: true },
-  { id: 'livecode',      idx: '<>', label: 'Live Code · Hot-Reload',       shortLabel: 'Live Code',   tab: 'controls', minW: 4, minH: 4, defaultW: 6,  defaultH: 11, showInDeckTab: true },
-  // Camadas & Câmeras
-  { id: 'layers',        idx: '06', label: 'Camadas da Cena · GPU & ML',   shortLabel: 'Camadas',     tab: 'layers',   minW: 6, minH: 6, defaultW: 15, defaultH: 19, showInDeckTab: true },
-  { id: 'camera',        idx: '07', label: 'Câmeras UVC & Sinais ML',      shortLabel: 'Câmeras',     tab: 'layers',   minW: 5, minH: 6, defaultW: 9,  defaultH: 19, showInDeckTab: true },
-  // ★ Master
-  { id: 'master_tpl',    idx: '★1', label: '★ Master Templates & Dimmer',  shortLabel: 'Master Tpl',  tab: 'master',   minW: 5, minH: 6, defaultW: 6,  defaultH: 18 },
-  { id: 'master_fx',     idx: '★2', label: '★ Master Post-FX (16-bit)',    shortLabel: 'Master FX',   tab: 'master',   minW: 6, minH: 6, defaultW: 10, defaultH: 18 },
-  { id: 'master_layers', idx: '★3', label: '★ Camadas Master (Telão)',     shortLabel: 'Master Cam.', tab: 'master',   minW: 5, minH: 6, defaultW: 8,  defaultH: 18 },
-  // Áudio & MIDI
-  { id: 'audio',         idx: '08', label: 'Áudio In · Mesa & 5 Bandas',   shortLabel: 'Áudio In',    tab: 'audio',    minW: 6, minH: 6, defaultW: 8,  defaultH: 12 },
-  { id: 'signals',       idx: '09', label: 'Matriz de Sinais',             shortLabel: 'Sinais',      tab: 'audio',    minW: 6, minH: 6, defaultW: 8,  defaultH: 12 },
-  { id: 'bpm',           idx: '10', label: 'BPM Clock · Rust OSC/Link',    shortLabel: 'BPM',         tab: 'audio',    minW: 5, minH: 5, defaultW: 8,  defaultH: 12 },
-  { id: 'midi',          idx: '11', label: 'Hardware MIDI Learn Global',   shortLabel: 'MIDI Global', tab: 'audio',    minW: 6, minH: 5, defaultW: 24, defaultH: 10 },
+  // Palco & Cenas (Layer-First v1.0!)
+  { id: 'setlist',          idx: '01', label: 'Setlist · Cenas & Decks',             shortLabel: 'Setlist',       tab: 'controls', minW: 4, minH: 6, defaultW: 5,  defaultH: 15, showInDeckTab: true },
+  { id: 'layer_tree',       idx: '02', label: 'Árvore de Camadas & Grupos',          shortLabel: 'Camadas',       tab: 'controls', minW: 5, minH: 6, defaultW: 7,  defaultH: 15, showInDeckTab: true },
+  { id: 'inspector',        idx: '03', label: 'Inspetor · Controles, Blend & FX',    shortLabel: 'Inspetor',      tab: 'controls', minW: 7, minH: 6, defaultW: 12, defaultH: 15, showInDeckTab: true },
+  { id: 'cues',             idx: '04', label: 'Modos / Cues da Cena',                shortLabel: 'Cues',          tab: 'controls', minW: 4, minH: 4, defaultW: 6,  defaultH: 9,  showInDeckTab: true },
+  { id: 'vmidi',            idx: '05', label: 'Virtual MIDI · XY Morph Pad',         shortLabel: 'Virtual MIDI',  tab: 'controls', minW: 6, minH: 6, defaultW: 12, defaultH: 9,  showInDeckTab: true },
+  { id: 'camera',           idx: '06', label: 'Câmeras UVC & Sinais 🧠 ML',          shortLabel: 'Câmeras & ML',  tab: 'controls', minW: 4, minH: 5, defaultW: 6,  defaultH: 9,  showInDeckTab: false },
+  // ★ Master (Mesma Arquitetura Layer-First!)
+  { id: 'master_tpl',       idx: '★1', label: '★ Master Templates & Dimmer',         shortLabel: 'Master Tpl',    tab: 'master',   minW: 4, minH: 6, defaultW: 5,  defaultH: 18 },
+  { id: 'master_tree',      idx: '★2', label: '★ Árvore de Camadas & Grupos Master', shortLabel: 'Master Cam.',   tab: 'master',   minW: 5, minH: 6, defaultW: 7,  defaultH: 18 },
+  { id: 'master_inspector', idx: '★3', label: '★ Inspetor Master · FX & Camadas',    shortLabel: 'Master Insp.',  tab: 'master',   minW: 7, minH: 6, defaultW: 12, defaultH: 18 },
+  // Áudio · MIDI · Sinais
+  { id: 'audio',            idx: '07', label: 'Áudio In · Mesa & 5 Bandas',          shortLabel: 'Áudio In',      tab: 'audio',    minW: 6, minH: 6, defaultW: 8,  defaultH: 12 },
+  { id: 'signals',          idx: '08', label: 'Matriz de Sinais (Áudio + ML)',       shortLabel: 'Sinais',        tab: 'audio',    minW: 6, minH: 6, defaultW: 8,  defaultH: 12 },
+  { id: 'bpm',              idx: '09', label: 'BPM Clock · Rust OSC/Link',           shortLabel: 'BPM',           tab: 'audio',    minW: 5, minH: 5, defaultW: 8,  defaultH: 12 },
+  { id: 'midi',             idx: '10', label: 'Hardware MIDI Learn Global',          shortLabel: 'MIDI Global',   tab: 'audio',    minW: 6, minH: 5, defaultW: 24, defaultH: 10 },
 ];
 
 const PANEL_DEF_MAP = new Map(PANEL_DEFS.map(p => [p.id, p]));
 const VALID_IDS = new Set(PANEL_DEFS.map(p => p.id));
-const STORAGE_KEY = 'maquinario:workspace:v4-grid2d';
+const STORAGE_KEY = 'maquinario:workspace:v5-layerfirst';
 
-const ALL_TABS: TabKey[] = ['controls', 'deckA', 'deckB', 'layers', 'master', 'audio', 'all'];
+const ALL_TABS: TabKey[] = ['controls', 'deckA', 'deckB', 'master', 'audio', 'all'];
 
 export interface LayoutData {
   compact: boolean;
@@ -105,42 +102,33 @@ export function getPanelsForTab(tab: TabKey): PanelMeta[] {
   return PANEL_DEFS.filter(p => p.tab === tab);
 }
 
-// ─── Seamless Zero-Gap Factory Layouts (24 columns!) ─────────────────────────
+// ─── Seamless Zero-Gap Factory Layouts (24 columns · Layer-First v1.0!) ─────
 function makeFactoryTabLayout(tab: TabKey): Record<string, GridRect> {
   if (tab === 'controls') {
-    // Perfect zero-gap 24-col × 23-row Bento Mosaic!
+    // Perfect zero-gap 24-col × 24-row Layer-First Bento Mosaic!
     return {
-      setlist:  { x: 0,  y: 0,  w: 6,  h: 15 },
-      fx:       { x: 6,  y: 0,  w: 10, h: 12 },
-      params:   { x: 16, y: 0,  w: 8,  h: 12 },
-      cues:     { x: 0,  y: 15, w: 6,  h: 8 },
-      vmidi:    { x: 6,  y: 12, w: 12, h: 11 },
-      livecode: { x: 18, y: 12, w: 6,  h: 11 },
+      setlist:    { x: 0,  y: 0,  w: 5,  h: 15 },
+      layer_tree: { x: 5,  y: 0,  w: 7,  h: 15 },
+      inspector:  { x: 12, y: 0,  w: 12, h: 15 },
+      cues:       { x: 0,  y: 15, w: 6,  h: 9 },
+      vmidi:      { x: 6,  y: 15, w: 12, h: 9 },
+      camera:     { x: 18, y: 15, w: 6,  h: 9 },
     };
   }
   if (tab === 'deckA' || tab === 'deckB') {
     return {
-      setlist:  { x: 0,  y: 0,  w: 6,  h: 14 },
-      fx:       { x: 6,  y: 0,  w: 10, h: 12 },
-      params:   { x: 16, y: 0,  w: 8,  h: 12 },
-      layers:   { x: 0,  y: 14, w: 10, h: 13 },
-      vmidi:    { x: 10, y: 12, w: 8,  h: 11 },
-      cues:     { x: 18, y: 12, w: 6,  h: 7 },
-      camera:   { x: 18, y: 19, w: 6,  h: 8 },
-      livecode: { x: 10, y: 23, w: 8,  h: 4 },
-    };
-  }
-  if (tab === 'layers') {
-    return {
-      layers: { x: 0,  y: 0, w: 15, h: 19 },
-      camera: { x: 15, y: 0, w: 9,  h: 19 },
+      layer_tree: { x: 0,  y: 0,  w: 8,  h: 16 },
+      inspector:  { x: 8,  y: 0,  w: 16, h: 16 },
+      setlist:    { x: 0,  y: 16, w: 6,  h: 10 },
+      cues:       { x: 6,  y: 16, w: 6,  h: 10 },
+      vmidi:      { x: 12, y: 16, w: 12, h: 10 },
     };
   }
   if (tab === 'master') {
     return {
-      master_tpl:    { x: 0,  y: 0, w: 6,  h: 18 },
-      master_fx:     { x: 6,  y: 0, w: 10, h: 18 },
-      master_layers: { x: 16, y: 0, w: 8,  h: 18 },
+      master_tpl:       { x: 0,  y: 0, w: 5,  h: 18 },
+      master_tree:      { x: 5,  y: 0, w: 7,  h: 18 },
+      master_inspector: { x: 12, y: 0, w: 12, h: 18 },
     };
   }
   if (tab === 'audio') {
@@ -153,21 +141,19 @@ function makeFactoryTabLayout(tab: TabKey): Record<string, GridRect> {
   }
   // 'all' (Ver tudo)
   return {
-    setlist:       { x: 0,  y: 0,  w: 6,  h: 14 },
-    fx:            { x: 6,  y: 0,  w: 10, h: 12 },
-    params:        { x: 16, y: 0,  w: 8,  h: 12 },
-    cues:          { x: 0,  y: 14, w: 6,  h: 7 },
-    vmidi:         { x: 6,  y: 12, w: 12, h: 10 },
-    livecode:      { x: 18, y: 12, w: 6,  h: 10 },
-    layers:        { x: 0,  y: 22, w: 14, h: 14 },
-    camera:        { x: 14, y: 22, w: 10, h: 14 },
-    master_tpl:    { x: 0,  y: 36, w: 6,  h: 12 },
-    master_fx:     { x: 6,  y: 36, w: 10, h: 12 },
-    master_layers: { x: 16, y: 36, w: 8,  h: 12 },
-    audio:         { x: 0,  y: 48, w: 8,  h: 11 },
-    signals:       { x: 8,  y: 48, w: 8,  h: 11 },
-    bpm:           { x: 16, y: 48, w: 8,  h: 11 },
-    midi:          { x: 0,  y: 59, w: 24, h: 9 },
+    setlist:          { x: 0,  y: 0,  w: 5,  h: 14 },
+    layer_tree:       { x: 5,  y: 0,  w: 7,  h: 14 },
+    inspector:        { x: 12, y: 0,  w: 12, h: 14 },
+    cues:             { x: 0,  y: 14, w: 6,  h: 9 },
+    vmidi:            { x: 6,  y: 14, w: 12, h: 9 },
+    camera:           { x: 18, y: 14, w: 6,  h: 9 },
+    master_tpl:       { x: 0,  y: 23, w: 5,  h: 13 },
+    master_tree:      { x: 5,  y: 23, w: 7,  h: 13 },
+    master_inspector: { x: 12, y: 23, w: 12, h: 13 },
+    audio:            { x: 0,  y: 36, w: 8,  h: 11 },
+    signals:          { x: 8,  y: 36, w: 8,  h: 11 },
+    bpm:              { x: 16, y: 36, w: 8,  h: 11 },
+    midi:             { x: 0,  y: 47, w: 24, h: 9 },
   };
 }
 
@@ -182,20 +168,23 @@ function makeFactoryDesk(deskId: DeskId): LayoutData {
     minimized: [],
     hidden: [],
     tabLayouts,
-    ctrlModes: { fx: 'c1', audio: 'c3' },
+    ctrlModes: { inspector: 'c1', audio: 'c3' },
   };
   if (deskId === 1) {
-    // 2 · Ensaio: monitores grandes + Live Code amplo
+    // 2 · Ensaio: monitores grandes + Inspetor amplo
     base.decksScale = 'lg';
-    base.tabLayouts.controls.livecode = { x: 12, y: 12, w: 12, h: 11 };
-    base.tabLayouts.controls.vmidi = { x: 0, y: 15, w: 12, h: 11 };
-    base.tabLayouts.controls.cues = { x: 12, y: 23, w: 12, h: 6 };
+    base.tabLayouts.controls.layer_tree = { x: 0, y: 0, w: 8, h: 16 };
+    base.tabLayouts.controls.inspector = { x: 8, y: 0, w: 16, h: 16 };
+    base.tabLayouts.controls.setlist = { x: 0, y: 16, w: 6, h: 10 };
+    base.tabLayouts.controls.cues = { x: 6, y: 16, w: 6, h: 10 };
+    base.tabLayouts.controls.vmidi = { x: 12, y: 16, w: 12, h: 10 };
+    base.tabLayouts.controls.camera = { x: 0, y: 26, w: 12, h: 7 };
   } else if (deskId === 2) {
     // 3 · Palco: compacto + PGM oculto + foco máximo em performance
     base.compact = true;
     base.decksScale = 'sm';
     base.pgmPreviewHidden = true;
-    base.minimized = ['livecode'];
+    base.minimized = ['camera'];
   }
   return base;
 }

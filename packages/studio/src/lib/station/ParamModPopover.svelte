@@ -42,11 +42,15 @@
   let {
     targetKey,
     targetLabel,
+    ltNodeId = '',
+    ltScope = 'scene',
     mod = null,
     onClose,
   }: {
     targetKey: string;
     targetLabel: string;
+    ltNodeId?: string;
+    ltScope?: 'scene' | 'master';
     mod: { source: string; amount: number; smooth: number; gain?: number; floor?: number; curve: string; lfoHz?: number; norm?: number; liveValue?: number | null } | null;
     onClose: () => void;
   } = $props();
@@ -65,8 +69,9 @@
   let isAudioSource = $derived(AUDIO_SOURCES.some((a) => a.id === curSource));
 
   function selectSource(src: string) {
+    const extra = ltNodeId ? { ltNodeId, ltScope } : {};
     if (src === 'off') {
-      stageBridge.send('setParamMod', { key: targetKey, source: 'off' });
+      stageBridge.send('setParamMod', { key: targetKey, source: 'off', ...extra });
       return;
     }
     const isFresh = curSource === 'off';
@@ -81,11 +86,13 @@
       curve: curCurve,
       lfoHz: curLfoHz,
       autoPolarity: isFresh,
+      ...extra,
     });
   }
 
   function patchMod(patch: Record<string, any>) {
     if (curSource === 'off') return;
+    const extra = ltNodeId ? { ltNodeId, ltScope } : {};
     stageBridge.send('setParamMod', {
       key: targetKey,
       source: curSource,
@@ -95,6 +102,7 @@
       floor: curFloor,
       curve: curCurve,
       lfoHz: curLfoHz,
+      ...extra,
       ...patch,
     });
   }

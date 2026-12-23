@@ -189,6 +189,7 @@ export async function mountMaquinarioStage({
       fxColorsByEffect,
       colorFilter: stage.masterFx.getColorFilter(),
       layers: stage.masterLayers.getSnapshotState().global || [],
+      layerTree: stage.masterLayerTree.tree.length > 0 ? deepClone(stage.masterLayerTree.tree) : [],
       globalEnabled: stage.masterLayers.globalEnabled,
     }
   }
@@ -212,9 +213,16 @@ export async function mountMaquinarioStage({
       stage.setMasterFxEnabled(Boolean(tpl.fxEnabled && (tpl.fxStack || []).length > 0))
     }
     if (scope === "all" || scope === "layers") {
-      const lyrs = Array.isArray(tpl.layers) ? deepClone(tpl.layers) : []
-      stage.masterLayers.setGlobalLayers(lyrs)
-      stage.masterLayers.setGlobalEnabled(lyrs.length > 0 || Boolean(tpl.globalEnabled))
+      if (Array.isArray(tpl.layerTree) && tpl.layerTree.length > 0) {
+        stage.masterLayerTree.setTree(deepClone(tpl.layerTree))
+        stage.masterLayers.setGlobalLayers([])
+        stage.masterLayers.setGlobalEnabled(false)
+      } else {
+        stage.masterLayerTree.setTree([])
+        const lyrs = Array.isArray(tpl.layers) ? deepClone(tpl.layers) : []
+        stage.masterLayers.setGlobalLayers(lyrs)
+        stage.masterLayers.setGlobalEnabled(lyrs.length > 0 || Boolean(tpl.globalEnabled))
+      }
     }
     activeMasterTemplateId = tpl.id
     toast(`★ MASTER TEMPLATE: ${tpl.name}`, "purple")
@@ -571,7 +579,7 @@ export async function mountMaquinarioStage({
           id: t.id,
           name: t.name,
           fxCount: Array.isArray(t.fxStack) ? t.fxStack.length : 0,
-          layersCount: Array.isArray(t.layers) ? t.layers.length : 0,
+          layersCount: (Array.isArray(t.layerTree) && t.layerTree.length > 0) ? t.layerTree.length : (Array.isArray(t.layers) ? t.layers.length : 0),
           updatedAt: t.updatedAt || "",
         })),
       },
@@ -828,6 +836,7 @@ export async function mountMaquinarioStage({
         engine: { type: dk.engineType, payload: basePayload },
         render: { ...(template.render || {}), ...captured.render },
         layers: captured.layers,
+        layerTree: captured.layerTree || [],
         modes: curSc && Array.isArray(curSc.modes) ? deepClone(curSc.modes) : [],
         defaultModeId: curSc ? curSc.defaultModeId || "" : "",
       })
@@ -839,6 +848,7 @@ export async function mountMaquinarioStage({
         engine: { type: dk.engineType, payload: basePayload },
         render: { ...(curSc.render || {}), ...captured.render },
         layers: captured.layers,
+        layerTree: captured.layerTree || [],
       })
     }
 
@@ -956,7 +966,7 @@ export async function mountMaquinarioStage({
             const sc = getActiveDeckSceneObj(targetDk)
             if (sc && Array.isArray(sc.modes) && sc.modes.length > 0) {
               const mode = sc.modes[Math.floor(Math.random() * sc.modes.length)]
-              targetDk.applyRenderState(mode.render, mode.layers)
+              targetDk.applyRenderState(mode.render, mode.layers, mode.layerTree)
               targetDk.setActiveModeId(mode.id)
               toast(`🎲 DECK ${target}: ${sc.name} · CUE "${mode.name}"`, "purple")
               emitState(true)
@@ -1108,6 +1118,7 @@ export async function mountMaquinarioStage({
         stage.masterFx.setColorFilter("off")
         stage.setMasterFxEnabled(false)
         stage.masterLayers.setGlobalEnabled(false)
+        stage.masterLayerTree.setTree([])
         activeMasterTemplateId = ""
         toast("★ MASTER: FX + CAMADAS DESLIGADOS", "red")
         emitState(true)
@@ -1168,9 +1179,21 @@ export async function mountMaquinarioStage({
         break
       case "setParamMod":
         if (payload && payload.key) {
-          const isMasterKey = String(payload.key).startsWith("mfx:")
-          const bus = isMasterKey ? stage.masterSignalBus : dk.signalBus
-          bus.setParamMod(payload.key, payload)
+          const k = String(payload.key)
+          if (payload.ltNodeId) {
+            const lt = payload.ltScope === "master" ? stage.masterLayerTree : dk.layerTree
+            lt.setNodeParamMod(payload.ltNodeId, k, payload)
+          } else if (k.startsWith("lt:") || k.startsWith("mlt:")) {
+            const parts = k.split(":")
+            const isMasterKey = parts[0] === "mlt"
+            const nodeId = parts[1]
+            const lt = isMasterKey ? stage.masterLayerTree : dk.layerTree
+            if (nodeId) lt.setNodeParamMod(nodeId, k, payload)
+          } else {
+            const isMasterKey = k.startsWith("mfx:")
+            const bus = isMasterKey ? stage.masterSignalBus : dk.signalBus
+            bus.setParamMod(k, payload)
+          }
           emitState(true)
         }
         break
@@ -1266,6 +1289,7 @@ export async function mountMaquinarioStage({
       case "masterClearAll": {
         stage.masterLayers.clearLayers("global")
         stage.masterLayers.setGlobalEnabled(false)
+        stage.masterLayerTree.setTree([])
         stage.setMasterFxEnabled(false)
         const anyCam = [
           ...(stage.deckA.layers.getSnapshotState().scene || []),
@@ -1372,38 +1396,81 @@ export async function mountMaquinarioStage({
         break
       case "ltSelectNode": {
         const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
-        lt.setSelectedNodeId(payload?.id || null)
+        lt.setSelectedNodeId(payload?.id || "root")
         emitState(true)
         break
       }
       case "ltAddNode": {
-        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
-        if (payload?.scope !== "master" && lt.tree.length === 0) dk.migrateActiveToLayerTree()
-        lt.addNode(payload?.node || payload, payload?.parentId || null, payload?.index ?? null)
+        const isMaster = payload?.scope === "master"
+        const lt = isMaster ? stage.masterLayerTree : dk.layerTree
+        if (!isMaster && lt.tree.length === 0) dk.migrateActiveToLayerTree()
+        const created = lt.addNode(payload?.node || payload, payload?.parentId || null, payload?.index ?? null)
+        if (created) toast(`+ CAMADA ${isMaster ? "★ MASTER" : `DECK ${dk.id}`}: ${created.name}`, "purple")
+        emitState(true)
+        break
+      }
+      case "ltAddCatalogScene": {
+        const sc = store.getScene(String(payload?.sceneId || ""))
+        if (!sc) break
+        const isMaster = payload?.scope === "master"
+        const lt = isMaster ? stage.masterLayerTree : dk.layerTree
+        if (!isMaster && lt.tree.length === 0) dk.migrateActiveToLayerTree()
+        const engType = String(sc.engine?.type || "hydra").toLowerCase()
+        const p = sc.engine?.payload || {}
+        const created = lt.addNode({
+          kind: ["hydra", "physarum", "p5", "three"].includes(engType) ? engType : "hydra",
+          name: sc.name,
+          blendMode: lt.tree.length > 0 ? "screen" : "normal",
+          opacity: 1.0,
+          source: {
+            code: p.code || "",
+            sketch: p.sketch || p.script || "",
+            preset: p.preset || "",
+            autoAgents: p.autoAgents || "",
+            scriptPath: p.scriptPath || "",
+            sourceName: sc.name,
+          },
+          sourceParams: sc.render?.sceneParams ? deepClone(sc.render.sceneParams) : {},
+        }, payload?.parentId || null, payload?.index ?? null)
+        if (created) toast(`+ CAMADA (${engType.toUpperCase()}): ${sc.name}`, "purple")
         emitState(true)
         break
       }
       case "ltUpdateNode": {
-        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
+        const isMaster = payload?.scope === "master"
+        const lt = isMaster ? stage.masterLayerTree : dk.layerTree
+        if (!isMaster && lt.tree.length === 0) dk.migrateActiveToLayerTree()
         if (payload?.id) lt.updateNode(payload.id, payload.patch || {})
         emitState(true)
         break
       }
       case "ltRemoveNode": {
-        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
+        const isMaster = payload?.scope === "master"
+        const lt = isMaster ? stage.masterLayerTree : dk.layerTree
         if (payload?.id) lt.removeNode(payload.id)
         emitState(true)
         break
       }
+      case "ltDuplicateNode": {
+        const isMaster = payload?.scope === "master"
+        const lt = isMaster ? stage.masterLayerTree : dk.layerTree
+        if (payload?.id) lt.duplicateNode(payload.id)
+        emitState(true)
+        break
+      }
       case "ltMoveNode": {
-        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
+        const isMaster = payload?.scope === "master"
+        const lt = isMaster ? stage.masterLayerTree : dk.layerTree
         if (payload?.id) lt.moveNode(payload.id, payload.targetParentId || null, payload.targetIndex ?? null)
         emitState(true)
         break
       }
       case "ltWrapGroup": {
-        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
+        const isMaster = payload?.scope === "master"
+        const lt = isMaster ? stage.masterLayerTree : dk.layerTree
+        if (!isMaster && lt.tree.length === 0) dk.migrateActiveToLayerTree()
         lt.wrapInGroup(payload?.nodeIds || [], payload?.name || "Novo Grupo")
+        toast(`📁 GRUPO CRIADO`, "blue")
         emitState(true)
         break
       }
@@ -1416,6 +1483,24 @@ export async function mountMaquinarioStage({
       case "ltSetNodeFx": {
         const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
         if (payload?.id) lt.setNodeFx(payload.id, payload.effect || "none", Boolean(payload.append))
+        emitState(true)
+        break
+      }
+      case "ltFxStackAction": {
+        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
+        if (payload?.id && payload?.action) lt.setNodeFxStackAction(payload.id, payload.action, payload.index ?? 0)
+        emitState(true)
+        break
+      }
+      case "ltSetNodeColorFilter": {
+        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
+        if (payload?.id) lt.setNodeColorFilter(payload.id, payload.filter || "off")
+        emitState(true)
+        break
+      }
+      case "ltResetNodeFx": {
+        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
+        if (payload?.id) lt.resetNodeFx(payload.id)
         emitState(true)
         break
       }
@@ -1437,6 +1522,56 @@ export async function mountMaquinarioStage({
         const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
         if (payload?.id && payload?.key) lt.setNodeSourceParam(payload.id, payload.key, payload.value)
         emitState()
+        break
+      }
+      case "ltSetNodeLiveCode": {
+        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
+        if (payload?.id) {
+          lt.setNodeLiveCode(payload.id, payload.code || "")
+          toast("LIVE CODE APLICADO NA CAMADA", "blue")
+        }
+        emitState(true)
+        break
+      }
+      case "ltSetNodeCC": {
+        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
+        if (payload?.id) lt.setNodeCC(payload.id, Number(payload.cc), Number(payload.value ?? 0))
+        emitState()
+        break
+      }
+      case "ltWakeNodeCCs": {
+        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
+        if (payload?.id) lt.wakeNodeCCs(payload.id)
+        emitState(true)
+        break
+      }
+      case "ltResetNodeCCs": {
+        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
+        if (payload?.id) lt.resetNodeCCs(payload.id)
+        emitState(true)
+        break
+      }
+      case "ltSetNodeParamMod": {
+        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
+        if (payload?.id && payload?.key) lt.setNodeParamMod(payload.id, payload.key, payload.mod || payload)
+        emitState(true)
+        break
+      }
+      case "ltPromoteToMaster": {
+        const hit = dk.layerTree.tree.find(n => n.id === payload?.id)
+        if (hit) {
+          const copy = deepClone(hit)
+          delete copy.id
+          stage.masterLayerTree.addNode(copy)
+          toast(`★ CAMADA PROMOVIDA PARA MASTER: ${hit.name}`, "purple")
+          emitState(true)
+        }
+        break
+      }
+      case "ltClearTree": {
+        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
+        lt.setTree([])
+        emitState(true)
         break
       }
       case "mediaRefreshAssets":
@@ -1772,7 +1907,7 @@ export async function mountMaquinarioStage({
         break
       }
 
-      // ─── Scene Modes / Cues (per Scene, with Default Mode!) ───────────────
+      // ─── Scene Modes / Cues (per Scene, with Default Mode + Layer Tree!) ──
       case "sceneModeSave": {
         const sc = getActiveDeckSceneObj(dk)
         if (!sc) break
@@ -1784,6 +1919,7 @@ export async function mountMaquinarioStage({
           updatedAt: new Date().toISOString(),
           render: cap.render,
           layers: cap.layers,
+          layerTree: cap.layerTree || [],
         }
         const nextModes = [...(sc.modes || []), mode]
         store.saveScene({ ...sc, modes: nextModes }).then(saved => {
@@ -1807,6 +1943,7 @@ export async function mountMaquinarioStage({
                 updatedAt: new Date().toISOString(),
                 render: cap.render,
                 layers: cap.layers,
+                layerTree: cap.layerTree || [],
               }
             : m
         )
@@ -1822,7 +1959,7 @@ export async function mountMaquinarioStage({
         const id = String(typeof payload === "string" ? payload : payload && payload.id || "")
         const mode = sc && Array.isArray(sc.modes) ? sc.modes.find(m => m.id === id) : null
         if (!mode) break
-        dk.applyRenderState(mode.render, mode.layers)
+        dk.applyRenderState(mode.render, mode.layers, mode.layerTree)
         dk.setActiveModeId(mode.id)
         toast(`CUE DECK ${dk.id}: ${mode.name}`, "purple")
         emitState(true)

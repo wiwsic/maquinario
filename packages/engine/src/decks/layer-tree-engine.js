@@ -98,14 +98,23 @@ export function createLayerTreeEngine({
   compScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), compMat))
 
   let tree = []
-  let selectedNodeId = null
+  let selectedNodeId = "root"
   let lastWidth = 1280
   let lastHeight = 720
+
+  // Shared SignalBus for group/media per-node FX Audio/BPM/LFO/ML modulation
+  const fxSignalBus = createSignalBus({
+    audioHub,
+    bpmClock,
+    getVisionSignal: visionML ? id => visionML.getSignal(id) : null,
+  })
 
   // Lazy per-node generative runtimes (only created for visible generative layers; disposed on removal)
   const genRuntimes = new Map() // nodeId -> GenRuntime
   // Lazy per-node / per-group PostFxRunners (ONLY created when fxStack.length > 0 or colorFilter !== "off")
   const nodeFxRunners = new Map() // nodeId -> PostFxRunner
+  // Track media node IDs previously rendered so we can dispose their mediaCompositor runtimes cleanly
+  const knownMediaIds = new Set()
 
   // ─── Lazy Per-Node Post-FX Management ─────────────────────────────────────
   function nodeNeedsFx(node) {
@@ -247,6 +256,8 @@ export function createLayerTreeEngine({
           codeStr = window.HYDRA_SCRIPTS[src.sketch]
         }
         if (!codeStr) codeStr = "osc(10, 0.08, 0.8).modulate(noise(3, 0.08), 0.35).out()"
+        rt.activeCode = typeof codeStr === "function" ? codeStr.toString().replace(/^[^{]*\{/, "").replace(/\}[^}]*$/, "") : String(codeStr)
+        codeStr = rt.activeCode
 
         if (!rt.hydraInst) {
           rt.hydraCanvas = document.createElement("canvas")
@@ -331,7 +342,11 @@ export function createLayerTreeEngine({
           await loadScriptOnce("/presets/p5/scripts.js").catch(() => {})
         }
         let sketchOrCode = src.code || (src.sketch && window.P5_SKETCHES && window.P5_SKETCHES[src.sketch]) || null
+        if (sketchOrCode && typeof sketchOrCode === "object" && typeof sketchOrCode.create === "function") {
+          sketchOrCode = sketchOrCode.create
+        }
         if (!sketchOrCode) throw new Error("Sketch p5.js não encontrado")
+        rt.activeCode = typeof sketchOrCode === "string" ? sketchOrCode : sketchOrCode.toString()
         let createFn = typeof sketchOrCode === "function" ? sketchOrCode : null
         if (!createFn && typeof sketchOrCode === "string") {
           const comp = compileP5SketchSource(sketchOrCode)
@@ -386,6 +401,7 @@ export function createLayerTreeEngine({
           createFn = comp.create
         }
         if (!createFn) throw new Error("Cena Three.js 3D não encontrada")
+        rt.activeCode = typeof rawDef === "string" ? rawDef : createFn.toString()
         if (rt.threeState && typeof rt.threeState.dispose === "function") {
           try { rt.threeState.dispose() } catch {}
         }
@@ -476,7 +492,7 @@ export function createLayerTreeEngine({
     if (!runner || !renderer) return { tex: srcTex, acquiredRT: null }
     const fxRT = fboPool.acquire(w, h, { depthBuffer: false })
     const genRt = genRuntimes.get(node.id)
-    runner.renderStack(srcTex, fxRT, renderer, w, h, dtMs, genRt ? genRt.signalBus : null)
+    runner.renderStack(srcTex, fxRT, renderer, w, h, dtMs, genRt ? genRt.signalBus : fxSignalBus)
     return { tex: fxRT.texture, acquiredRT: fxRT }
   }
 
@@ -553,6 +569,7 @@ export function createLayerTreeEngine({
         tempSrcRT = res.acquiredRT
       } else if (mediaCompositor && typeof mediaCompositor.renderLayerToTexture === "function") {
         // Media/Camera/Text already bakes 2D transform + VisionML onto its canvas texture
+        knownMediaIds.add(node.id)
         layerTex = mediaCompositor.renderLayerToTexture(node, w, h, dtMs)
         applyUvXform = false
       }
@@ -591,6 +608,7 @@ export function createLayerTreeEngine({
     if (!renderer || !outRT) return baseTex
     lastWidth = Math.max(64, Math.round(Number(width) || 1280))
     lastHeight = Math.max(64, Math.round(Number(height) || 720))
+    fxSignalBus.tick(dtMs)
 
     const prevTarget = renderer.getRenderTarget()
     const prevAutoClear = renderer.autoClear
@@ -621,8 +639,16 @@ export function createLayerTreeEngine({
         nodeFxRunners.delete(id)
       }
     }
-    if (selectedNodeId && !aliveIds.has(selectedNodeId)) {
-      selectedNodeId = tree.length ? tree[0].id : null
+    for (const mid of Array.from(knownMediaIds)) {
+      if (!aliveIds.has(mid)) {
+        if (mediaCompositor && typeof mediaCompositor.disposeNodeRuntime === "function") {
+          mediaCompositor.disposeNodeRuntime(mid)
+        }
+        knownMediaIds.delete(mid)
+      }
+    }
+    if (selectedNodeId && selectedNodeId !== "root" && !aliveIds.has(selectedNodeId)) {
+      selectedNodeId = tree.length ? tree[tree.length - 1].id : "root"
     }
   }
 
@@ -669,6 +695,23 @@ export function createLayerTreeEngine({
     return ok
   }
 
+  function cloneNodeWithFreshIds(node) {
+    const copy = JSON.parse(JSON.stringify(node))
+    delete copy.id
+    copy.name = `${node.name || "Camada"} (2)`
+    if (copy.kind === "group" && Array.isArray(copy.children)) {
+      copy.children = copy.children.map(ch => cloneNodeWithFreshIds(ch))
+    }
+    return copy
+  }
+
+  function duplicateNode(nodeId) {
+    const hit = findNodeById(tree, nodeId)
+    if (!hit) return null
+    const fresh = cloneNodeWithFreshIds(hit.node)
+    return addNode(fresh, hit.parent ? hit.parent.id : null, hit.index + 1)
+  }
+
   function setNodeSourceParam(nodeId, key, val) {
     const hit = findNodeById(tree, nodeId)
     if (!hit) return false
@@ -676,6 +719,41 @@ export function createLayerTreeEngine({
     hit.node.sourceParams[key] = val
     const rt = genRuntimes.get(nodeId)
     if (rt && rt.signalBus) rt.signalBus.setSceneParamValue(key, val)
+    return true
+  }
+
+  function setNodeLiveCode(nodeId, codeStr) {
+    const hit = findNodeById(tree, nodeId)
+    if (!hit || !isGenerativeKind(hit.node.kind)) return false
+    if (!hit.node.source) hit.node.source = {}
+    hit.node.source.code = String(codeStr || "")
+    const rt = genRuntimes.get(nodeId)
+    if (rt) {
+      rt.sourceKey = ""
+      rt.ready = false
+      initGenerativeRuntime(rt, hit.node, lastWidth, lastHeight)
+    }
+    return true
+  }
+
+  function setNodeCC(nodeId, cc, val127) {
+    const rt = genRuntimes.get(nodeId)
+    if (!rt) return false
+    rt.setCC(cc, val127)
+    return true
+  }
+
+  function wakeNodeCCs(nodeId) {
+    const rt = genRuntimes.get(nodeId)
+    if (!rt) return false
+    for (const d of rt.scriptCCDefs || []) rt.setCC(d.cc, typeof d.wakeVal === "number" ? d.wakeVal : 64)
+    return true
+  }
+
+  function resetNodeCCs(nodeId) {
+    const rt = genRuntimes.get(nodeId)
+    if (!rt) return false
+    for (const d of rt.scriptCCDefs || []) rt.setCC(d.cc, typeof d.defaultVal === "number" ? d.defaultVal : 0)
     return true
   }
 
@@ -692,6 +770,47 @@ export function createLayerTreeEngine({
       hit.node.fxStack = [{ effect, enabled: true }]
     }
     ensureNodeFxRunner(hit.node)
+    return true
+  }
+
+  function setNodeFxStackAction(nodeId, action, idx = 0) {
+    const hit = findNodeById(tree, nodeId)
+    if (!hit) return false
+    const stack = Array.isArray(hit.node.fxStack) ? [...hit.node.fxStack] : []
+    const i = Math.max(0, Math.min(stack.length - 1, Number(idx) || 0))
+    if (action === "toggle" && stack[i]) {
+      stack[i] = { ...stack[i], enabled: stack[i].enabled === false }
+      hit.node.fxStack = stack
+    } else if (action === "remove" && stack[i]) {
+      stack.splice(i, 1)
+      hit.node.fxStack = stack
+    }
+    const runner = ensureNodeFxRunner(hit.node)
+    if (runner && action === "select") runner.stack.select(i)
+    return true
+  }
+
+  function setNodeColorFilter(nodeId, filter) {
+    const hit = findNodeById(tree, nodeId)
+    if (!hit) return false
+    hit.node.colorFilter = typeof filter === "string" ? filter : "off"
+    ensureNodeFxRunner(hit.node)
+    return true
+  }
+
+  function resetNodeFx(nodeId) {
+    const hit = findNodeById(tree, nodeId)
+    if (!hit) return false
+    hit.node.fxParams = {}
+    const runner = nodeFxRunners.get(nodeId)
+    if (runner) runner.resetAllParams()
+    return true
+  }
+
+  function setNodeParamMod(nodeId, key, modCfg) {
+    const rt = genRuntimes.get(nodeId)
+    const bus = rt && rt.signalBus ? rt.signalBus : fxSignalBus
+    bus.setParamMod(key, modCfg)
     return true
   }
 
@@ -719,15 +838,22 @@ export function createLayerTreeEngine({
   }
 
   function getNodeRuntimeInfo(nodeId) {
+    if (!nodeId || nodeId === "root") return null
+    const hit = findNodeById(tree, nodeId)
     const rt = genRuntimes.get(nodeId)
     const fx = nodeFxRunners.get(nodeId)
+    const bus = rt && rt.signalBus ? rt.signalBus : fxSignalBus
     return {
-      ready: rt ? rt.ready : false,
+      ready: rt ? rt.ready : true,
       error: rt ? rt.error : "",
+      code: (rt && rt.activeCode) || (hit?.node?.source?.code) || "",
       sceneParams: rt && rt.signalBus ? rt.signalBus.getSceneParamsList() : [],
       scriptCCs: rt ? rt.scriptCCDefs.map(d => ({ ...d, norm: rt.readCC(d.cc), value127: Math.round(rt.readCC(d.cc) * 127) })) : [],
-      fxParams: fx ? fx.getParamsList(null, rt ? rt.signalBus : null) : [],
+      fxStack: fx ? fx.stack.snapshot() : { layers: hit?.node?.fxStack || [], selectedIndex: 0 },
+      fxParams: fx ? fx.getParamsList(null, bus) : [],
       fxColors: fx ? fx.getColors() : null,
+      colorFilter: hit?.node?.colorFilter || "off",
+      paramMods: bus ? bus.getAllParamMods() : {},
     }
   }
 
@@ -770,16 +896,25 @@ export function createLayerTreeEngine({
   return {
     get tree() { return tree },
     get selectedNodeId() { return selectedNodeId },
-    setSelectedNodeId(id) { selectedNodeId = id || null },
+    setSelectedNodeId(id) { selectedNodeId = id || "root" },
     setTree,
     addNode,
     updateNode,
     removeNode,
+    duplicateNode,
     moveNode,
     wrapInGroup,
     ungroup,
     setNodeSourceParam,
+    setNodeLiveCode,
+    setNodeCC,
+    wakeNodeCCs,
+    resetNodeCCs,
     setNodeFx,
+    setNodeFxStackAction,
+    setNodeColorFilter,
+    resetNodeFx,
+    setNodeParamMod,
     setNodeFxParam,
     setNodeFxColor,
     getNodeRuntimeInfo,

@@ -59,6 +59,7 @@ export function createScene(input = {}) {
           updatedAt: m.updatedAt || new Date().toISOString(),
           render: m.render && typeof m.render === "object" ? deepClone(m.render) : {},
           layers: Array.isArray(m.layers) ? deepClone(m.layers) : [],
+          layerTree: Array.isArray(m.layerTree) ? deepClone(m.layerTree) : undefined,
           ccDefaults: m.ccDefaults && typeof m.ccDefaults === "object" ? deepClone(m.ccDefaults) : {},
         }))
     : []
@@ -194,6 +195,7 @@ export function sceneToSetTrackEntry(scene, overrides = null) {
     type,
     followMasterFx: ovRender.followMasterFx !== undefined ? ovRender.followMasterFx !== false : s.render.followMasterFx !== false,
     layers: Array.isArray(s.layers) ? deepClone(s.layers) : [],
+    layerTree: Array.isArray(s.layerTree) ? deepClone(s.layerTree) : undefined,
     thumbnail: s.thumbnail || "",
     modesCount: Array.isArray(s.modes) ? s.modes.length : 0,
     _scene: s,

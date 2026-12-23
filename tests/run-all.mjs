@@ -335,7 +335,15 @@ await test("Layer-First Engine v2 (Fase 1+2): Árvore, Grupos, 8 Modulates Hydra
   assert.equal(lt.setNodeFx(grp.id, "none"), true)
   assert.equal(lt.getTelemetry().activeFxNodes, 0)
 
-  // Solo detection & Ungroup
+  // Solo detection, Duplicate, ColorFilter, LiveCode & Ungroup
+  assert.equal(lt.setNodeColorFilter(grp.id, "vermelho"), true)
+  assert.equal(lt.getTelemetry().activeFxNodes, 1)
+  assert.equal(lt.setNodeColorFilter(grp.id, "off"), true)
+  assert.equal(lt.getTelemetry().activeFxNodes, 0)
+  assert.equal(lt.setNodeLiveCode(nHydra.id, "osc(14, 0.1, 1.2).out()"), true)
+  const dup = lt.duplicateNode(n3d.id)
+  assert.ok(dup && dup.id !== n3d.id && dup.kind === "three")
+  lt.removeNode(dup.id)
   lt.updateNode(n3d.id, { solo: true })
   assert.equal(hasAnySoloInTree(lt.tree), true)
   assert.equal(lt.ungroup(grp.id), true)

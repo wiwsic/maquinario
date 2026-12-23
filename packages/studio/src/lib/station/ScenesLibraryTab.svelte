@@ -287,7 +287,8 @@
               </div>
             </div>
             <div class="lib-card-actions">
-              <button type="button" class="st-btn primary mini-btn" onclick={() => stageBridge.send('scenePlay', sc.id)} title="Tocar esta cena no palco agora">▶</button>
+              <button type="button" class="st-btn primary mini-btn" onclick={() => stageBridge.send('scenePlay', sc.id)} title="Tocar esta cena no Deck ativo">▶</button>
+              <button type="button" class="st-btn active mini-btn" onclick={() => stageBridge.send('ltAddCatalogScene', { scope: 'scene', sceneId: sc.id })} title="Inserir como nova Camada na cena atual (empilha sobre o que já está rodando!)">+ CAMADA</button>
               <button type="button" class="st-btn mini-btn" onclick={() => stageBridge.send('setAddScene', sc.id)} title="Adicionar esta cena ao Set atual">+ SET</button>
               <button type="button" class="st-btn mini-btn" onclick={() => stageBridge.send('sceneExport', sc.id)} title="Exportar cena .json">⬇</button>
               {#if !sc.builtin}

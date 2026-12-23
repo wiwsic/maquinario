@@ -4,11 +4,13 @@
   let {
     layer,
     scope = 'scene',
+    isLayerTree = false,
     aspectRatio = 16 / 9,
     onClose,
   }: {
     layer: any;
-    scope?: 'scene' | 'global';
+    scope?: 'scene' | 'global' | 'master';
+    isLayerTree?: boolean;
     aspectRatio?: number;
     onClose?: () => void;
   } = $props();
@@ -67,7 +69,11 @@
 
   function patch(p: Record<string, any>) {
     if (!layer?.id) return;
-    stageBridge.send('layerUpdate', { id: layer.id, patch: p, scope });
+    if (isLayerTree) {
+      stageBridge.send('ltUpdateNode', { scope: scope === 'master' || scope === 'global' ? 'master' : 'scene', id: layer.id, patch: p });
+    } else {
+      stageBridge.send('layerUpdate', { id: layer.id, patch: p, scope: scope === 'master' ? 'global' : scope });
+    }
   }
 
   function startDrag(e: PointerEvent, mode: 'move' | 'scale' | 'rotate') {

@@ -198,9 +198,13 @@ export function createLayerCompositor({
   cameraAdapter = null,
   visionML = null,
   getDimensions = () => ({ w: 1280, h: 720 }),
-  resolveUrl = s => s,
+  resolveUrl = null,
+  resolveAssetUrl = null,
   onStateChange = null,
 } = {}) {
+  const _resolveUrl = typeof resolveUrl === "function"
+    ? resolveUrl
+    : (typeof resolveAssetUrl === "function" ? resolveAssetUrl : (s => s))
   let sceneLayers = []
   let globalLayers = []
   let globalEnabled = false
@@ -259,7 +263,7 @@ export function createLayerCompositor({
   function resolveMediaSrc(src) {
     if (!src) return ""
     if (/^(https?:|blob:|data:|\/)/i.test(src)) return src
-    return typeof resolveUrl === "function" ? resolveUrl(src) : src
+    return typeof _resolveUrl === "function" ? _resolveUrl(src) : src
   }
 
   function ensureGpuPipeline(w, h) {
@@ -1164,6 +1168,14 @@ export function createLayerCompositor({
     })
   }
 
+  function disposeNodeRuntime(id) {
+    const rt = runtimes.get(id)
+    if (rt) {
+      disposeRuntime(rt)
+      runtimes.delete(id)
+    }
+  }
+
   function resize(w, h) {
     if (renderer && compA && (compW !== w || compH !== h)) {
       ensureGpuPipeline(w, h)
@@ -1192,6 +1204,7 @@ export function createLayerCompositor({
     hasVisibleLayers,
     composeStage,
     renderLayerToTexture,
+    disposeNodeRuntime,
     advanceClock,
     setSceneLayers,
     setGlobalLayers,

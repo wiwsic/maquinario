@@ -429,6 +429,8 @@ export function createDeckEngine({
     // Clean previous deck state (100% isolated from the other deck!)
     disposeP5()
     disposeThree()
+    layerTree.setTree([])
+    layerTree.setSelectedNodeId("root")
     signalBus.clearSceneParams()
     signalBus.clearParamMods()
     postFx.resetAllParams()
@@ -463,8 +465,18 @@ export function createDeckEngine({
         if (fc && fc.accent) postFx.setColor(eid, "accent", fc.accent)
       }
     }
+    if (typeof savedRender.colorFilter === "string") {
+      postFx.setColorFilter(savedRender.colorFilter)
+    }
 
-    if (engineType === "hydra") {
+    // Layer-First v2 Scene: restore full Layer Tree directly!
+    const savedLayerTree = Array.isArray(entry.layerTree) && entry.layerTree.length > 0
+      ? entry.layerTree
+      : (Array.isArray(entry._scene?.layerTree) && entry._scene.layerTree.length > 0 ? entry._scene.layerTree : null)
+    if (savedLayerTree) {
+      layerTree.setTree(savedLayerTree)
+      layerTree.setSelectedNodeId(savedLayerTree[savedLayerTree.length - 1]?.id || "root")
+    } else if (engineType === "hydra") {
       if (loadScriptOnce && typeof window !== "undefined") {
         if (typeof window.Hydra !== "function") await loadScriptOnce("/presets/vendor/hydra-synth.js").catch(() => {})
         if (!window.HYDRA_SCRIPTS) await loadScriptOnce("/presets/hydra/scripts.js").catch(() => {})
@@ -533,7 +545,7 @@ export function createDeckEngine({
     if (sc && sc.defaultModeId && Array.isArray(sc.modes)) {
       const defMode = sc.modes.find(m => m.id === sc.defaultModeId)
       if (defMode) {
-        applyRenderState(defMode.render, defMode.layers)
+        applyRenderState(defMode.render, defMode.layers, defMode.layerTree)
         activeModeId = defMode.id
       }
     }
@@ -567,10 +579,11 @@ export function createDeckEngine({
         paramMods: signalBus.getAllParamMods(),
       },
       layers: layers.getSnapshotState().scene || [],
+      layerTree: layerTree.tree.length > 0 ? JSON.parse(JSON.stringify(layerTree.tree)) : [],
     }
   }
 
-  function applyRenderState(render = null, layerList = null) {
+  function applyRenderState(render = null, layerList = null, treeNodes = null) {
     if (render && typeof render === "object") {
       postFx.resetAllParams()
       if (Array.isArray(render.fxStack) || render.fx !== undefined) {
@@ -610,6 +623,10 @@ export function createDeckEngine({
     }
     if (Array.isArray(layerList)) {
       layers.setSceneLayers(layerList)
+    }
+    const nextTree = Array.isArray(treeNodes) ? treeNodes : (Array.isArray(render?.layerTree) ? render.layerTree : null)
+    if (nextTree && nextTree.length > 0) {
+      layerTree.setTree(nextTree)
     }
   }
 

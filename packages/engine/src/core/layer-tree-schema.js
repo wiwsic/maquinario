@@ -191,10 +191,10 @@ export function migrateLegacySceneToLayerTree(scene = {}) {
       blendMode: "normal",
       source: {
         code: typeof payload.code === "string" ? payload.code : (typeof scene.code === "string" ? scene.code : ""),
-        sketch: typeof payload.sketch === "string" ? payload.sketch : (typeof scene.sketch === "string" ? scene.sketch : ""),
+        sketch: typeof payload.sketch === "string" && payload.sketch ? payload.sketch : (typeof payload.script === "string" && payload.script ? payload.script : (typeof scene.sketch === "string" && scene.sketch ? scene.sketch : (typeof scene.script === "string" ? scene.script : ""))),
         preset: typeof payload.preset === "string" ? payload.preset : (typeof scene.preset === "string" ? scene.preset : ""),
         autoAgents: typeof payload.autoAgents === "string" ? payload.autoAgents : (typeof scene.autoAgents === "string" ? scene.autoAgents : ""),
-        scriptPath: typeof payload.script === "string" ? payload.script : (typeof scene.script === "string" ? scene.script : ""),
+        scriptPath: typeof payload.scriptPath === "string" ? payload.scriptPath : (typeof scene.scriptPath === "string" ? scene.scriptPath : ""),
         sourceName: scene.name || engType.toUpperCase(),
       },
       sourceParams: scene?.render?.sceneParams ? deepClone(scene.render.sceneParams) : {},
