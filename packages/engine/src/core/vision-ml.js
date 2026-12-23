@@ -300,12 +300,15 @@ export function createVisionML({ onStateChange } = {}) {
   const AW = 240, AH = 135
   const MW = 384, MH = 216
   const OUT_W = 640, OUT_H = 360
+  const HUD_W = 480, HUD_H = 270
 
   let initializedCanvases = false
   let srcCanvas = null, srcCtx = null
   let mlCanvas = null, mlCtx = null
   let pixCanvas = null, pixCtx = null, pixImg = null
   let outCanvas = null, outCtx = null
+  let hudCanvas = null, hudCtx = null
+  let hudMaskCanvas = null, hudMaskCtx = null, hudMaskImg = null
 
   // Per-frame CV / Neural buffers (allocated lazily on first use!)
   let prevGray = null
@@ -1258,9 +1261,327 @@ export function createVisionML({ onStateChange } = {}) {
     return retried
   }
 
+  function ensureHudCanvas() {
+    if (hudCanvas || typeof document === "undefined") return
+    hudCanvas = document.createElement("canvas")
+    hudCanvas.width = HUD_W
+    hudCanvas.height = HUD_H
+    hudCtx = hudCanvas.getContext("2d")
+    hudMaskCanvas = document.createElement("canvas")
+    hudMaskCanvas.width = AW
+    hudMaskCanvas.height = AH
+    hudMaskCtx = hudMaskCanvas.getContext("2d")
+    hudMaskImg = hudMaskCtx.createImageData(AW, AH)
+  }
+
+  const HUD_SIGNAL_LABELS = {
+    ml_motion:    "MOVIMENTO CAM",
+    ml_body:      "PRESENÇA CORPO",
+    ml_spread:    "ABERTURA BRAÇOS",
+    ml_pinch_l:   "PINÇA MÃO 1",
+    ml_pinch_r:   "PINÇA MÃO 2",
+    ml_hand_dist: "DISTÂNCIA 2 MÃOS",
+    ml_mouth:     "BOCA / GRITO",
+    ml_blink:     "PISCADA OLHOS",
+  }
+
+  /**
+   * Renderiza um HUD diagnóstico técnico mostrando exatamente o que o ML está
+   * detectando (pinça, mãos, rosto/boca, esqueleto, silhueta ou movimento),
+   * com controle contínuo de visibilidade da câmera (`camOpacity: 0..1`).
+   * Quando `opaqueBg: false`, o fundo fica 100% transparente para sobrepor na projeção!
+   */
+  function renderSensorHud(sourceEl, opts = {}) {
+    ensureHudCanvas()
+    if (!hudCanvas || !hudCtx) return null
+
+    const sigId = String(opts.signalId || "ml_motion")
+    const camOp = Math.max(0, Math.min(1, Number(opts.camOpacity ?? 0.5)))
+    const flipX = opts.flipX !== false
+    const boostLight = Boolean(opts.boostLight || globalBoostLight)
+    const opaqueBg = Boolean(opts.opaqueBg)
+    const miniMode = Boolean(opts.miniMode)
+    const targetLabel = String(opts.targetLabel || "")
+    const ctx = hudCtx
+    const W = HUD_W, H = HUD_H
+
+    ctx.clearRect(0, 0, W, H)
+
+    // 1. Optional dark studio backing (box preview or mini PiP card)
+    if (opaqueBg) {
+      ctx.fillStyle = "#0e0d0b"
+      ctx.fillRect(0, 0, W, H)
+    } else if (miniMode) {
+      ctx.fillStyle = `rgba(14, 13, 11, ${0.42 + camOp * 0.45})`
+      ctx.fillRect(0, 0, W, H)
+    }
+
+    // 2. Live camera backdrop with exact user-controlled visibility (0..100%)
+    const vidOk = sourceEl && (
+      (typeof HTMLVideoElement !== "undefined" && sourceEl instanceof HTMLVideoElement)
+        ? (sourceEl.readyState >= 2 && sourceEl.videoWidth > 0)
+        : ((sourceEl.naturalWidth || sourceEl.width || 0) > 0)
+    )
+    if (vidOk && camOp > 0.005) {
+      ctx.save()
+      ctx.globalAlpha = camOp
+      if (boostLight) ctx.filter = "brightness(1.45) contrast(1.18)"
+      if (flipX) {
+        ctx.translate(W, 0)
+        ctx.scale(-1, 1)
+      }
+      ctx.drawImage(sourceEl, 0, 0, W, H)
+      ctx.restore()
+      ctx.filter = "none"
+    }
+
+    // 3. Subtle Gallery Monograph HUD grid & corner brackets
+    ctx.save()
+    ctx.strokeStyle = "rgba(223, 176, 106, 0.14)"
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(W * 0.5, 18); ctx.lineTo(W * 0.5, H - 18)
+    ctx.moveTo(18, H * 0.5); ctx.lineTo(W - 18, H * 0.5)
+    ctx.stroke()
+
+    // Corner L-brackets
+    const bLen = 14, pad = 7
+    ctx.strokeStyle = "rgba(223, 176, 106, 0.78)"
+    ctx.lineWidth = 1.6
+    ctx.beginPath()
+    ctx.moveTo(pad, pad + bLen); ctx.lineTo(pad, pad); ctx.lineTo(pad + bLen, pad)
+    ctx.moveTo(W - pad - bLen, pad); ctx.lineTo(W - pad, pad); ctx.lineTo(W - pad, pad + bLen)
+    ctx.moveTo(pad, H - pad - bLen); ctx.lineTo(pad, H - pad); ctx.lineTo(pad + bLen, H - pad)
+    ctx.moveTo(W - pad - bLen, H - pad); ctx.lineTo(W - pad, H - pad); ctx.lineTo(W - pad, H - pad - bLen)
+    ctx.stroke()
+    ctx.restore()
+
+    // 4. Contextual ML Vector / Detection Overlay
+    const modelKey = ML_SIGNAL_MODEL_MAP[sigId] || null
+    const mSt = modelKey ? (modelStatus[modelKey] || "idle") : "cv"
+    let statusHint = ""
+
+    if (!vidOk) {
+      statusHint = "AGUARDANDO CÂMERA SENSOR…"
+    } else if (modelKey && mSt === "loading") {
+      statusHint = `BAIXANDO MODELO ${modelKey.toUpperCase()}…`
+    } else if (modelKey && mSt === "err") {
+      statusHint = `ERRO DE REDE NO MODELO ${modelKey.toUpperCase()}`
+    } else if (sigId === "ml_pinch_l" || sigId === "ml_pinch_r" || sigId === "ml_hand_dist") {
+      if (currentHands.length === 0) {
+        statusHint = "MOSTRE A(S) MÃO(S) PARA A CÂMERA"
+      } else {
+        currentHands.forEach((h, hi) => {
+          const isFocus = (sigId === "ml_pinch_l" && hi === 0) || (sigId === "ml_pinch_r" && hi === 1) || sigId === "ml_hand_dist"
+          const baseCol = hi === 0 ? "#dfb06a" : "#789cf5"
+          // Draw 21-point hand skeleton
+          ctx.strokeStyle = isFocus ? baseCol : "rgba(237,231,220,0.35)"
+          ctx.lineWidth = isFocus ? 2.1 : 1.3
+          for (const [a, b] of HAND_LINKS) {
+            ctx.beginPath()
+            ctx.moveTo(h[a].x * W, h[a].y * H)
+            ctx.lineTo(h[b].x * W, h[b].y * H)
+            ctx.stroke()
+          }
+          // Joints
+          ctx.fillStyle = isFocus ? "#ede7dc" : "rgba(237,231,220,0.45)"
+          for (let k = 0; k < h.length; k++) {
+            ctx.beginPath()
+            ctx.arc(h[k].x * W, h[k].y * H, (k === 4 || k === 8) ? 4.2 : 2.1, 0, Math.PI * 2)
+            ctx.fill()
+          }
+          // Highlight Thumb (#4) <-> Index (#8) Pinch Gauge!
+          const tx = h[4].x * W, ty = h[4].y * H
+          const ix = h[8].x * W, iy = h[8].y * H
+          const mx = (tx + ix) * 0.5, my = (ty + iy) * 0.5
+          const pVal = hi === 0 ? signals.ml_pinch_l : signals.ml_pinch_r
+          const pinchCol = pVal > 0.55 ? "#d9624c" : "#dfb06a"
+          ctx.strokeStyle = pinchCol
+          ctx.lineWidth = 2.6
+          ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(ix, iy); ctx.stroke()
+          // Glowing reticle ring around pinch midpoint
+          ctx.beginPath()
+          ctx.arc(mx, my, 10 + pVal * 12, 0, Math.PI * 2)
+          ctx.strokeStyle = pVal > 0.55 ? "rgba(217,98,76,0.9)" : "rgba(223,176,106,0.75)"
+          ctx.lineWidth = 1.8
+          ctx.stroke()
+          // Numeric callout near pinch
+          ctx.font = "700 10.5px monospace"
+          ctx.fillStyle = pinchCol
+          ctx.fillText(`PINCH ${hi + 1}: ${Math.round(pVal * 100)}%`, mx + 14, my - 6)
+        })
+        // 2-hand distance caliper
+        if (currentHands.length >= 2) {
+          const ax = currentHands[0][0].x * W, ay = currentHands[0][0].y * H
+          const bx = currentHands[1][0].x * W, by = currentHands[1][0].y * H
+          ctx.save()
+          ctx.setLineDash([5, 4])
+          ctx.strokeStyle = "#d9624c"
+          ctx.lineWidth = 2.0
+          ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke()
+          ctx.restore()
+          const cx = (ax + bx) * 0.5, cy = (ay + by) * 0.5
+          ctx.font = "700 10.5px monospace"
+          ctx.fillStyle = "#ede7dc"
+          ctx.fillText(`DIST: ${Math.round(signals.ml_hand_dist * 100)}%`, cx - 28, cy - 8)
+        }
+      }
+    } else if (sigId === "ml_mouth" || sigId === "ml_blink") {
+      if (!currentFace || currentFace.length < 400) {
+        statusHint = "PROCURANDO ROSTO NA CÂMERA…"
+      } else {
+        const drawLoop = (idxs, col, lw) => {
+          ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath()
+          idxs.forEach((id, k) => {
+            const pt = currentFace[id]; if (!pt) return
+            if (k === 0) ctx.moveTo(pt.x * W, pt.y * H); else ctx.lineTo(pt.x * W, pt.y * H)
+          })
+          ctx.closePath(); ctx.stroke()
+        }
+        drawLoop([10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109], "rgba(237,231,220,0.45)", 1.4)
+        const blinkHot = signals.ml_blink > 0.45
+        const mouthHot = signals.ml_mouth > 0.30
+        drawLoop([33,160,158,133,153,144], blinkHot ? "#d9624c" : "#789cf5", blinkHot ? 2.8 : 2.0)
+        drawLoop([362,385,387,263,373,380], blinkHot ? "#d9624c" : "#789cf5", blinkHot ? 2.8 : 2.0)
+        drawLoop([61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185], mouthHot ? "#d9624c" : "#dfb06a", mouthHot ? 3.2 : 2.2)
+        // Callout markers next to mouth and eye
+        const mPt = currentFace[13] || currentFace[0]
+        const ePt = currentFace[33] || currentFace[0]
+        ctx.font = "700 10.5px monospace"
+        if (mPt) {
+          ctx.fillStyle = mouthHot ? "#d9624c" : "#dfb06a"
+          ctx.fillText(`BOCA: ${Math.round(signals.ml_mouth * 100)}%`, mPt.x * W + 18, mPt.y * H + 4)
+        }
+        if (ePt) {
+          ctx.fillStyle = blinkHot ? "#d9624c" : "#789cf5"
+          ctx.fillText(`PISCAR: ${Math.round(signals.ml_blink * 100)}%`, Math.max(12, ePt.x * W - 78), Math.max(36, ePt.y * H - 10))
+        }
+      }
+    } else if (sigId === "ml_spread") {
+      if (!currentPose) {
+        statusHint = "PROCURANDO CORPO / BRAÇOS…"
+      } else {
+        ctx.strokeStyle = "#dfb06a"; ctx.lineWidth = 2.2
+        for (const [a, b] of POSE_LINKS) {
+          const pa = currentPose[a], pb = currentPose[b]
+          if (!pa || !pb || pa.v < 0.25 || pb.v < 0.25) continue
+          ctx.beginPath(); ctx.moveTo(pa.x * W, pa.y * H); ctx.lineTo(pb.x * W, pb.y * H); ctx.stroke()
+        }
+        for (const pt of currentPose) {
+          if (pt.v < 0.25) continue
+          ctx.fillStyle = "#ede7dc"
+          ctx.beginPath(); ctx.arc(pt.x * W, pt.y * H, 3.0, 0, Math.PI * 2); ctx.fill()
+        }
+        const lw = currentPose[15], rw = currentPose[16]
+        if (lw && rw) {
+          ctx.save()
+          ctx.setLineDash([6, 4])
+          ctx.strokeStyle = "#d9624c"; ctx.lineWidth = 2.4
+          ctx.beginPath(); ctx.moveTo(lw.x * W, lw.y * H); ctx.lineTo(rw.x * W, rw.y * H); ctx.stroke()
+          ctx.restore()
+          ctx.font = "700 11px monospace"; ctx.fillStyle = "#d9624c"
+          ctx.fillText(`BRAÇOS: ${Math.round(signals.ml_spread * 100)}%`, ((lw.x + rw.x) * 0.5) * W - 36, ((lw.y + rw.y) * 0.5) * H - 8)
+        }
+      }
+    } else if (sigId === "ml_body") {
+      if (bodyMask && hudMaskImg) {
+        const out = hudMaskImg.data
+        for (let y = 0; y < AH; y++) {
+          for (let x = 0; x < AW; x++) {
+            const i = y * AW + x, o = i * 4
+            const m = bodyMask[i]
+            const edge = Math.min(1, (
+              Math.abs(bodyMask[y * AW + Math.min(AW - 1, x + 2)] - bodyMask[y * AW + Math.max(0, x - 2)]) +
+              Math.abs(bodyMask[Math.min(AH - 1, y + 2) * AW + x] - bodyMask[Math.max(0, y - 2) * AW + x])
+            ) * 1.6)
+            if (edge > 0.25) {
+              out[o] = 223; out[o + 1] = 176; out[o + 2] = 106; out[o + 3] = 245
+            } else if (m > 0.42) {
+              out[o] = 217; out[o + 1] = 98; out[o + 2] = 76; out[o + 3] = 52
+            } else {
+              out[o] = 0; out[o + 1] = 0; out[o + 2] = 0; out[o + 3] = 0
+            }
+          }
+        }
+        hudMaskCtx.putImageData(hudMaskImg, 0, 0)
+        ctx.drawImage(hudMaskCanvas, 0, 0, W, H)
+      }
+    } else {
+      // ml_motion: crisp 60fps movement heatmap dots!
+      if (diffMask) {
+        ctx.fillStyle = "rgba(223, 176, 106, 0.85)"
+        const sx = W / AW, sy = H / AH
+        for (let y = 0; y < AH; y += 3) {
+          for (let x = 0; x < AW; x += 3) {
+            if (diffMask[y * AW + x]) {
+              ctx.fillRect(x * sx, y * sy, sx * 2.2, sy * 2.2)
+            }
+          }
+        }
+      }
+    }
+
+    // Center hint pill when searching/loading
+    if (statusHint) {
+      ctx.save()
+      ctx.font = "600 11px monospace"
+      const tw = ctx.measureText(statusHint).width + 20
+      ctx.fillStyle = "rgba(14, 13, 11, 0.78)"
+      ctx.strokeStyle = "rgba(223, 176, 106, 0.55)"
+      ctx.lineWidth = 1
+      ctx.fillRect((W - tw) * 0.5, H * 0.5 - 13, tw, 26)
+      ctx.strokeRect((W - tw) * 0.5, H * 0.5 - 13, tw, 26)
+      ctx.fillStyle = "#dfb06a"
+      ctx.textAlign = "center"
+      ctx.fillText(statusHint, W * 0.5, H * 0.5 + 4)
+      ctx.restore()
+    }
+
+    // 5. Top & Bottom Monograph Telemetry Bar
+    const sigVal = Math.max(0, Math.min(1, signals[sigId] || 0))
+    const sigPct = Math.round(sigVal * 100)
+    const sigName = HUD_SIGNAL_LABELS[sigId] || sigId.toUpperCase()
+
+    ctx.save()
+    // Top-left header tag
+    ctx.fillStyle = "rgba(14, 13, 11, 0.72)"
+    ctx.fillRect(12, 11, 224, 20)
+    ctx.font = "700 10px monospace"
+    ctx.fillStyle = "#dfb06a"
+    ctx.fillText(`HUD ML · ${sigName}`, 18, 24)
+
+    // Top-right camera visibility + value badge
+    const rightTxt = `${camOp <= 0.01 ? "SÓ HUD" : `CAM ${Math.round(camOp * 100)}%`} · ${sigPct}%`
+    ctx.font = "700 10px monospace"
+    const rw = ctx.measureText(rightTxt).width + 14
+    ctx.fillStyle = "rgba(14, 13, 11, 0.72)"
+    ctx.fillRect(W - 12 - rw, 11, rw, 20)
+    ctx.fillStyle = sigVal > 0.45 ? "#d9624c" : "#ede7dc"
+    ctx.fillText(rightTxt, W - 12 - rw + 7, 24)
+
+    // Bottom live gauge bar
+    const barX = 14, barY = H - 17, barW = W - 28, barH = 5
+    ctx.fillStyle = "rgba(14, 13, 11, 0.72)"
+    ctx.fillRect(barX - 2, barY - 2, barW + 4, barH + 4)
+    ctx.fillStyle = "rgba(237, 231, 220, 0.14)"
+    ctx.fillRect(barX, barY, barW, barH)
+    ctx.fillStyle = sigVal > 0.55 ? "#d9624c" : "#dfb06a"
+    ctx.fillRect(barX, barY, barW * sigVal, barH)
+
+    if (targetLabel) {
+      ctx.font = "600 9.5px monospace"
+      ctx.fillStyle = "rgba(237, 231, 220, 0.78)"
+      ctx.fillText(`→ ${targetLabel.slice(0, 32)}`, barX, barY - 6)
+    }
+    ctx.restore()
+
+    return hudCanvas
+  }
+
   return {
     renderEffect,
     extractSignals,
+    renderSensorHud,
     setDemandedSignals,
     retryFailedModels,
     getSignal(id) {

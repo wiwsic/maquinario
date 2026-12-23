@@ -530,6 +530,7 @@ export async function mountMaquinarioStage({
       visionML: {
         ...(stage.visionML ? stage.visionML.getTelemetry() : { active: false, activeEffect: "none", boostLight: false, models: {}, signals: {} }),
         sensor: stage.getVisionSensorState ? stage.getVisionSensorState() : { active: false, status: "off", deviceId: "", deviceLabel: "Desligada", sharingStageCam: false, usingDedicated: false, monitorMode: "off" },
+        hud: stage.getVisionHudState ? stage.getVisionHudState() : { mode: "off", signalId: "ml_motion", camOpacity: 0.55, targetLabel: "" },
         effects: VISION_ML_EFFECTS,
       },
       audio: {
@@ -1689,6 +1690,19 @@ export async function mountMaquinarioStage({
         if (stage.visionML && typeof stage.visionML.retryFailedModels === "function") {
           stage.visionML.retryFailedModels()
           toast("↻ RECARREGANDO MODELOS ML…", "blue")
+          emitState(true)
+        }
+        break
+      case "visionHudSet":
+        if (stage.setVisionHud) {
+          stage.setVisionHud(payload || {})
+          // If user enabled a HUD preview mode and camera isn't open yet, auto-start sensor camera!
+          if (payload && payload.mode && payload.mode !== "off" && stage.startVisionSensor && stage.getVisionSensorState) {
+            const vs = stage.getVisionSensorState()
+            if (!vs.active && !vs.starting) {
+              stage.startVisionSensor().then(() => emitState(true))
+            }
+          }
           emitState(true)
         }
         break

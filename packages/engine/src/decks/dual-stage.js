@@ -227,6 +227,76 @@ export function createDualStage({
   let sensorStarting = false
   let sensorStatus = "off"
 
+  // Live ML Diagnostic HUD state (only active while ParamModPopover is open!)
+  // mode: "off" | "box" | "proj-mini" | "proj-full"
+  let visionHud = {
+    mode: "off",
+    signalId: "ml_motion",
+    camOpacity: 0.55,
+    targetLabel: "",
+  }
+  let hudTex = null
+  let hudMat = null
+  let hudMesh = null
+  let hudScene = null
+
+  function ensureHudOverlayPipeline(canvasEl) {
+    if (hudScene && hudTex && hudTex.image === canvasEl) return
+    if (hudTex) { try { hudTex.dispose() } catch {} }
+    hudTex = new THREE.CanvasTexture(canvasEl)
+    hudTex.minFilter = THREE.LinearFilter
+    hudTex.magFilter = THREE.LinearFilter
+    if (!hudMat) {
+      hudMat = new THREE.MeshBasicMaterial({
+        map: hudTex,
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+      })
+      hudMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), hudMat)
+      hudScene = new THREE.Scene()
+      hudScene.add(hudMesh)
+    } else {
+      hudMat.map = hudTex
+      hudMat.needsUpdate = true
+    }
+  }
+
+  function setVisionHud(patch = {}) {
+    if (!patch || typeof patch !== "object") return getVisionHudState()
+    if (patch.mode !== undefined) {
+      const m = String(patch.mode)
+      visionHud.mode = ["off", "box", "proj-mini", "proj-full"].includes(m) ? m : "off"
+    }
+    if (typeof patch.signalId === "string" && patch.signalId.startsWith("ml_")) {
+      visionHud.signalId = patch.signalId
+    }
+    if (patch.camOpacity !== undefined && Number.isFinite(Number(patch.camOpacity))) {
+      visionHud.camOpacity = Math.max(0, Math.min(1, Number(patch.camOpacity)))
+    }
+    if (typeof patch.targetLabel === "string") {
+      visionHud.targetLabel = patch.targetLabel
+    }
+    return getVisionHudState()
+  }
+
+  function getVisionHudState() {
+    return { ...visionHud }
+  }
+
+  function renderVisionHudForBox() {
+    if (visionHud.mode === "off") return null
+    return visionML.renderSensorHud(getSensorVideoElement(), {
+      signalId: visionHud.signalId,
+      camOpacity: visionHud.camOpacity,
+      flipX: true,
+      boostLight: visionML.getTelemetry().boostLight,
+      opaqueBg: true,
+      miniMode: false,
+      targetLabel: visionHud.targetLabel,
+    })
+  }
+
   function stopDedicatedSensorCam() {
     if (sensorStream) {
       try { sensorStream.getTracks().forEach(t => t.stop()) } catch {}
@@ -350,6 +420,9 @@ export function createDualStage({
 
   function collectActiveMlSignals() {
     const set = new Set()
+    if (visionHud.mode !== "off" && visionHud.signalId && visionHud.signalId.startsWith("ml_")) {
+      set.add(visionHud.signalId)
+    }
     if (sensorMonitorMode === "all") {
       for (const id of ALL_ML_SIGNAL_IDS) set.add(id)
       return Array.from(set)
@@ -554,6 +627,36 @@ export function createDualStage({
     renderer.setRenderTarget(null)
     renderer.render(finalScene, fsCam)
 
+    // 5. Optional Live ML Diagnostic HUD Overlay on Projection (ONLY while calibration box is open!)
+    if (visionHud.mode === "proj-mini" || visionHud.mode === "proj-full") {
+      const hCanvas = visionML.renderSensorHud(getSensorVideoElement(), {
+        signalId: visionHud.signalId,
+        camOpacity: visionHud.camOpacity,
+        flipX: true,
+        boostLight: visionML.getTelemetry().boostLight,
+        opaqueBg: false,
+        miniMode: visionHud.mode === "proj-mini",
+        targetLabel: visionHud.targetLabel,
+      })
+      if (hCanvas) {
+        ensureHudOverlayPipeline(hCanvas)
+        hudTex.needsUpdate = true
+        if (visionHud.mode === "proj-mini") {
+          // Crisp Picture-in-Picture HUD in bottom-right corner (~32% width)
+          hudMesh.scale.set(0.32, 0.32, 1)
+          hudMesh.position.set(0.64, -0.63, 0)
+        } else {
+          // Full-screen HUD directly over projection!
+          hudMesh.scale.set(1, 1, 1)
+          hudMesh.position.set(0, 0, 0)
+        }
+        const prevAutoClear = renderer.autoClear
+        renderer.autoClear = false
+        renderer.render(hudScene, fsCam)
+        renderer.autoClear = prevAutoClear
+      }
+    }
+
     // Decay momentary flash
     if (flash > 0.001) flash = Math.max(0, flash - dt / 180)
     perfMonitor.recordFrame(performance.now())
@@ -670,6 +773,8 @@ export function createDualStage({
     masterFxRT.dispose()
     frozenRT.dispose()
     if (readbackRT) readbackRT.dispose()
+    if (hudTex) hudTex.dispose()
+    if (hudMat) hudMat.dispose()
     finalMat.dispose()
     pvwBlitMat.dispose()
     renderer.dispose()
@@ -696,6 +801,9 @@ export function createDualStage({
     stopVisionSensor,
     setVisionSensorMonitor,
     getVisionSensorState,
+    setVisionHud,
+    getVisionHudState,
+    renderVisionHudForBox,
     collectActiveMlSignals,
     perfMonitor,
     getDeck,

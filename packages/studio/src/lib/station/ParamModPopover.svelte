@@ -169,6 +169,47 @@
     }
   });
 
+  // ─── ML Diagnostic HUD Preview (ONLY while this box is open!) ────────────
+  type HudMode = 'off' | 'box' | 'proj-mini' | 'proj-full';
+  let hudMode = $state<HudMode>('box');
+  let hudCamOpacity = $state<number>(0.55);
+  let hudCanvasEl = $state<HTMLCanvasElement | null>(null);
+
+  let activeHudSignal = $derived(curSource.startsWith('ml_') ? curSource : 'ml_motion');
+
+  // Sync HUD state to stage ONLY while on ML tab, and ALWAYS turn off on unmount!
+  $effect(() => {
+    const effectiveMode: HudMode = srcTab === 'ml' ? hudMode : 'off';
+    stageBridge.send('visionHudSet', {
+      mode: effectiveMode,
+      signalId: activeHudSignal,
+      camOpacity: hudCamOpacity,
+      targetLabel,
+    });
+    return () => {
+      stageBridge.send('visionHudSet', { mode: 'off' });
+    };
+  });
+
+  // In-box live HUD canvas loop (~24fps, zero cost when mode !== 'box')
+  $effect(() => {
+    if (srcTab !== 'ml' || hudMode !== 'box' || !hudCanvasEl) return;
+    const canvas = hudCanvasEl;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const drawOnce = () => {
+      const mq = (window as any).__MAQUINARIO__;
+      const srcHud = mq?.stage?.renderVisionHudForBox?.();
+      if (srcHud) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(srcHud, 0, 0, canvas.width, canvas.height);
+      }
+    };
+    drawOnce();
+    const timer = setInterval(drawOnce, 42);
+    return () => clearInterval(timer);
+  });
+
   // Live SVG Oscilloscope ring buffer (72 samples)
   const SCOPE_N = 72;
   let rawHistory = $state<number[]>(new Array(SCOPE_N).fill(0));
@@ -450,6 +491,58 @@
             <div class="mc-bar"><div class="mc-bar-fill" style="width:{Math.round(sigV * 100)}%;"></div></div>
           </button>
         {/each}
+      </div>
+
+      <!-- ═══ ML DIAGNOSTIC HUD PREVIEW CONTROLS (ONLY WHILE BOX IS OPEN!) ═══ -->
+      <div class="ml-hud-box">
+        <div class="ml-hud-hdr">
+          <span class="st-mono" style="font-size:9.5px; color:var(--gold); letter-spacing:0.06em;">◎ HUD DE VISUALIZAÇÃO ML</span>
+          <div class="ml-hud-modes">
+            {#each [
+              { id: 'off',       label: 'Sem Preview' },
+              { id: 'box',       label: 'Na Box' },
+              { id: 'proj-mini', label: 'Mini Proj.' },
+              { id: 'proj-full', label: 'Tela Cheia Proj.' },
+            ] as hm (hm.id)}
+              <button
+                type="button"
+                class="hud-mode-btn {hudMode === hm.id ? 'active' : ''} {hm.id.startsWith('proj') && hudMode === hm.id ? 'is-proj' : ''}"
+                onclick={() => (hudMode = hm.id as HudMode)}
+              >{hm.label}</button>
+            {/each}
+          </div>
+        </div>
+
+        {#if hudMode !== 'off'}
+          <div class="ml-hud-camrow">
+            <span class="st-mono" style="font-size:9.5px; color:var(--muted);">Visib. Câmera</span>
+            <input
+              type="range"
+              class="st-range"
+              min="0"
+              max="1"
+              step="0.02"
+              value={hudCamOpacity}
+              oninput={(e) => (hudCamOpacity = parseFloat((e.currentTarget as HTMLInputElement).value))}
+            />
+            <span class="st-mono" style="font-size:10px; color:var(--ink); min-width:34px; text-align:right;">{Math.round(hudCamOpacity * 100)}%</span>
+            <div class="hud-quick-op">
+              <button type="button" class="mod-mini-pill {hudCamOpacity <= 0.02 ? 'active' : ''}" onclick={() => (hudCamOpacity = 0)}>Só HUD</button>
+              <button type="button" class="mod-mini-pill {hudCamOpacity > 0.35 && hudCamOpacity < 0.65 ? 'active' : ''}" onclick={() => (hudCamOpacity = 0.5)}>50%</button>
+              <button type="button" class="mod-mini-pill {hudCamOpacity >= 0.95 ? 'active' : ''}" onclick={() => (hudCamOpacity = 1)}>100%</button>
+            </div>
+          </div>
+
+          {#if hudMode === 'box'}
+            <div class="ml-hud-stage">
+              <canvas bind:this={hudCanvasEl} width="480" height="270" class="ml-hud-canvas"></canvas>
+            </div>
+          {:else}
+            <div class="ml-hud-proj-note st-mono">
+              📡 HUD ativo na projeção ({hudMode === 'proj-mini' ? 'Mini canto inferior direito' : 'Tela cheia'}) · desliga automaticamente ao fechar esta janela.
+            </div>
+          {/if}
+        {/if}
       </div>
     {/if}
 
@@ -1247,5 +1340,88 @@
     height: 100%;
     background: var(--gold);
     transition: width 60ms linear;
+  }
+
+  .ml-hud-box {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 7px 9px;
+    border-radius: 6px;
+    background: rgba(14, 13, 11, 0.72);
+    border: 1px solid var(--line);
+  }
+  .ml-hud-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .ml-hud-modes {
+    display: inline-flex;
+    gap: 3px;
+    flex-wrap: wrap;
+  }
+  .hud-mode-btn {
+    appearance: none;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 9.5px;
+    padding: 3px 7px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 100ms ease;
+  }
+  .hud-mode-btn:hover { border-color: var(--gold); color: var(--ink); }
+  .hud-mode-btn.active {
+    background: rgba(223, 176, 106, 0.16);
+    border-color: var(--gold);
+    color: var(--gold);
+    font-weight: 700;
+  }
+  .hud-mode-btn.is-proj {
+    background: rgba(217, 98, 76, 0.18);
+    border-color: var(--red);
+    color: var(--red);
+  }
+  .ml-hud-camrow {
+    display: grid;
+    grid-template-columns: 78px 1fr 34px auto;
+    align-items: center;
+    gap: 6px;
+  }
+  .hud-quick-op {
+    display: inline-flex;
+    gap: 3px;
+  }
+  .ml-hud-stage {
+    position: relative;
+    width: min(100%, 320px);
+    aspect-ratio: 16 / 9;
+    margin: 0 auto;
+    border-radius: 6px;
+    overflow: hidden;
+    border: 1px solid rgba(223, 176, 106, 0.36);
+    background: #0e0d0b;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .ml-hud-canvas {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+  .ml-hud-proj-note {
+    font-size: 10px;
+    color: var(--red);
+    background: rgba(217, 98, 76, 0.1);
+    border: 1px solid rgba(217, 98, 76, 0.35);
+    border-radius: 5px;
+    padding: 5px 8px;
   }
 </style>

@@ -168,6 +168,7 @@ await test("VisionML Engine (18 efeitos curados + persistência em camadas + 8 s
   assert.deepEqual(telDemand.demandedSignals, ["ml_pinch_l", "ml_mouth"])
   assert.deepEqual(telDemand.demandedModels.sort(), ["face", "hand"])
   assert.equal(typeof vml.extractSignals, "function")
+  assert.equal(typeof vml.renderSensorHud, "function")
   assert.equal(typeof vml.retryFailedModels, "function")
 
   // Every curated ML effect must have non-empty name & 3 named params (prevents empty squares!)
