@@ -17,14 +17,22 @@
     mlP2 = null,
     mlP3 = null,
     mlBoostLight = false,
+    nodeId = '',
+    scope = 'scene',
+    paramMods = {},
     onChange,
+    onOpenMod,
   }: {
     effectId?: string;
     mlP1?: number | null;
     mlP2?: number | null;
     mlP3?: number | null;
     mlBoostLight?: boolean;
+    nodeId?: string;
+    scope?: 'scene' | 'master';
+    paramMods?: Record<string, any>;
     onChange: (patch: Record<string, any>) => void;
+    onOpenMod?: (ev: MouseEvent, key: string, label: string, ltNodeId?: string, ltScope?: 'scene' | 'master', paramMeta?: { min: number; max: number; step?: number; value: number }) => void;
   } = $props();
 
   let st = $derived(stageBridge.state);
@@ -262,13 +270,24 @@
         </div>
       </div>
 
-      <!-- Real named parameters for THIS ML effect! -->
+      <!-- Real named parameters for THIS ML effect (click label to modulate via ML/Audio/LFO!) -->
       {#if (activeEffect.params || []).length > 0}
         <div class="ml-params">
           {#each activeEffect.params as pDef, idx (pDef.id)}
             {@const curV = paramVal(pDef, idx)}
-            <div class="mq-param-row" style="grid-template-columns:108px 1fr 48px;">
-              <span class="st-mono" style="font-size:10px; color:var(--muted);">{pDef.label}</span>
+            {@const mKey = nodeId ? `lt:${nodeId}:mlP${idx + 1}` : ''}
+            {@const hasMod = Boolean(mKey && paramMods && paramMods[mKey])}
+            <div class="mq-param-row" style="grid-template-columns:116px 1fr 48px;">
+              {#if onOpenMod && mKey}
+                <button
+                  type="button"
+                  class="mq-param-lbl {hasMod ? 'is-mod' : ''}"
+                  onclick={(e) => onOpenMod?.(e, mKey, `${activeEffect.name} · ${pDef.label}`, nodeId, scope, { min: pDef.min, max: pDef.max, step: pDef.step, value: curV })}
+                  title="Clique para modular este parâmetro com Mãos/Boca ML, Áudio ou LFO!"
+                >{hasMod ? `⚡ ${pDef.label}` : pDef.label}</button>
+              {:else}
+                <span class="st-mono" style="font-size:10px; color:var(--muted);">{pDef.label}</span>
+              {/if}
               <input
                 type="range"
                 class="st-range"

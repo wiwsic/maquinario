@@ -211,6 +211,194 @@ export function createDualStage({
   let timeSec = 0
   let swapCount = 0
 
+  // ─── Unified Vision ML Sensor Pipeline (Simultaneous Visual ML + Control ML) ─
+  // Shares `cameraAdapter.videoEl` by default (zero UVC lock on Windows!) OR
+  // optionally opens a lightweight 384×216 secondary camera exclusively for ML control!
+  const ALL_ML_SIGNAL_IDS = [
+    "ml_motion", "ml_body", "ml_spread",
+    "ml_pinch_l", "ml_pinch_r", "ml_hand_dist",
+    "ml_mouth", "ml_blink",
+  ]
+  let sensorDeviceId = "" // "" = reuse stage camera (cameraAdapter)
+  let sensorMonitorMode = "off" // "off" | "all"
+  let sensorVideoEl = null
+  let sensorStream = null
+  let sensorReady = false
+  let sensorStarting = false
+  let sensorStatus = "off"
+
+  function stopDedicatedSensorCam() {
+    if (sensorStream) {
+      try { sensorStream.getTracks().forEach(t => t.stop()) } catch {}
+      sensorStream = null
+    }
+    if (sensorVideoEl) {
+      try { sensorVideoEl.pause(); sensorVideoEl.srcObject = null } catch {}
+      sensorVideoEl = null
+    }
+    sensorReady = false
+    sensorStarting = false
+    if (sensorDeviceId) sensorStatus = "off"
+  }
+
+  function hasVisibleCameraLayerInTree(nodes) {
+    for (const n of nodes || []) {
+      if (n.visible === false) continue
+      if (n.kind === "camera") return true
+      if (n.kind === "group" && hasVisibleCameraLayerInTree(n.children)) return true
+    }
+    return false
+  }
+
+  function isStageCameraUsedByVisualLayer() {
+    return (
+      hasVisibleCameraLayerInTree(deckA.layerTree.tree) ||
+      hasVisibleCameraLayerInTree(deckB.layerTree.tree) ||
+      hasVisibleCameraLayerInTree(masterLayerTree.tree)
+    )
+  }
+
+  async function startVisionSensor(deviceId = undefined) {
+    if (deviceId !== undefined) {
+      sensorDeviceId = String(deviceId || "")
+    }
+    const wantShared = !sensorDeviceId || (cameraAdapter.ready && cameraAdapter.activeDeviceId === sensorDeviceId)
+    if (wantShared) {
+      stopDedicatedSensorCam()
+      if (!cameraAdapter.ready && !cameraAdapter.starting) {
+        sensorStatus = "abrindo câmera…"
+        const ok = await cameraAdapter.start(sensorDeviceId || undefined)
+        sensorStatus = ok ? "compartilhada (ao vivo)" : (cameraAdapter.status || "erro câmera")
+        return ok
+      }
+      sensorStatus = cameraAdapter.ready ? "compartilhada (ao vivo)" : "abrindo câmera…"
+      return Boolean(cameraAdapter.ready)
+    }
+
+    // Separate 2nd physical camera dedicated to ML parameter control (384×216 ultra-light!)
+    stopDedicatedSensorCam()
+    if (typeof navigator === "undefined" || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      sensorStatus = "sem mediaDevices"
+      return false
+    }
+    sensorStarting = true
+    sensorStatus = "abrindo sensor…"
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          deviceId: { exact: sensorDeviceId },
+          width: { ideal: 384, max: 640 },
+          height: { ideal: 216, max: 360 },
+          frameRate: { ideal: 30 },
+        },
+        audio: false,
+      })
+      const v = document.createElement("video")
+      v.muted = true
+      v.playsInline = true
+      v.autoplay = true
+      v.srcObject = stream
+      await v.play()
+      v._apfFrameSeq = 0
+      if (typeof v.requestVideoFrameCallback === "function") {
+        const tickVfc = () => {
+          if (sensorVideoEl !== v) return
+          v._apfFrameSeq = (v._apfFrameSeq || 0) + 1
+          v.requestVideoFrameCallback(tickVfc)
+        }
+        v.requestVideoFrameCallback(tickVfc)
+      }
+      sensorStream = stream
+      sensorVideoEl = v
+      sensorReady = true
+      sensorStarting = false
+      sensorStatus = "2ª câmera (ao vivo)"
+      try { await cameraAdapter.refreshDevices() } catch {}
+      return true
+    } catch (err) {
+      console.warn("[dual-stage/vision-sensor] Falha ao abrir 2ª câmera:", err)
+      sensorStarting = false
+      sensorReady = false
+      sensorStatus = "erro 2ª câmera"
+      return false
+    }
+  }
+
+  function stopVisionSensor() {
+    sensorMonitorMode = "off"
+    stopDedicatedSensorCam()
+    if (!sensorDeviceId && cameraAdapter.ready && !isStageCameraUsedByVisualLayer()) {
+      cameraAdapter.stop()
+    }
+    sensorStatus = "off"
+  }
+
+  function setVisionSensorMonitor(mode) {
+    sensorMonitorMode = mode === true || mode === "all" ? "all" : "off"
+    return sensorMonitorMode
+  }
+
+  function getSensorVideoElement() {
+    if (sensorVideoEl && sensorReady && sensorVideoEl.readyState >= 2 && sensorVideoEl.videoWidth > 0) {
+      return sensorVideoEl
+    }
+    if (cameraAdapter && cameraAdapter.videoEl && cameraAdapter.videoEl.readyState >= 2 && cameraAdapter.videoEl.videoWidth > 0) {
+      return cameraAdapter.videoEl
+    }
+    return null
+  }
+
+  function collectActiveMlSignals() {
+    const set = new Set()
+    if (sensorMonitorMode === "all") {
+      for (const id of ALL_ML_SIGNAL_IDS) set.add(id)
+      return Array.from(set)
+    }
+    const buses = [
+      masterSignalBus,
+      deckA.signalBus,
+      deckB.signalBus,
+      ...deckA.layerTree.getAllSignalBuses(),
+      ...deckB.layerTree.getAllSignalBuses(),
+      ...masterLayerTree.getAllSignalBuses(),
+    ]
+    for (const bus of buses) {
+      if (!bus) continue
+      if (typeof bus.getAllParamMods === "function") {
+        const mods = bus.getAllParamMods()
+        for (const key in mods) {
+          const src = mods[key]?.source
+          if (typeof src === "string" && src.startsWith("ml_")) set.add(src)
+        }
+      }
+      if (Array.isArray(bus.routes)) {
+        for (const r of bus.routes) {
+          if (r && typeof r.source === "string" && r.source.startsWith("ml_")) set.add(r.source)
+        }
+      }
+    }
+    return Array.from(set)
+  }
+
+  function getVisionSensorState() {
+    const vid = getSensorVideoElement()
+    const usingDedicated = Boolean(sensorVideoEl && sensorReady && vid === sensorVideoEl)
+    const sharingStageCam = Boolean(vid && !usingDedicated)
+    const activeId = usingDedicated ? sensorDeviceId : (cameraAdapter.activeDeviceId || "")
+    const devMatch = (cameraAdapter.devices || []).find(d => d.deviceId === activeId)
+    return {
+      active: Boolean(vid),
+      starting: Boolean(sensorStarting || cameraAdapter.starting),
+      status: usingDedicated ? sensorStatus : (cameraAdapter.ready ? "compartilhada (ao vivo)" : sensorStatus),
+      deviceId: sensorDeviceId,
+      activeDeviceId: activeId,
+      deviceLabel: devMatch?.label || (vid ? "Câmera Padrão" : "Desligada"),
+      sharingStageCam,
+      usingDedicated,
+      monitorMode: sensorMonitorMode,
+    }
+  }
+
   function getDeck(which = editTarget) {
     return which === "B" ? deckB : deckA
   }
@@ -287,6 +475,29 @@ export function createDualStage({
     timeSec += dt / 1000
     audioHub.tick && audioHub.tick(dt)
     bpmClock.tick && bpmClock.tick(dt)
+
+    // 0. Demand-driven Vision ML Signal Extraction (runs BEFORE SignalBuses so every
+    //    modulated parameter — including the same camera layer! — gets fresh ML signals!)
+    const demandedMl = collectActiveMlSignals()
+    if (demandedMl.length > 0) {
+      const sVid = getSensorVideoElement()
+      if (sVid) {
+        const tagSeq = typeof sVid._apfFrameSeq === "number"
+          ? sVid._apfFrameSeq
+          : Math.round((sVid.currentTime || 0) * 1000)
+        visionML.extractSignals(sVid, {
+          signalIds: demandedMl,
+          flipX: true,
+          boostLight: visionML.getTelemetry().boostLight,
+          frameTag: `c|${tagSeq}`,
+        })
+      } else {
+        visionML.setDemandedSignals(demandedMl)
+      }
+    } else {
+      visionML.setDemandedSignals([])
+    }
+
     masterSignalBus.tick(dt)
     masterLayers.advanceClock(dt)
     mixer.tick(dt)
@@ -452,6 +663,7 @@ export function createDualStage({
     masterFx.dispose()
     masterLayerTree.dispose()
     masterLayers.dispose()
+    stopDedicatedSensorCam()
     visionML.dispose()
     mixedRT.dispose()
     masterTreeRT.dispose()
@@ -480,6 +692,11 @@ export function createDualStage({
     bpmClock,
     cameraAdapter,
     visionML,
+    startVisionSensor,
+    stopVisionSensor,
+    setVisionSensorMonitor,
+    getVisionSensorState,
+    collectActiveMlSignals,
     perfMonitor,
     getDeck,
     setEditTarget,

@@ -529,6 +529,7 @@ export async function mountMaquinarioStage({
       },
       visionML: {
         ...(stage.visionML ? stage.visionML.getTelemetry() : { active: false, activeEffect: "none", boostLight: false, models: {}, signals: {} }),
+        sensor: stage.getVisionSensorState ? stage.getVisionSensorState() : { active: false, status: "off", deviceId: "", deviceLabel: "Desligada", sharingStageCam: false, usingDedicated: false, monitorMode: "off" },
         effects: VISION_ML_EFFECTS,
       },
       audio: {
@@ -1217,6 +1218,16 @@ export async function mountMaquinarioStage({
             const bus = isMasterKey ? stage.masterSignalBus : dk.signalBus
             bus.setParamMod(k, payload)
           }
+          // Auto-start Vision Sensor Camera on first click if user binds any ml_* signal!
+          if (typeof payload.source === "string" && payload.source.startsWith("ml_") && stage.startVisionSensor && stage.getVisionSensorState) {
+            const vs = stage.getVisionSensorState()
+            if (!vs.active && !vs.starting) {
+              stage.startVisionSensor().then(ok => {
+                if (ok) toast("📷 CÂMERA SENSOR ML ATIVA (CONTROLANDO PARÂMETROS)", "blue")
+                emitState(true)
+              })
+            }
+          }
           emitState(true)
         }
         break
@@ -1637,6 +1648,47 @@ export async function mountMaquinarioStage({
       case "visionMLSetBoost":
         if (stage.visionML) {
           stage.visionML.setBoostLight(Boolean(payload))
+          emitState(true)
+        }
+        break
+      case "visionSensorStart":
+        if (stage.startVisionSensor) {
+          const devId = payload && typeof payload === "object" ? payload.deviceId : payload
+          stage.startVisionSensor(devId !== undefined ? String(devId || "") : undefined).then(ok => {
+            if (ok) {
+              const vs = stage.getVisionSensorState()
+              toast(vs.usingDedicated ? "📷 2ª CÂMERA DEDICADA AO SENSOR ML ATIVA" : "📷 CÂMERA SENSOR ML ATIVA (COMPARTILHADA)", "blue")
+            } else {
+              toast("NÃO FOI POSSÍVEL ABRIR A CÂMERA SENSOR ML", "red")
+            }
+            emitState(true)
+          })
+          emitState(true)
+        }
+        break
+      case "visionSensorStop":
+        if (stage.stopVisionSensor) {
+          stage.stopVisionSensor()
+          toast("SENSOR ML DESLIGADO", "gold")
+          emitState(true)
+        }
+        break
+      case "visionSensorMonitor":
+        if (stage.setVisionSensorMonitor) {
+          const mode = stage.setVisionSensorMonitor(payload)
+          if (mode === "all" && stage.startVisionSensor && stage.getVisionSensorState) {
+            const vs = stage.getVisionSensorState()
+            if (!vs.active && !vs.starting) {
+              stage.startVisionSensor().then(() => emitState(true))
+            }
+          }
+          emitState(true)
+        }
+        break
+      case "visionMLRetryModels":
+        if (stage.visionML && typeof stage.visionML.retryFailedModels === "function") {
+          stage.visionML.retryFailedModels()
+          toast("↻ RECARREGANDO MODELOS ML…", "blue")
           emitState(true)
         }
         break

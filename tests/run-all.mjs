@@ -14,7 +14,7 @@ import { createPostFxStack } from "../packages/engine/src/core/postfx-stack.js"
 import { LAYER_TEXT_FONTS, normalizeUnifiedLayer } from "../packages/engine/src/core/layer-compositor.js"
 import { PHYSARUM_V2_LIST, createPhysarumAutoAgents } from "../packages/engine/src/core/physarum-auto-agents.js"
 import { CURATED_SHOW_COLLECTIONS } from "../packages/engine/src/core/scene-store.js"
-import { VISION_ML_EFFECTS, createVisionML, normalizeVisionMlEffect } from "../packages/engine/src/core/vision-ml.js"
+import { VISION_ML_EFFECTS, ML_SIGNAL_MODEL_MAP, getModelsForMlSignals, createVisionML, normalizeVisionMlEffect } from "../packages/engine/src/core/vision-ml.js"
 import { SIGNAL_SOURCES, createSignalBus } from "../packages/engine/src/signal-bus.js"
 import { startMaquinarioServer } from "../apps/web/server.mjs"
 
@@ -153,6 +153,22 @@ await test("VisionML Engine (18 efeitos curados + persistência em camadas + 8 s
   bus.tick(16.67)
   const mod = bus.getAllParamMods()["fx:amount"]
   assert.ok(mod && mod.norm > 0.7, `Esperava sinal ml_mouth > 0.7, recebeu ${mod?.norm}`)
+
+  // Demand-driven ML signal -> MediaPipe model mapping (simultaneous visual + control ML!)
+  assert.equal(ML_SIGNAL_MODEL_MAP.ml_motion, null)
+  assert.equal(ML_SIGNAL_MODEL_MAP.ml_body, "seg")
+  assert.equal(ML_SIGNAL_MODEL_MAP.ml_spread, "pose")
+  assert.equal(ML_SIGNAL_MODEL_MAP.ml_pinch_l, "hand")
+  assert.equal(ML_SIGNAL_MODEL_MAP.ml_mouth, "face")
+  assert.deepEqual(getModelsForMlSignals(["ml_motion"]).sort(), [])
+  assert.deepEqual(getModelsForMlSignals(["ml_pinch_l", "ml_pinch_r", "ml_mouth", "ml_body"]).sort(), ["face", "hand", "seg"])
+
+  vml.setDemandedSignals(["ml_pinch_l", "ml_mouth"])
+  const telDemand = vml.getTelemetry()
+  assert.deepEqual(telDemand.demandedSignals, ["ml_pinch_l", "ml_mouth"])
+  assert.deepEqual(telDemand.demandedModels.sort(), ["face", "hand"])
+  assert.equal(typeof vml.extractSignals, "function")
+  assert.equal(typeof vml.retryFailedModels, "function")
 
   // Every curated ML effect must have non-empty name & 3 named params (prevents empty squares!)
   for (const ef of VISION_ML_EFFECTS.filter(e => e.id !== "none")) {
@@ -394,6 +410,15 @@ await test("Layer-First Engine v2 (Fase 1+2): Árvore, Grupos, 8 Modulates Hydra
   assert.equal(hasAnySoloInTree(lt.tree), true)
   assert.equal(lt.ungroup(grp.id), true)
   assert.equal(lt.tree.length, 4)
+
+  // Camera node can modulate its own ML params & transform via ML/Audio signals simultaneously!
+  const nCam = lt.addNode({ kind: "camera", name: "Câmera Palco", mlEffect: "ml-01-body-aura", mlP1: 3 })
+  lt.setNodeParamMod(nCam.id, `lt:${nCam.id}:mlP1`, { source: "ml_pinch_l", mode: "range", rangeMin: 1, rangeMax: 6 })
+  const buses = lt.getAllSignalBuses()
+  assert.ok(buses.length >= 1, "getAllSignalBuses deve retornar ao menos o fxSignalBus")
+  const hasPinch = buses.some(b => b.getAllParamMods()[`lt:${nCam.id}:mlP1`]?.source === "ml_pinch_l")
+  assert.equal(hasPinch, true, "Modulação ml_pinch_l no parâmetro mlP1 da própria câmera deve estar registrada")
+
   lt.dispose()
 })
 

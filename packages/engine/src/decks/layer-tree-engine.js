@@ -18,6 +18,7 @@ import { createPhysarumRunner } from "./physarum-runner.js"
 import { createPostFxRunner } from "./postfx-runner.js"
 import { createFboPool } from "./fbo-pool.js"
 import { LAYER_COMP_VERT, LAYER_COMP_FRAG } from "../core/layer-blend-shader.js"
+import { VISION_ML_MAP } from "../core/vision-ml.js"
 import {
   LAYER_TREE_BLEND_MODES,
   HYDRA_MODULATE_MODES,
@@ -497,22 +498,67 @@ export function createLayerTreeEngine({
     return { tex: fxRT.texture, acquiredRT: fxRT }
   }
 
+  function getNodeBus(nodeId) {
+    const rt = genRuntimes.get(nodeId)
+    return (rt && rt.signalBus) ? rt.signalBus : fxSignalBus
+  }
+
+  function resolveMediaNodeForFrame(node) {
+    const bus = getNodeBus(node.id)
+    const effScale = bus.getModulatedValue(`lt:${node.id}:scale`, node.scale || 1.0, 0.05, 5.0)
+    const effRot = bus.getModulatedValue(`lt:${node.id}:rotation`, node.rotation || 0, -180, 180)
+    let mlP1 = node.mlP1
+    let mlP2 = node.mlP2
+    let mlP3 = node.mlP3
+    const mlDef = node.mlEffect && node.mlEffect !== "none" ? VISION_ML_MAP.get(node.mlEffect) : null
+    if (mlDef && Array.isArray(mlDef.params)) {
+      if (mlDef.params[0]) {
+        const d0 = mlDef.params[0]
+        const base0 = Number.isFinite(Number(node.mlP1)) ? Number(node.mlP1) : d0.val
+        mlP1 = bus.getModulatedValue(`lt:${node.id}:mlP1`, base0, d0.min, d0.max)
+      }
+      if (mlDef.params[1]) {
+        const d1 = mlDef.params[1]
+        const base1 = Number.isFinite(Number(node.mlP2)) ? Number(node.mlP2) : d1.val
+        mlP2 = bus.getModulatedValue(`lt:${node.id}:mlP2`, base1, d1.min, d1.max)
+      }
+      if (mlDef.params[2]) {
+        const d2 = mlDef.params[2]
+        const base2 = Number.isFinite(Number(node.mlP3)) ? Number(node.mlP3) : d2.val
+        mlP3 = bus.getModulatedValue(`lt:${node.id}:mlP3`, base2, d2.min, d2.max)
+      }
+    }
+    if (
+      effScale === (node.scale || 1.0) &&
+      effRot === (node.rotation || 0) &&
+      mlP1 === node.mlP1 && mlP2 === node.mlP2 && mlP3 === node.mlP3
+    ) {
+      return node
+    }
+    return { ...node, scale: effScale, rotation: effRot, mlP1, mlP2, mlP3 }
+  }
+
   function compositeOnto(baseTex, layerTex, node, w, h, dstRT, applyUvTransform = true) {
+    const bus = getNodeBus(node.id)
+    const effOpacity = bus.getModulatedValue(`lt:${node.id}:opacity`, node.opacity, 0, 1)
+    const effModAmt = bus.getModulatedValue(`lt:${node.id}:modAmt`, node.modulateAmt, 0, 2)
     compMat.uniforms.uBase.value = baseTex || blackTex
     compMat.uniforms.uLayer.value = layerTex
     compMat.uniforms.uTexel.value.set(1 / Math.max(1, w), 1 / Math.max(1, h))
-    compMat.uniforms.uOpacity.value = node.opacity
+    compMat.uniforms.uOpacity.value = effOpacity
     compMat.uniforms.uBlendMode.value = BLEND_IDX.get(node.blendMode) ?? 0
     compMat.uniforms.uModMode.value = MOD_IDX.get(node.modulateMode) ?? 0
-    compMat.uniforms.uModAmt.value = node.modulateAmt
+    compMat.uniforms.uModAmt.value = effModAmt
     compMat.uniforms.uModOnly.value = node.modulateOnly ? 1.0 : 0.0
     compMat.uniforms.uKeyThresh.value = node.keyThreshold
     if (applyUvTransform) {
+      const effScale = bus.getModulatedValue(`lt:${node.id}:scale`, node.scale || 1.0, 0.05, 5.0)
+      const effRot = bus.getModulatedValue(`lt:${node.id}:rotation`, node.rotation || 0, -180, 180)
       compMat.uniforms.uOffsetScale.value.set(
         (node.x || 0) / 100,
         -(node.y || 0) / 100,
-        node.scale || 1.0,
-        ((node.rotation || 0) * Math.PI) / 180
+        effScale,
+        (effRot * Math.PI) / 180
       )
       compMat.uniforms.uFlip.value.set(node.flipX ? 1.0 : 0.0, node.flipY ? 1.0 : 0.0)
     } else {
@@ -571,7 +617,8 @@ export function createLayerTreeEngine({
       } else if (mediaCompositor && typeof mediaCompositor.renderLayerToTexture === "function") {
         // Media/Camera/Text already bakes 2D transform + VisionML onto its canvas texture
         knownMediaIds.add(node.id)
-        layerTex = mediaCompositor.renderLayerToTexture(node, w, h, dtMs)
+        const liveNode = resolveMediaNodeForFrame(node)
+        layerTex = mediaCompositor.renderLayerToTexture(liveNode, w, h, dtMs)
         applyUvXform = false
       }
 
@@ -919,6 +966,13 @@ export function createLayerTreeEngine({
     setNodeFxParam,
     setNodeFxColor,
     getNodeRuntimeInfo,
+    getAllSignalBuses() {
+      const list = [fxSignalBus]
+      for (const rt of genRuntimes.values()) {
+        if (rt && rt.signalBus) list.push(rt.signalBus)
+      }
+      return list
+    },
     getTelemetry,
     getSnapshot,
     render,

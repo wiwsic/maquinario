@@ -244,6 +244,28 @@ export const VISION_ML_EFFECTS = [
 
 export const VISION_ML_MAP = new Map(VISION_ML_EFFECTS.map(e => [e.id, e]))
 
+// Exact mapping from each of the 8 continuous modulation signals to the MediaPipe model it requires.
+// `null` means pure 60fps CPU computer vision (0 downloads!).
+export const ML_SIGNAL_MODEL_MAP = {
+  ml_motion: null,
+  ml_body: "seg",
+  ml_spread: "pose",
+  ml_pinch_l: "hand",
+  ml_pinch_r: "hand",
+  ml_hand_dist: "hand",
+  ml_mouth: "face",
+  ml_blink: "face",
+}
+
+export function getModelsForMlSignals(signalIds = []) {
+  const set = new Set()
+  for (const id of signalIds || []) {
+    const mk = ML_SIGNAL_MODEL_MAP[String(id || "")]
+    if (mk) set.add(mk)
+  }
+  return Array.from(set)
+}
+
 export function normalizeVisionMlEffect(id) {
   const s = String(id || "none")
   return VISION_ML_MAP.has(s) ? s : "none"
@@ -324,6 +346,7 @@ export function createVisionML({ onStateChange } = {}) {
   let fileset = null
   const models = { seg: null, pose: null, hand: null, coco: null, face: null }
   const modelStatus = { seg: "idle", pose: "idle", hand: "idle", coco: "idle", face: "idle" }
+  const modelFailedAt = { seg: 0, pose: 0, hand: 0, coco: 0, face: 0 }
   const modelPromises = {}
 
   let lastTs = 0
@@ -333,6 +356,9 @@ export function createVisionML({ onStateChange } = {}) {
   let activeEffectId = "none"
   let globalBoostLight = false
   let lastUsedAt = -1e9
+  let lastSensorAt = -1e9
+  let demandedSignals = []
+  let demandedModels = []
 
   function notify() {
     if (typeof onStateChange === "function") {
@@ -399,7 +425,11 @@ export function createVisionML({ onStateChange } = {}) {
   function ensureModel(key) {
     if (!MODEL_URLS[key]) return null
     if (models[key]) return models[key]
-    if (modelStatus[key] === "loading" || modelStatus[key] === "err") return null
+    if (modelStatus[key] === "loading") return null
+    if (modelStatus[key] === "err") {
+      // Auto-retry after 15s cooldown in case network/CDN just came online
+      if (Date.now() - (modelFailedAt[key] || 0) < 15000) return null
+    }
 
     modelStatus[key] = "loading"
     notify()
@@ -453,10 +483,12 @@ export function createVisionML({ onStateChange } = {}) {
         }
         models[key] = inst
         modelStatus[key] = inst ? "ok" : "err"
+        if (!inst) modelFailedAt[key] = Date.now()
         notify()
       } catch (err) {
         console.warn(`[vision-ml] Falha ao carregar modelo ${key}:`, err)
         modelStatus[key] = "err"
+        modelFailedAt[key] = Date.now()
         notify()
       }
     })()
@@ -1167,8 +1199,70 @@ export function createVisionML({ onStateChange } = {}) {
     return outCanvas
   }
 
+  /**
+   * Extrai sinais contínuos ML (ml_pinch_l, ml_pinch_r, ml_hand_dist, ml_mouth,
+   * ml_blink, ml_spread, ml_body, ml_motion) sob demanda a partir de um <video>
+   * ou <canvas>, SEM renderizar efeito visual nem duplicar a cópia do frame se
+   * renderEffect() também rodar no mesmo frame!
+   */
+  function extractSignals(sourceEl, opts = {}) {
+    const sigIds = Array.isArray(opts.signalIds) ? opts.signalIds : []
+    demandedSignals = sigIds.slice()
+    const needModels = getModelsForMlSignals(sigIds)
+    demandedModels = needModels.slice()
+
+    if (sigIds.length === 0) return signals
+    if (!sourceEl) return signals
+    if (typeof HTMLVideoElement !== "undefined" && sourceEl instanceof HTMLVideoElement) {
+      if (sourceEl.readyState < 2 || !sourceEl.videoWidth) return signals
+    } else {
+      const sw = sourceEl.naturalWidth || sourceEl.width || 0
+      const sh = sourceEl.naturalHeight || sourceEl.height || 0
+      if (!sw || !sh) return signals
+    }
+
+    ensureBuffers()
+    if (!mlCtx || !srcCtx) return signals
+
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now()
+    lastSensorAt = now
+
+    analyzeSourceFrame(sourceEl, {
+      flipX: opts.flipX !== false,
+      boostLight: Boolean(opts.boostLight),
+      effectDef: { id: "sensor-only", need: needModels },
+      p1: 18,
+      p2: 0.88,
+      now,
+      frameTag: opts.frameTag ?? null,
+    })
+
+    return signals
+  }
+
+  function setDemandedSignals(sigIds = []) {
+    demandedSignals = Array.isArray(sigIds) ? sigIds.slice() : []
+    demandedModels = getModelsForMlSignals(demandedSignals)
+  }
+
+  function retryFailedModels() {
+    let retried = false
+    for (const k of Object.keys(modelStatus)) {
+      if (modelStatus[k] === "err") {
+        modelStatus[k] = "idle"
+        modelFailedAt[k] = 0
+        retried = true
+      }
+    }
+    if (retried) notify()
+    return retried
+  }
+
   return {
     renderEffect,
+    extractSignals,
+    setDemandedSignals,
+    retryFailedModels,
     getSignal(id) {
       return typeof signals[id] === "number" ? signals[id] : 0
     },
@@ -1178,11 +1272,17 @@ export function createVisionML({ onStateChange } = {}) {
     },
     getTelemetry() {
       const now = typeof performance !== "undefined" ? performance.now() : Date.now()
-      const active = (now - lastUsedAt) < 1500
+      const visualActive = (now - lastUsedAt) < 1500
+      const sensorActive = (now - lastSensorAt) < 1500
+      const active = visualActive || sensorActive
       return {
         active,
-        activeEffect: active ? activeEffectId : "none",
+        visualActive,
+        sensorActive,
+        activeEffect: visualActive ? activeEffectId : "none",
         boostLight: globalBoostLight,
+        demandedSignals: demandedSignals.slice(),
+        demandedModels: demandedModels.slice(),
         models: { ...modelStatus },
         signals: { ...signals },
       }

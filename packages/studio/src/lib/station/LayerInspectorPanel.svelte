@@ -395,9 +395,19 @@
 
 {#snippet renderBlendAndModulate()}
   {#if selectedNode}
+    {@const nodeMods = selectedInfo?.paramMods || {}}
+    {@const opKey = `lt:${selectedNode.id}:opacity`}
+    {@const modKey = `lt:${selectedNode.id}:modAmt`}
+    {@const scKey = `lt:${selectedNode.id}:scale`}
+    {@const rotKey = `lt:${selectedNode.id}:rotation`}
     <div class="insp-box">
-      <div class="mq-param-row" style="grid-template-columns:84px 1fr 44px;">
-        <span class="st-mono" style="font-size:10px; color:var(--muted);">OPACIDADE</span>
+      <div class="mq-param-row" style="grid-template-columns:92px 1fr 44px;">
+        <button
+          type="button"
+          class="mq-param-lbl {nodeMods[opKey] ? 'is-mod' : ''}"
+          onclick={(e) => onOpenMod?.(e, opKey, `${selectedNode.name} · Opacidade`, selectedNode.id, scope, { min: 0, max: 1, step: 0.01, value: selectedNode.opacity ?? 1 })}
+          title="Clique para modular Opacidade com Áudio, LFO ou Mãos/Boca ML"
+        >{nodeMods[opKey] ? '⚡ OPACIDADE' : 'OPACIDADE'}</button>
         <input type="range" class="st-range" min="0" max="1" step="0.01" value={selectedNode.opacity ?? 1} oninput={(e) => patchNode({ opacity: Number((e.currentTarget as HTMLInputElement).value) })} />
         <span class="st-mono" style="text-align:right;">{Math.round((selectedNode.opacity ?? 1) * 100)}%</span>
       </div>
@@ -436,8 +446,14 @@
       </div>
 
       {#if selectedNode.modulateMode && selectedNode.modulateMode !== 'none'}
-        <div class="mq-param-row" style="grid-template-columns:84px 1fr 44px;">
-          <span class="st-mono" style="font-size:10px; color:var(--purple);">INTENSIDADE</span>
+        <div class="mq-param-row" style="grid-template-columns:92px 1fr 44px;">
+          <button
+            type="button"
+            class="mq-param-lbl {nodeMods[modKey] ? 'is-mod' : ''}"
+            style="color:var(--purple);"
+            onclick={(e) => onOpenMod?.(e, modKey, `${selectedNode.name} · Modulate`, selectedNode.id, scope, { min: 0, max: 2, step: 0.02, value: selectedNode.modulateAmt ?? 0.35 })}
+            title="Clique para modular a Intensidade do Modulate com ML/Áudio/LFO"
+          >{nodeMods[modKey] ? '⚡ INTENSID.' : 'INTENSIDADE'}</button>
           <input type="range" class="st-range" min="0" max="2" step="0.02" value={selectedNode.modulateAmt ?? 0.35} oninput={(e) => patchNode({ modulateAmt: Number((e.currentTarget as HTMLInputElement).value) })} />
           <span class="st-mono" style="text-align:right;">{Math.round((selectedNode.modulateAmt ?? 0.35) * 100)}%</span>
         </div>
@@ -465,13 +481,23 @@
         </div>
       </div>
       <div class="insp-grid-2">
-        <div class="mq-param-row" style="grid-template-columns:46px 1fr 34px;">
-          <span class="st-mono" style="font-size:10px;">ESCALA</span>
+        <div class="mq-param-row" style="grid-template-columns:54px 1fr 34px;">
+          <button
+            type="button"
+            class="mq-param-lbl {nodeMods[scKey] ? 'is-mod' : ''}"
+            onclick={(e) => onOpenMod?.(e, scKey, `${selectedNode.name} · Escala`, selectedNode.id, scope, { min: 0.1, max: 3, step: 0.02, value: selectedNode.scale ?? 1 })}
+            title="Clique para modular Escala com Mãos/Boca ML, Áudio ou LFO"
+          >{nodeMods[scKey] ? '⚡ ESC.' : 'ESCALA'}</button>
           <input type="range" class="st-range" min="0.1" max="3" step="0.02" value={selectedNode.scale ?? 1} oninput={(e) => patchNode({ scale: Number((e.currentTarget as HTMLInputElement).value) })} />
           <span class="st-mono" style="font-size:10px; text-align:right;">{Math.round((selectedNode.scale ?? 1) * 100)}%</span>
         </div>
-        <div class="mq-param-row" style="grid-template-columns:46px 1fr 34px;">
-          <span class="st-mono" style="font-size:10px;">ROT</span>
+        <div class="mq-param-row" style="grid-template-columns:54px 1fr 34px;">
+          <button
+            type="button"
+            class="mq-param-lbl {nodeMods[rotKey] ? 'is-mod' : ''}"
+            onclick={(e) => onOpenMod?.(e, rotKey, `${selectedNode.name} · Rotação`, selectedNode.id, scope, { min: -180, max: 180, step: 1, value: selectedNode.rotation ?? 0 })}
+            title="Clique para modular Rotação com Mãos/Boca ML, Áudio ou LFO"
+          >{nodeMods[rotKey] ? '⚡ ROT' : 'ROT'}</button>
           <input type="range" class="st-range" min="-180" max="180" step="1" value={selectedNode.rotation ?? 0} oninput={(e) => patchNode({ rotation: Number((e.currentTarget as HTMLInputElement).value) })} />
           <span class="st-mono" style="font-size:10px; text-align:right;">{Math.round(selectedNode.rotation ?? 0)}°</span>
         </div>
@@ -663,7 +689,11 @@
           mlP2={selectedNode.mlP2}
           mlP3={selectedNode.mlP3}
           mlBoostLight={Boolean(selectedNode.mlBoostLight)}
+          nodeId={selectedNode.id}
+          {scope}
+          paramMods={selectedInfo?.paramMods || {}}
           onChange={(p) => patchNode(p)}
+          {onOpenMod}
         />
 
       {:else if subTab === 'code' && isGenerative}

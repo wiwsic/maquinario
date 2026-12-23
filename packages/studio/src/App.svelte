@@ -692,33 +692,88 @@
       >+ Camada ML</button>
     </div>
 
-    <!-- Machine Learning · Status dos Modelos & Sinais -->
-    <div style="border-top:1px solid var(--line); padding-top:8px; margin-top:4px; display:flex; flex-direction:column; gap:6px;">
-      <div class="mq-row" style="justify-content:space-between;">
-        <span class="st-mono" style="font-size:10px; color:var(--gold); text-transform:uppercase; letter-spacing:0.06em;">🧠 Machine Learning (Qualquer Camada)</span>
-        <button
-          type="button"
-          class="mq-btn mini {st?.visionML?.boostLight ? 'gold-active' : ''}"
-          onclick={() => send('visionMLSetBoost', !st?.visionML?.boostLight)}
-          title="Clarear a imagem antes da IA em palcos escuros"
-        >☀️ Auto-Luz {st?.visionML?.boostLight ? 'ON' : 'OFF'}</button>
+    <!-- Machine Learning · Sensor Câmera → Parâmetros & Status dos Modelos -->
+    <div style="border-top:1px solid var(--line); padding-top:8px; margin-top:4px; display:flex; flex-direction:column; gap:7px;">
+      <div class="mq-row" style="justify-content:space-between; flex-wrap:wrap; gap:4px;">
+        <span class="st-mono" style="font-size:10px; color:var(--gold); text-transform:uppercase; letter-spacing:0.06em;">
+          🧠 Sensor ML · Câmera → Parâmetros
+        </span>
+        <div class="mq-row" style="gap:4px;">
+          <button
+            type="button"
+            class="mq-btn mini {st?.visionML?.sensor?.monitorMode === 'all' ? 'purple-active' : ''}"
+            onclick={() => send('visionSensorMonitor', st?.visionML?.sensor?.monitorMode === 'all' ? 'off' : 'all')}
+            title="Liga todos os 8 medidores (Mãos, Boca, Pose, Corpo) para calibrar ao vivo"
+          >📡 {st?.visionML?.sensor?.monitorMode === 'all' ? 'Testando 8 Sinais' : 'Testar 8 Sinais'}</button>
+          <button
+            type="button"
+            class="mq-btn mini {st?.visionML?.boostLight ? 'gold-active' : ''}"
+            onclick={() => send('visionMLSetBoost', !st?.visionML?.boostLight)}
+            title="Clarear a imagem antes da IA em palcos escuros"
+          >☀️ Auto-Luz {st?.visionML?.boostLight ? 'ON' : 'OFF'}</button>
+        </div>
       </div>
-      <div class="mq-row" style="flex-wrap:wrap; gap:4px;">
+
+      <div class="mq-row" style="gap:4px;">
+        <select
+          class="mq-select"
+          style="flex:1;"
+          value={st?.visionML?.sensor?.deviceId || ''}
+          onchange={(e) => send('visionSensorStart', (e.currentTarget as HTMLSelectElement).value)}
+          title="Reusa a mesma câmera das camadas sem conflito, ou abre uma 2ª câmera só para gestos/rosto"
+        >
+          <option value="">Mesma Câmera do Palco (Zero Conflito)</option>
+          {#each st?.camera?.devices || [] as cam (cam.deviceId)}
+            <option value={cam.deviceId}>2ª Câmera Sensor: {cam.label}</option>
+          {/each}
+        </select>
+        {#if st?.visionML?.sensor?.active}
+          <button type="button" class="mq-btn mini" onclick={() => send('visionSensorStop')}>⏹ Parar</button>
+        {:else}
+          <button type="button" class="mq-btn mini primary" onclick={() => send('visionSensorStart', st?.visionML?.sensor?.deviceId || '')}>📷 Ligar Sensor</button>
+        {/if}
+        <button type="button" class="mq-btn mini" onclick={() => send('cameraRefreshDevices')} title="Atualizar câmeras">↻</button>
+      </div>
+
+      <div class="mq-row" style="flex-wrap:wrap; gap:4px; align-items:center;">
+        <span class="st-pill {st?.visionML?.sensor?.active ? 'ok' : ''}" style="font-size:9.5px; padding:2px 6px;">
+          {st?.visionML?.sensor?.active ? (st?.visionML?.sensor?.usingDedicated ? '● 2ª CÂMERA' : '● COMPARTILHADA') : '○ CÂMERA OFF'}
+        </span>
         {#each ['seg', 'pose', 'hand', 'coco', 'face'] as mk}
           {@const ms = st?.visionML?.models?.[mk] || 'idle'}
           <span class="st-pill {ms === 'ok' ? 'ok' : ''}" style="font-size:9.5px; padding:2px 6px;">
             {mk.toUpperCase()}: {ms === 'ok' ? '● ON' : ms === 'loading' ? '⏳' : ms === 'err' ? '✕' : '○'}
           </span>
         {/each}
+        {#if Object.values(st?.visionML?.models || {}).includes('err')}
+          <button type="button" class="mq-btn mini" onclick={() => send('visionMLRetryModels')}>↻ Tentar</button>
+        {/if}
       </div>
-      {#if st?.visionML?.active}
-        <div class="mq-row" style="gap:6px; font-size:10px;" title="Sinais ML ao vivo disponíveis no Click-to-Modulate">
-          <span class="st-mono st-muted">MOV {Math.round((st?.visionML?.signals?.ml_motion || 0) * 100)}%</span>
-          <span class="st-mono st-muted">CORPO {Math.round((st?.visionML?.signals?.ml_body || 0) * 100)}%</span>
-          <span class="st-mono st-muted">PINCH {Math.round((st?.visionML?.signals?.ml_pinch_l || 0) * 100)}%</span>
-          <span class="st-mono st-muted">BOCA {Math.round((st?.visionML?.signals?.ml_mouth || 0) * 100)}%</span>
-        </div>
-      {/if}
+
+      <!-- 8 Live ML Signal Meters -->
+      <div style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:4px;">
+        {#each [
+          ['ml_motion', 'MOV'],
+          ['ml_body', 'CORPO'],
+          ['ml_spread', 'BRAÇOS'],
+          ['ml_pinch_l', 'PINCH 1'],
+          ['ml_pinch_r', 'PINCH 2'],
+          ['ml_hand_dist', 'MÃOS'],
+          ['ml_mouth', 'BOCA'],
+          ['ml_blink', 'PISCAR'],
+        ] as [sigId, sigLbl]}
+          {@const pct = Math.round(Math.max(0, Math.min(1, st?.visionML?.signals?.[sigId] || 0)) * 100)}
+          <div style="background:var(--bg); border:1px solid var(--line); border-radius:4px; padding:3px 5px; display:flex; flex-direction:column; gap:2px;">
+            <div style="display:flex; justify-content:space-between; font-size:9px;" class="st-mono">
+              <span style="color:var(--muted);">{sigLbl}</span>
+              <span style="color:{pct > 5 ? 'var(--gold)' : 'var(--dim)'};">{pct}%</span>
+            </div>
+            <div style="height:3px; border-radius:2px; background:rgba(242,236,226,0.08); overflow:hidden;">
+              <div style="height:100%; width:{pct}%; background:var(--gold); transition:width 60ms linear;"></div>
+            </div>
+          </div>
+        {/each}
+      </div>
     </div>
 
     <a

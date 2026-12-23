@@ -40,14 +40,14 @@
   ];
 
   const ML_SOURCES = [
-    { id: 'ml_motion',    short: 'MOV',    label: 'Movimento Cam' },
-    { id: 'ml_body',      short: 'CORPO',  label: 'Presença Corpo' },
-    { id: 'ml_spread',    short: 'BRAÇOS', label: 'Abertura Pose' },
-    { id: 'ml_pinch_l',   short: 'PINCH1', label: 'Pinça Mão 1' },
-    { id: 'ml_pinch_r',   short: 'PINCH2', label: 'Pinça Mão 2' },
-    { id: 'ml_hand_dist', short: 'MÃOS',   label: 'Dist. 2 Mãos' },
-    { id: 'ml_mouth',     short: 'BOCA',   label: 'Boca / Grito' },
-    { id: 'ml_blink',     short: 'PISCAR', label: 'Piscada Olhos' },
+    { id: 'ml_motion',    short: 'MOV',    label: 'Movimento Cam', model: null },
+    { id: 'ml_body',      short: 'CORPO',  label: 'Presença Corpo', model: 'seg' },
+    { id: 'ml_spread',    short: 'BRAÇOS', label: 'Abertura Pose', model: 'pose' },
+    { id: 'ml_pinch_l',   short: 'PINCH1', label: 'Pinça Mão 1', model: 'hand' },
+    { id: 'ml_pinch_r',   short: 'PINCH2', label: 'Pinça Mão 2', model: 'hand' },
+    { id: 'ml_hand_dist', short: 'MÃOS',   label: 'Dist. 2 Mãos', model: 'hand' },
+    { id: 'ml_mouth',     short: 'BOCA',   label: 'Boca / Grito', model: 'face' },
+    { id: 'ml_blink',     short: 'PISCAR', label: 'Piscada Olhos', model: 'face' },
   ];
 
   const CURVES = [
@@ -131,6 +131,13 @@
 
   let isAudioSource = $derived(AUDIO_SOURCES.some((a) => a.id === curSource));
   let isLfoSource   = $derived(curSource.startsWith('lfo_'));
+  let isMlSource    = $derived(curSource.startsWith('ml_'));
+  let mlSensor      = $derived(st?.visionML?.sensor || { active: false, starting: false, status: 'off', deviceId: '', deviceLabel: 'Desligada', sharingStageCam: false, usingDedicated: false, monitorMode: 'off' });
+  let mlModels      = $derived<Record<string, string>>(st?.visionML?.models || {});
+  let mlSignals     = $derived<Record<string, number>>(st?.visionML?.signals || {});
+  let camDevices    = $derived<any[]>(st?.camera?.devices || []);
+  let curMlSpec     = $derived(ML_SOURCES.find((m) => m.id === curSource) || null);
+  let curMlModelSt  = $derived(curMlSpec?.model ? (mlModels[curMlSpec.model] || 'idle') : 'cv');
 
   // Parameter real physical bounds
   let pMin  = $derived(paramMeta && Number.isFinite(paramMeta.min) ? paramMeta.min : 0);
@@ -363,11 +370,82 @@
         {/each}
       </div>
     {:else}
+      <!-- Unified Sensor Camera Control Bar (reuses stage camera OR picks a 2nd dedicated cam!) -->
+      <div class="ml-sensor-bar {mlSensor.active ? 'is-live' : ''}">
+        <div class="ml-sensor-top">
+          <div class="ml-sensor-status">
+            <span class="st-mono" style="font-size:10.5px; color:{mlSensor.active ? 'var(--blue)' : 'var(--red)'}; font-weight:700;">
+              {mlSensor.active
+                ? (mlSensor.usingDedicated ? '● 2ª Câmera Sensor' : '● Sensor ML (Compartilhada)')
+                : (mlSensor.starting ? '⏳ Abrindo Câmera…' : '○ Câmera Sensor OFF')}
+            </span>
+            {#if curMlSpec}
+              <span class="ml-model-pill {curMlModelSt === 'ok' || curMlModelSt === 'cv' ? 'ok' : curMlModelSt === 'err' ? 'err' : ''}">
+                {#if curMlModelSt === 'cv'}
+                  CV 60fps · ● Instantâneo
+                {:else if curMlModelSt === 'ok'}
+                  {curMlSpec.model?.toUpperCase()}: ● Pronto
+                {:else if curMlModelSt === 'loading'}
+                  {curMlSpec.model?.toUpperCase()}: ⏳ Baixando…
+                {:else if curMlModelSt === 'err'}
+                  {curMlSpec.model?.toUpperCase()}: ✕ Erro rede
+                {:else}
+                  {curMlSpec.model?.toUpperCase()}: ○ Sob demanda
+                {/if}
+              </span>
+            {/if}
+          </div>
+          <div class="ml-sensor-btns">
+            {#if curMlModelSt === 'err'}
+              <button type="button" class="st-btn mini-x" onclick={() => stageBridge.send('visionMLRetryModels')}>↻ Tentar</button>
+            {/if}
+            <button
+              type="button"
+              class="st-btn mini-x {st?.visionML?.boostLight ? 'primary' : ''}"
+              onclick={() => stageBridge.send('visionMLSetBoost', !st?.visionML?.boostLight)}
+              title="Clareia a câmera antes da IA em palcos escuros"
+            >☀️ Luz</button>
+            {#if !mlSensor.active}
+              <button type="button" class="st-btn primary mini-x" onclick={() => stageBridge.send('visionSensorStart', mlSensor.deviceId || '')}>
+                📷 Ligar Câmera
+              </button>
+            {:else}
+              <button type="button" class="st-btn mini-x" onclick={() => stageBridge.send('visionSensorStop')}>⏹</button>
+            {/if}
+          </div>
+        </div>
+        <div class="ml-sensor-camrow">
+          <select
+            class="ml-cam-select"
+            value={mlSensor.deviceId || ''}
+            onchange={(e) => stageBridge.send('visionSensorStart', (e.currentTarget as HTMLSelectElement).value)}
+            title="Usa a mesma câmera das camadas sem conflito, ou uma 2ª webcam dedicada só para gestos/rosto"
+          >
+            <option value="">Mesma Câmera do Palco (Zero Conflito)</option>
+            {#each camDevices as cam (cam.deviceId)}
+              <option value={cam.deviceId}>2ª Câmera Sensor: {cam.label}</option>
+            {/each}
+          </select>
+          <button
+            type="button"
+            class="st-btn mini-x"
+            onclick={() => stageBridge.send('cameraRefreshDevices')}
+            title="Atualizar lista de câmeras"
+          >↻</button>
+        </div>
+      </div>
+
       <div class="mod-chip-grid cols-4">
         {#each ML_SOURCES as s (s.id)}
-          <button type="button" class="mod-chip {curSource === s.id ? 'active' : ''}" onclick={() => selectSource(s.id)}>
-            <span class="mc-tag">{s.short}</span>
+          {@const sigV = Math.max(0, Math.min(1, mlSignals[s.id] || 0))}
+          {@const mSt = s.model ? (mlModels[s.model] || 'idle') : 'cv'}
+          <button type="button" class="mod-chip ml-sig-chip {curSource === s.id ? 'active' : ''}" onclick={() => selectSource(s.id)}>
+            <div class="mc-top-row">
+              <span class="mc-tag">{s.short}</span>
+              <span class="mc-mtag {mSt === 'ok' || mSt === 'cv' ? 'ok' : ''}">{s.model ? s.model.toUpperCase() : 'CV'}</span>
+            </div>
             <span>{s.label}</span>
+            <div class="mc-bar"><div class="mc-bar-fill" style="width:{Math.round(sigV * 100)}%;"></div></div>
           </button>
         {/each}
       </div>
@@ -389,7 +467,7 @@
           </div>
           <svg class="scope-svg" viewBox="0 0 360 68" preserveAspectRatio="none" aria-hidden="true">
             <line x1="0" y1="34" x2="360" y2="34" stroke="rgba(242,236,226,0.08)" stroke-width="1" />
-            {#if (isAudio || isMl) && curFloor > 0.005}
+            {#if (isAudioSource || isMlSource) && curFloor > 0.005}
               <line x1="0" y1={floorY} x2="360" y2={floorY} stroke="rgba(217,98,76,0.75)" stroke-width="1" stroke-dasharray="4 3" />
             {/if}
             <polyline points={rawPath} fill="none" stroke="rgba(120,156,245,0.55)" stroke-width="1.3" />
@@ -1068,4 +1146,104 @@
     border-top: 1px solid var(--line);
   }
   .mini-x { padding: 3px 8px; }
+
+  .ml-sensor-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 7px 9px;
+    border-radius: 6px;
+    background: rgba(217, 98, 76, 0.09);
+    border: 1px solid rgba(217, 98, 76, 0.35);
+  }
+  .ml-sensor-bar.is-live {
+    background: rgba(120, 156, 245, 0.08);
+    border-color: rgba(120, 156, 245, 0.35);
+  }
+  .ml-sensor-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .ml-sensor-status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .ml-sensor-btns {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .ml-sensor-camrow {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .ml-cam-select {
+    flex: 1;
+    height: 24px;
+    background: var(--bg);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    font-size: 10.5px;
+    padding: 0 7px;
+    outline: none;
+  }
+  .ml-cam-select:focus { border-color: var(--gold); }
+  .ml-model-pill {
+    font-family: var(--mono);
+    font-size: 9px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: rgba(242, 236, 226, 0.07);
+    color: var(--muted);
+  }
+  .ml-model-pill.ok {
+    background: rgba(223, 176, 106, 0.16);
+    color: var(--gold);
+  }
+  .ml-model-pill.err {
+    background: rgba(217, 98, 76, 0.2);
+    color: var(--red);
+  }
+  .ml-sig-chip {
+    position: relative;
+    padding-bottom: 8px;
+  }
+  .mc-top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    gap: 4px;
+  }
+  .mc-mtag {
+    font-family: var(--mono);
+    font-size: 8.5px;
+    color: var(--dim);
+    padding: 0 4px;
+    border-radius: 3px;
+    background: rgba(242, 236, 226, 0.05);
+  }
+  .mc-mtag.ok { color: var(--gold); }
+  .mc-bar {
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    bottom: 3px;
+    height: 2.5px;
+    border-radius: 2px;
+    background: rgba(242, 236, 226, 0.1);
+    overflow: hidden;
+  }
+  .mc-bar-fill {
+    height: 100%;
+    background: var(--gold);
+    transition: width 60ms linear;
+  }
 </style>
