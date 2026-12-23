@@ -19,6 +19,7 @@ export const CURATED_SHOW_COLLECTIONS = {
   "curadoria-p5": "Curadoria p5",
   "curadoria-shaders": "Shaders Planos",
   "physarium-v2": "PHYSARIUM-v2",
+  "td-pointclouds": "TD Point Clouds 3D",
 }
 
 function canUseHttpApi() {

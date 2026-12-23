@@ -30,6 +30,7 @@
     { id: 'curadoria-hydra', label: 'Curadoria Hydra' },
     { id: 'curadoria-p5', label: 'Curadoria p5' },
     { id: 'curadoria-shaders', label: 'Shaders Planos' },
+    { id: 'td-pointclouds', label: 'TD Point Clouds 3D' },
     { id: 'physarium-v2', label: 'PHYSARIUM-v2' },
     { id: 'base', label: 'Base' },
   ];
@@ -77,6 +78,7 @@
     if (tags.includes('curadoria-hydra')) return 'Curadoria Hydra';
     if (tags.includes('curadoria-p5')) return 'Curadoria p5';
     if (tags.includes('curadoria-shaders')) return 'Shaders Planos';
+    if (tags.includes('td-pointclouds')) return 'TD 3D';
     if (tags.includes('physarium-v2')) return 'PHYSARIUM-v2';
     return 'Base';
   }

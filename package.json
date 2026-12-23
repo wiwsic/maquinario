@@ -1,6 +1,6 @@
 {
   "name": "maquinario",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "description": "Maquinário — Estação Visual Modular open-source (Dual-Engine A/B · 16-bit HDR GPU · Hydra · p5.js · Three.js · Physarum · 42 Post-FX · Electron + Rust)",
   "private": true,
   "type": "module",

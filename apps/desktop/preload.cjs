@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld("maquinarioDesktop", {
   setProjectorBounds: (opts) => ipcRenderer.invoke("desktop:setProjectorBounds", opts),
   closeProjector: () => ipcRenderer.invoke("desktop:closeProjector"),
   openUserDataDir: () => ipcRenderer.invoke("desktop:openUserDataDir"),
+  openMediaDir: () => ipcRenderer.invoke("desktop:openMediaDir"),
+  pickMediaFolder: () => ipcRenderer.invoke("desktop:pickMediaFolder"),
 
   // Native Rust addon bridge (MIDI hot-plug, OSC, Ableton Link, Spout/Syphon)
   nativeGetStatus: () => ipcRenderer.invoke("native:getStatus"),

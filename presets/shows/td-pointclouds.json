@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "td-pointclouds",
+  "name": "TD Point Clouds 3D",
+  "updatedAt": "2026-12-23T03:16:00.000Z",
+  "config": {
+    "hydraScale": 0.75,
+    "crossfadeMs": 320,
+    "bpm": 120,
+    "manualSaveOnly": true
+  },
+  "tracks": [
+    {
+      "sceneId": "td-01-lidar-valley",
+      "name": "01 · TD PAISAGEM LIDAR INFINITA",
+      "type": "three",
+      "sketch": "TD_01_LIDAR_VALLEY",
+      "fx": "none",
+      "tags": ["three", "td-pointclouds", "3d"]
+    },
+    {
+      "sceneId": "td-02-curl-nebula",
+      "name": "02 · TD NEBULOSA CURL 3D",
+      "type": "three",
+      "sketch": "TD_02_CURL_NEBULA",
+      "fx": "none",
+      "tags": ["three", "td-pointclouds", "3d"]
+    },
+    {
+      "sceneId": "td-03-topo-dunes",
+      "name": "03 · TD DUNAS TOPOGRÁFICAS",
+      "type": "three",
+      "sketch": "TD_03_TOPO_DUNES",
+      "fx": "none",
+      "tags": ["three", "td-pointclouds", "3d"]
+    },
+    {
+      "sceneId": "td-04-hyperspace-tunnel",
+      "name": "04 · TD TÚNEL HIPERESPAÇO",
+      "type": "three",
+      "sketch": "TD_04_HYPERSPACE_TUNNEL",
+      "fx": "none",
+      "tags": ["three", "td-pointclouds", "3d"]
+    },
+    {
+      "sceneId": "td-05-brutalist-city",
+      "name": "05 · TD CIDADE BRUTALISTA LIDAR",
+      "type": "three",
+      "sketch": "TD_05_BRUTALIST_CITY",
+      "fx": "none",
+      "tags": ["three", "td-pointclouds", "3d"]
+    },
+    {
+      "sceneId": "td-06-attractor-monolith",
+      "name": "06 · TD ESCULTURA ORGÂNICA 3D",
+      "type": "three",
+      "sketch": "TD_06_ATTRACTOR_MONOLITH",
+      "fx": "none",
+      "tags": ["three", "td-pointclouds", "3d"]
+    }
+  ]
+}

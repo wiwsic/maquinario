@@ -27,6 +27,7 @@
   const COLLECTION_FILTERS = [
     { id: 'all', label: 'TODAS COLEÇÕES' },
     { id: 'saved', label: '★ MINHAS SALVAS' },
+    { id: 'td-pointclouds', label: 'TD Point Clouds 3D' },
     { id: 'physarium-v2', label: 'PHYSARIUM-v2' },
     { id: 'acervo-wiw', label: 'ACERVO WIW' },
     { id: 'curadoria-hydra', label: 'CURADORIA HYDRA' },
@@ -57,6 +58,7 @@
 
   function collectionBadge(sc: any): string {
     const tags: string[] = Array.isArray(sc.tags) ? sc.tags : [];
+    if (tags.includes('td-pointclouds')) return 'TD 3D';
     if (tags.includes('physarium-v2')) return 'PHYSARIUM-v2';
     if (tags.includes('acervo-wiw')) return 'ACERVO WIW';
     if (tags.includes('curadoria-hydra')) return 'HYDRA CUR.';

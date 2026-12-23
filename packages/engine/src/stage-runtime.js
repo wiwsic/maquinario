@@ -110,9 +110,23 @@ export async function mountMaquinarioStage({
   let autoAdvanceSeq = 0
 
   // ─── Media Assets & Cameras ───────────────────────────────────────────────
-  let mediaAssets = { images: [], videos: [] }
+  let mediaAssets = { images: [], videos: [], mediaFolders: [], userDataMedia: "" }
   let cameraDevices = []
   let activeCameraDeviceId = ""
+
+  function normalizeAssetEntry(item, fallbackKind) {
+    if (item && typeof item === "object" && item.src) {
+      const name = String(item.name || decodeURIComponent(String(item.src).split("/").pop() || "midia"))
+      const kind = item.kind || (fallbackKind === "video" ? "video" : /\.gif$/i.test(name) ? "gif" : "image")
+      return { name, src: String(item.src), kind }
+    }
+    const src = String(item || "")
+    const rawLast = src.split("/").pop() || "midia"
+    let name = rawLast
+    try { name = decodeURIComponent(rawLast) } catch {}
+    const kind = fallbackKind === "video" ? "video" : /\.gif$/i.test(name) ? "gif" : "image"
+    return { name, src, kind }
+  }
 
   async function refreshMediaAssets() {
     try {
@@ -120,8 +134,10 @@ export async function mountMaquinarioStage({
       if (r.ok) {
         const data = await r.json()
         mediaAssets = {
-          images: Array.isArray(data.images) ? data.images : [],
-          videos: Array.isArray(data.videos) ? data.videos : [],
+          images: Array.isArray(data.images) ? data.images.map(x => normalizeAssetEntry(x, "image")) : [],
+          videos: Array.isArray(data.videos) ? data.videos.map(x => normalizeAssetEntry(x, "video")) : [],
+          mediaFolders: Array.isArray(data.mediaFolders) ? data.mediaFolders : [],
+          userDataMedia: typeof data.userDataMedia === "string" ? data.userDataMedia : "",
         }
         emitState(true)
       }

@@ -24,7 +24,88 @@ const SAFE_ID_RE = /^[a-z0-9][a-z0-9_-]{0,80}$/i
 const SAFE_FILE_RE = /^[a-z0-9][a-z0-9_.-]{0,95}\.json$/i
 const MAX_JSON_BYTES = 16 * 1024 * 1024
 const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"])
-const VIDEO_EXTS = new Set([".mp4", ".webm", ".mov"])
+const VIDEO_EXTS = new Set([".mp4", ".webm", ".mov", ".mkv", ".m4v"])
+const SKIP_SCAN_DIRS = new Set(["node_modules", ".git", ".cache", "dist", "release", "target"])
+
+async function readUserConfig(userData) {
+  const cfgPath = join(userData.root, "config.json")
+  try {
+    const parsed = JSON.parse(await readFile(cfgPath, "utf8"))
+    const rawFolders = Array.isArray(parsed?.mediaFolders) ? parsed.mediaFolders : []
+    const seen = new Set()
+    const mediaFolders = []
+    for (const f of rawFolders) {
+      const abs = resolve(String(f || "").trim())
+      if (abs && !seen.has(abs)) {
+        seen.add(abs)
+        mediaFolders.push(abs)
+      }
+    }
+    return { mediaFolders }
+  } catch {
+    return { mediaFolders: [] }
+  }
+}
+
+async function writeUserConfig(userData, cfg) {
+  const cfgPath = join(userData.root, "config.json")
+  const out = {
+    mediaFolders: Array.isArray(cfg?.mediaFolders) ? cfg.mediaFolders : [],
+    updatedAt: new Date().toISOString(),
+  }
+  await writeFile(cfgPath, JSON.stringify(out, null, 2) + "\n", "utf8")
+  return out
+}
+
+function getEffectiveMediaFolders(cfg) {
+  const envDirs = String(process.env.MAQUINARIO_MEDIA_DIRS || "")
+    .split(process.platform === "win32" ? ";" : ":")
+    .map(s => s.trim())
+    .filter(Boolean)
+    .map(s => resolve(s))
+  const seen = new Set()
+  const all = []
+  for (const d of [...(cfg.mediaFolders || []), ...envDirs]) {
+    if (!seen.has(d)) {
+      seen.add(d)
+      all.push(d)
+    }
+  }
+  return all
+}
+
+async function scanMediaDirRecursive(rootDir, urlPrefix, maxDepth = 4) {
+  const images = []
+  const videos = []
+  async function walk(curDir, relParts, depth) {
+    if (depth > maxDepth) return
+    let entries
+    try {
+      entries = await readdir(curDir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name))
+    for (const ent of entries) {
+      if (!ent.name || ent.name.startsWith(".")) continue
+      if (ent.isDirectory()) {
+        if (SKIP_SCAN_DIRS.has(ent.name)) continue
+        await walk(join(curDir, ent.name), [...relParts, ent.name], depth + 1)
+      } else if (ent.isFile()) {
+        const ext = extname(ent.name).toLowerCase()
+        const isImg = IMAGE_EXTS.has(ext)
+        const isVid = VIDEO_EXTS.has(ext)
+        if (!isImg && !isVid) continue
+        const encodedRel = [...relParts, ent.name].map(encodeURIComponent).join("/")
+        const url = `${urlPrefix}/${encodedRel}`
+        if (isImg) images.push(url)
+        else videos.push(url)
+      }
+    }
+  }
+  await walk(rootDir, [], 0)
+  return { images, videos }
+}
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -413,21 +494,89 @@ export async function startMaquinarioServer({
         return
       }
 
-      // Auto-descoberta de mídias do UserData + shows + scenes
+      // Mapear pastas externas de Acervo (persistido em UserData/config.json)
+      if (p === "/api/media-folders" && req.method === "GET") {
+        const cfg = await readUserConfig(userData)
+        const folders = getEffectiveMediaFolders(cfg)
+        sendJson(res, 200, { ok: true, userDataMedia: userData.media, folders, savedFolders: cfg.mediaFolders })
+        return
+      }
+      if (p === "/api/media-folders" && req.method === "POST") {
+        try {
+          const body = await readBody(req)
+          const cfg = await readUserConfig(userData)
+          const action = String(body?.action || "add")
+          const rawPaths = Array.isArray(body?.paths)
+            ? body.paths
+            : body?.path
+              ? [body.path]
+              : []
+          if (action === "remove") {
+            const toRemove = new Set(rawPaths.map(s => resolve(String(s || "").trim())))
+            cfg.mediaFolders = cfg.mediaFolders.filter(f => !toRemove.has(resolve(f)))
+            await writeUserConfig(userData, cfg)
+            sendJson(res, 200, { ok: true, folders: getEffectiveMediaFolders(cfg) })
+            return
+          }
+          const added = []
+          for (const rp of rawPaths) {
+            const abs = resolve(String(rp || "").trim())
+            if (!abs) continue
+            const st = await stat(abs).catch(() => null)
+            if (!st || !st.isDirectory()) {
+              sendJson(res, 400, { ok: false, error: `Pasta não encontrada: ${abs}` })
+              return
+            }
+            if (!cfg.mediaFolders.includes(abs)) {
+              cfg.mediaFolders.push(abs)
+              added.push(abs)
+            }
+          }
+          await writeUserConfig(userData, cfg)
+          sendJson(res, 200, { ok: true, added, folders: getEffectiveMediaFolders(cfg) })
+        } catch (err) {
+          sendJson(res, 400, { ok: false, error: err.message })
+        }
+        return
+      }
+
+      // Auto-descoberta recursiva de mídias do UserData + Pastas Externas Mapeadas + shows + scenes
       if (p === "/api/assets" && req.method === "GET") {
         await mkdir(userData.media, { recursive: true })
-        const mediaEntries = (await readdir(userData.media)).filter(f => !f.startsWith(".")).sort((a, b) => a.localeCompare(b))
-        const images = mediaEntries
-          .filter(f => IMAGE_EXTS.has(extname(f).toLowerCase()))
-          .map(f => `/userdata/media/${encodeURIComponent(f)}`)
-        const videos = mediaEntries
-          .filter(f => VIDEO_EXTS.has(extname(f).toLowerCase()))
-          .map(f => `/userdata/media/${encodeURIComponent(f)}`)
+        const cfg = await readUserConfig(userData)
+        const folders = getEffectiveMediaFolders(cfg)
+
+        const own = await scanMediaDirRecursive(userData.media, "/userdata/media", 4)
+        const images = [...own.images]
+        const videos = [...own.videos]
+        const folderStats = []
+
+        for (let i = 0; i < folders.length; i++) {
+          const dir = folders[i]
+          const found = await scanMediaDirRecursive(dir, `/ext-media/${i}`, 4)
+          images.push(...found.images)
+          videos.push(...found.videos)
+          folderStats.push({
+            index: i,
+            path: dir,
+            name: basename(dir) || dir,
+            count: found.images.length + found.videos.length,
+          })
+        }
+
         const shows = (await readdir(userData.shows).catch(() => []))
           .filter(f => f.endsWith(".json")).map(f => f.replace(/\.json$/i, "")).sort()
         const scenes = (await readdir(userData.scenes).catch(() => []))
           .filter(f => f.endsWith(".json")).map(f => f.replace(/\.json$/i, "")).sort()
-        sendJson(res, 200, { ok: true, images, videos, shows, scenes })
+        sendJson(res, 200, {
+          ok: true,
+          images,
+          videos,
+          shows,
+          scenes,
+          userDataMedia: userData.media,
+          mediaFolders: folderStats,
+        })
         return
       }
 
@@ -453,6 +602,35 @@ export async function startMaquinarioServer({
       if (p.startsWith("/userdata/media/")) {
         const abs = safeResolve(userData.media, p.slice("/userdata/media/".length))
         if (abs && (await serveStaticFile(req, res, abs))) return
+      }
+
+      // External mapped media folders (/ext-media/<idx>/<relPath>)
+      if (p.startsWith("/ext-media/")) {
+        const rest = p.slice("/ext-media/".length)
+        const slash = rest.indexOf("/")
+        if (slash > 0) {
+          const idx = Number(rest.slice(0, slash))
+          const rel = rest.slice(slash + 1)
+          const cfg = await readUserConfig(userData)
+          const folders = getEffectiveMediaFolders(cfg)
+          if (Number.isInteger(idx) && idx >= 0 && idx < folders.length) {
+            const abs = safeResolve(folders[idx], rel)
+            if (abs && (await serveStaticFile(req, res, abs))) return
+          }
+        }
+      }
+
+      // Legacy compatibility: resolve /images/<file> & /videos/<file> across UserData & mapped folders
+      if (p.startsWith("/images/") || p.startsWith("/videos/")) {
+        const rel = p.replace(/^\/(images|videos)\//, "")
+        const direct = safeResolve(userData.media, rel)
+        if (direct && (await serveStaticFile(req, res, direct))) return
+        const cfg = await readUserConfig(userData)
+        const folders = getEffectiveMediaFolders(cfg)
+        for (const dir of folders) {
+          const cand = safeResolve(dir, rel)
+          if (cand && (await serveStaticFile(req, res, cand))) return
+        }
       }
 
       // Built static apps (/console/*, /stage/*)

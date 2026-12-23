@@ -56,26 +56,54 @@ mat2 pcRot2(float a) {
   return mat2(c, -s, s, c);
 }
 
-vec3 computePointPos(vec2 uv, float luma, vec3 rnd, float aspect, float depthScale, float curveAmt, float curlAmt, float t, float yaw, float pitch) {
-  // Base 3D plane centered at origin
-  vec3 p = vec3((uv.x - 0.5) * 2.0 * aspect, (uv.y - 0.5) * 2.0, (luma - 0.35) * depthScale);
+vec3 computePointPos(vec2 uv, float luma, vec3 rnd, float aspect, float depthScale, float topoMode, float flySpeed, float curveAmt, float curlAmt, float t, float yaw, float pitch) {
+  // 0: Classic 2.5D Sculptural Relief
+  vec3 pRelief = vec3((uv.x - 0.5) * 2.2 * aspect, (uv.y - 0.5) * 2.2, (luma - 0.35) * depthScale);
 
-  // Optional 3D cylindrical/spherical holographic wrap
+  // 1: Immersive 3D TouchDesigner Flying Landscape / Terrain Valley
+  float scrollY = fract(uv.y + t * flySpeed * 0.12);
+  float wx = (uv.x - 0.5) * 4.4 * aspect;
+  float wz = (scrollY - 0.5) * 5.2;
+  // Combine live scene luma with multi-octave topographic ridges + subtle central canyon
+  float valley = smoothstep(0.0, 1.3, abs(wx) * 0.42) * 0.45;
+  float ridge = sin(wx * 1.4 + t * 0.25) * cos(wz * 1.2) * 0.18 + sin(wx * 3.1 - wz * 2.4) * 0.08;
+  float wy = -0.82 + (luma * 1.15 + valley + ridge) * max(0.25, depthScale * 0.72);
+  vec3 pLandscape = vec3(wx, wy, wz);
+
+  // 2: Infinite 3D Hyperspace Point-Cloud Tunnel
+  float angT = uv.x * 6.2831853;
+  float tunZ = (scrollY - 0.5) * 6.0;
+  float radT = 1.45 - luma * depthScale * 0.48 + sin(angT * 4.0 + tunZ * 1.3) * 0.12;
+  vec3 pTunnel = vec3(cos(angT) * radT, sin(angT) * radT, tunZ);
+
+  // 3: 3D Holographic Sphere / Planet
+  float angX = (uv.x - 0.5) * 6.2831853;
+  float angY = (uv.y - 0.5) * 3.14159265;
+  float rSph = 1.12 + (luma - 0.3) * depthScale * 0.55;
+  vec3 pSphere = vec3(
+    sin(angX) * cos(angY) * rSph,
+    sin(angY) * rSph,
+    cos(angX) * cos(angY) * rSph
+  );
+
+  // Smooth morph between all 4 3D topologies
+  vec3 p;
+  if (topoMode < 1.0) {
+    p = mix(pRelief, pLandscape, clamp(topoMode, 0.0, 1.0));
+  } else if (topoMode < 2.0) {
+    p = mix(pLandscape, pTunnel, clamp(topoMode - 1.0, 0.0, 1.0));
+  } else {
+    p = mix(pTunnel, pSphere, clamp(topoMode - 2.0, 0.0, 1.0));
+  }
+
+  // Extra spherical curve blend if user dials curveAmt
   if (curveAmt > 0.001) {
-    float angX = (uv.x - 0.5) * 3.14159265 * 1.45 * curveAmt;
-    float angY = (uv.y - 0.5) * 3.14159265 * 0.85 * curveAmt;
-    float r = 1.15 + (luma - 0.35) * depthScale * 0.55;
-    vec3 curved = vec3(
-      sin(angX) * cos(angY) * r * aspect * 0.78,
-      sin(angY) * r * 1.18,
-      (cos(angX) * cos(angY) - 0.65) * r
-    );
-    p = mix(p, curved, clamp(curveAmt, 0.0, 1.0));
+    p = mix(p, pSphere, clamp(curveAmt, 0.0, 1.0));
   }
 
   // TouchDesigner-style 3D curl turbulence
   if (curlAmt > 0.001) {
-    vec3 n = pcCurl(p * 1.65 + rnd * 0.45, t);
+    vec3 n = pcCurl(p * 1.25 + rnd * 0.45, t);
     p += n * curlAmt * (0.28 + 0.72 * luma);
   }
 
@@ -105,6 +133,8 @@ uniform float uAutoOrbit;
 uniform float uZoom;
 uniform float uCurl;
 uniform float uCurve;
+uniform float uTopoMode;
+uniform float uFlySpeed;
 uniform float uInvert;
 uniform float uScanAmt;
 
@@ -144,7 +174,7 @@ void main() {
   float activeYaw = uYaw + sin(uTime * 0.45 * uAutoOrbit) * 0.62 * min(1.0, uAutoOrbit) + uTime * 0.16 * max(0.0, uAutoOrbit - 0.6);
   float activePitch = uPitch + cos(uTime * 0.31 * uAutoOrbit) * 0.18 * min(1.0, uAutoOrbit);
 
-  vec3 pos = computePointPos(aGridUv, lum, aRand, aspect, uDepth, uCurve, uCurl, uTime, activeYaw, activePitch);
+  vec3 pos = computePointPos(aGridUv, lum, aRand, aspect, uDepth, uTopoMode, uFlySpeed, uCurve, uCurl, uTime, activeYaw, activePitch);
 
   // Perspective camera positioned at (0, 0, camZ)
   float camZ = max(0.9, 3.85 - uZoom * 0.92);
@@ -255,6 +285,8 @@ uniform float uAutoOrbit;
 uniform float uZoom;
 uniform float uCurl;
 uniform float uCurve;
+uniform float uTopoMode;
+uniform float uFlySpeed;
 uniform float uInvert;
 uniform float uLines;
 
@@ -287,7 +319,7 @@ void main() {
   float activeYaw = uYaw + sin(uTime * 0.45 * uAutoOrbit) * 0.62 * min(1.0, uAutoOrbit) + uTime * 0.16 * max(0.0, uAutoOrbit - 0.6);
   float activePitch = uPitch + cos(uTime * 0.31 * uAutoOrbit) * 0.18 * min(1.0, uAutoOrbit);
 
-  vec3 pos = computePointPos(aGridUv, lumA, aRand, aspect, uDepth, uCurve, uCurl, uTime, activeYaw, activePitch);
+  vec3 pos = computePointPos(aGridUv, lumA, aRand, aspect, uDepth, uTopoMode, uFlySpeed, uCurve, uCurl, uTime, activeYaw, activePitch);
   float camZ = max(0.9, 3.85 - uZoom * 0.92);
   vec3 viewPos = pos - vec3(0.0, 0.0, camZ);
   float dist = max(0.25, -viewPos.z);
@@ -436,12 +468,14 @@ export function createPointCloudTdPass(keyPrefix = "fx") {
     uPointSize: { value: 4.8 },
     uDensity: { value: 0.78 },
     uThreshold: { value: 0.06 },
-    uYaw: { value: 0.28 },
-    uPitch: { value: 0.22 },
-    uAutoOrbit: { value: 0.28 },
-    uZoom: { value: 1.85 },
+    uYaw: { value: 0.14 },
+    uPitch: { value: 0.26 },
+    uAutoOrbit: { value: 0.25 },
+    uZoom: { value: 1.95 },
     uCurl: { value: 0.18 },
     uCurve: { value: 0.0 },
+    uTopoMode: { value: 1.0 },
+    uFlySpeed: { value: 0.65 },
     uShape: { value: 0.0 },
     uColorMode: { value: 0.35 },
     uLines: { value: 0.25 },
@@ -502,6 +536,8 @@ export function createPointCloudTdPass(keyPrefix = "fx") {
   function getParamDefs() {
     const u = sharedUniforms
     return [
+      { key: `${keyPrefix}:pointcloud-td:topoMode`,  displayLabel: "AMBIENTE (REL/PAIS/TUN/ESF)", object: u.uTopoMode, property: "value", lo: 0.0, hi: 3.0, step: 0.05 },
+      { key: `${keyPrefix}:pointcloud-td:flySpeed`,  displayLabel: "VELOCIDADE VOO 3D",  object: u.uFlySpeed,  property: "value", lo: 0.0,   hi: 2.5,  step: 0.05 },
       { key: `${keyPrefix}:pointcloud-td:depth`,     displayLabel: "PROFUNDIDADE Z",     object: u.uDepth,     property: "value", lo: 0.0,   hi: 3.5,  step: 0.05 },
       { key: `${keyPrefix}:pointcloud-td:pointSize`, displayLabel: "TAMANHO PONTO",      object: u.uPointSize, property: "value", lo: 1.0,   hi: 16.0, step: 0.2 },
       { key: `${keyPrefix}:pointcloud-td:density`,   displayLabel: "DENSIDADE NUVEM",    object: u.uDensity,   property: "value", lo: 0.25,  hi: 1.0,  step: 0.05 },

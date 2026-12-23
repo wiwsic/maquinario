@@ -73,10 +73,10 @@ await test("Catálogo Post-FX (35 curados + 6 clássicos + Point Cloud TD = 43 o
   assert.equal(COLOR_FILTER_OPTIONS.length, 10)
 
   const runner = createPostFxRunner({ halfFloat: false, keyPrefix: "fx" })
-  // Point Cloud TD exposes 16 parameters + 3-color palette
+  // Point Cloud TD exposes 18 parameters (including 3D topoMode & flySpeed) + 3-color palette
   runner.stack.replaceSelected("pointcloud-td")
   const pcParams = runner.getParamsList("pointcloud-td")
-  assert.equal(pcParams.length, 16)
+  assert.equal(pcParams.length, 18)
   runner.setColor("pointcloud-td", "fg", "#78d5ff")
   runner.setColor("pointcloud-td", "accent", "#ffb347")
   assert.equal(runner.getColors("pointcloud-td").fg, "#78d5ff")

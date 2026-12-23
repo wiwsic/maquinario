@@ -1340,6 +1340,7 @@
         onchange={(e) => send('loadShow', (e.currentTarget as HTMLSelectElement).value)}
       >
         <optgroup label="Coleções Open-Source">
+          <option value="td-pointclouds">TD Point Clouds 3D (6 paisagens)</option>
           <option value="physarium-v2">PHYSARIUM-v2 (10 ecossistemas)</option>
           <option value="curadoria-hydra">Curadoria Hydra (6 modulação)</option>
           <option value="curadoria-p5">Curadoria p5.js (OpenProcessing)</option>

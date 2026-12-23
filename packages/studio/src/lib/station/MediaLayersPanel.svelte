@@ -137,6 +137,69 @@
 
   let assetImages = $derived(layersState?.assets?.images || st?.media?.assets?.images || []);
   let assetVideos = $derived(layersState?.assets?.videos || st?.media?.assets?.videos || []);
+  let mediaFolders = $derived(st?.media?.assets?.mediaFolders || st?.mediaAssets?.mediaFolders || []);
+  let userDataMediaDir = $derived(st?.media?.assets?.userDataMedia || st?.mediaAssets?.userDataMedia || '');
+  let showFolderPathBox = $state(false);
+  let folderPathDraft = $state('');
+  let folderBusy = $state(false);
+
+  async function mapMediaFolders(paths: string[]) {
+    if (!paths.length) return;
+    folderBusy = true;
+    try {
+      const r = await fetch('/api/media-folders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'add', paths }),
+      });
+      const data = await r.json();
+      if (data?.ok) {
+        stageBridge.send('mediaRefreshAssets');
+        stageBridge.notify(`PASTA MAPEADA NO ACERVO (${paths.length})`, 'blue');
+        folderPathDraft = '';
+        showFolderPathBox = false;
+      } else {
+        stageBridge.notify(data?.error || 'PASTA NÃO ENCONTRADA', 'red');
+      }
+    } catch (err: any) {
+      stageBridge.notify(`ERRO AO MAPEAR PASTA: ${err?.message || err}`, 'red');
+    } finally {
+      folderBusy = false;
+    }
+  }
+
+  async function pickAndMapFolder() {
+    const mq = (window as any).maquinarioDesktop;
+    if (mq && typeof mq.pickMediaFolder === 'function') {
+      const res = await mq.pickMediaFolder().catch(() => null);
+      if (res?.ok && Array.isArray(res.paths) && res.paths.length > 0) {
+        await mapMediaFolders(res.paths);
+      }
+      return;
+    }
+    showFolderPathBox = !showFolderPathBox;
+  }
+
+  async function removeMappedFolder(pathStr: string) {
+    try {
+      await fetch('/api/media-folders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'remove', path: pathStr }),
+      });
+      stageBridge.send('mediaRefreshAssets');
+      stageBridge.notify('PASTA DESVINCULADA DO ACERVO', 'blue');
+    } catch {}
+  }
+
+  function openDefaultMediaDir() {
+    const mq = (window as any).maquinarioDesktop;
+    if (mq && typeof mq.openMediaDir === 'function') {
+      mq.openMediaDir().catch(() => {});
+    } else if (userDataMediaDir) {
+      stageBridge.notify(`PASTA PADRÃO: ${userDataMediaDir}`, 'blue');
+    }
+  }
 
   const FILTER_PRESETS = [
     { id: 'orig',  label: 'Original',    patch: { brightness: 1, contrast: 1, saturation: 1, hue: 0, blur: 0, sepia: 0, invert: 0 } },
@@ -239,9 +302,19 @@
   }
 
   let filteredAssets = $derived.by(() => {
+    const norm = (a: any, defKind: 'image' | 'video') => {
+      if (typeof a === 'string') {
+        let name = a.split('/').pop() || 'midia';
+        try { name = decodeURIComponent(name); } catch {}
+        return { name, src: a, kind: defKind === 'video' ? 'video' : (/\.gif$/i.test(name) ? 'gif' : 'image') };
+      }
+      const name = String(a?.name || (a?.src ? String(a.src).split('/').pop() : 'midia'));
+      const kind = a?.kind || (defKind === 'video' ? 'video' : (/\.gif$/i.test(name) ? 'gif' : 'image'));
+      return { ...a, name, kind };
+    };
     const all = [
-      ...assetImages.map((a: any) => ({ ...a, kind: a.kind || (/\.gif$/i.test(a.name || '') ? 'gif' : 'image') })),
-      ...assetVideos.map((a: any) => ({ ...a, kind: 'video' })),
+      ...assetImages.map((a: any) => norm(a, 'image')),
+      ...assetVideos.map((a: any) => norm(a, 'video')),
     ];
     const q = assetSearch.trim().toLowerCase();
     return all.filter((a: any) => {
@@ -745,6 +818,19 @@
       <div class="media-assets-hdr">
         <span class="fx-params-title">Acervo · Clique p/ adicionar em {activeBank === 'global' ? '★ Global' : 'Cena'}</span>
         <div class="asset-filter-row">
+          <button
+            type="button"
+            class="flt-chip active"
+            disabled={folderBusy}
+            onclick={pickAndMapFolder}
+            title="Mapear qualquer pasta de Imagens, GIFs e Vídeos do seu PC (lê subpastas sem copiar arquivos!)"
+          >📁 Mapear Pasta…</button>
+          <button
+            type="button"
+            class="flt-chip"
+            onclick={openDefaultMediaDir}
+            title="Abrir pasta padrão de mídia ({userDataMediaDir || 'Documents/Maquinario/media'})"
+          >📂 Pasta Media</button>
           {#each [
             { id: 'all', label: 'Todos' },
             { id: 'gif', label: 'GIFs' },
@@ -765,6 +851,37 @@
           >↻</button>
         </div>
       </div>
+      {#if showFolderPathBox}
+        <div class="media-url-row" style="margin-bottom:5px;">
+          <input
+            class="st-input"
+            placeholder="Caminho da pasta (ex.: D:\\Acervo\\Gifs ou /root/github/vjset-pelicula/images)…"
+            bind:value={folderPathDraft}
+            onkeydown={(e) => { if (e.key === 'Enter' && folderPathDraft.trim()) mapMediaFolders([folderPathDraft.trim()]); }}
+          />
+          <button
+            type="button"
+            class="st-btn primary mini-btn"
+            disabled={folderBusy || !folderPathDraft.trim()}
+            onclick={() => mapMediaFolders([folderPathDraft.trim()])}
+          >Vincular</button>
+        </div>
+      {/if}
+      {#if mediaFolders.length > 0}
+        <div class="asset-filter-row" style="margin-bottom:4px; flex-wrap:wrap; gap:4px;">
+          {#each mediaFolders as mf (mf.path)}
+            <span class="flt-chip" title={mf.path} style="display:inline-flex; align-items:center; gap:4px;">
+              📁 {mf.name} ({mf.count})
+              <button
+                type="button"
+                style="background:none; border:none; color:var(--red); cursor:pointer; padding:0 2px; font-weight:700;"
+                onclick={() => removeMappedFolder(mf.path)}
+                title="Desvincular pasta {mf.path}"
+              >×</button>
+            </span>
+          {/each}
+        </div>
+      {/if}
       <input
         class="st-input asset-search"
         placeholder="Filtrar acervo (ex.: esqueleto, mickey, caverna, mp4)…"

@@ -13,7 +13,7 @@
 //   - Carrega opcionalmente o addon nativo em Rust (`@maquinario/native`)
 //     para MIDI hot-plug, OSC, Ableton Link e Spout2/Syphon.
 // ═══════════════════════════════════════════════════════════════════════════
-import { app, BrowserWindow, ipcMain, powerSaveBlocker, screen, shell } from "electron"
+import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, screen, shell } from "electron"
 import { createRequire } from "node:module"
 import { existsSync } from "node:fs"
 import { dirname, join } from "node:path"
@@ -388,6 +388,25 @@ function registerIpcHandlers() {
       return { ok: true, path: serverInfo.userData.root }
     }
     return { ok: false }
+  })
+
+  ipcMain.handle("desktop:openMediaDir", async () => {
+    if (serverInfo && serverInfo.userData.media) {
+      await shell.openPath(serverInfo.userData.media)
+      return { ok: true, path: serverInfo.userData.media }
+    }
+    return { ok: false }
+  })
+
+  ipcMain.handle("desktop:pickMediaFolder", async () => {
+    const res = await dialog.showOpenDialog(cockpitWin || undefined, {
+      title: "Mapear pasta de Acervo (Imagens, GIFs e Vídeos)",
+      properties: ["openDirectory", "multiSelections"],
+    })
+    if (res.canceled || !Array.isArray(res.filePaths) || res.filePaths.length === 0) {
+      return { ok: false, canceled: true, paths: [] }
+    }
+    return { ok: true, canceled: false, paths: res.filePaths }
   })
 
   // Native Rust addon IPC endpoints (graceful fallback when addon not compiled yet)
