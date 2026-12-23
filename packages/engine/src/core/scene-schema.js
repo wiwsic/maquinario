@@ -84,6 +84,7 @@ export function createScene(input = {}) {
       payload: deepClone(rawPayload),
     },
     layers: deepClone(rawLayers),
+    layerTree: Array.isArray(input.layerTree) ? deepClone(input.layerTree) : undefined,
     render: {
       scale: typeof renderIn.scale === "number" ? clamp(renderIn.scale, 0.25, 1.0) : null,
       fx: typeof renderIn.fx === "string" ? renderIn.fx : undefined,

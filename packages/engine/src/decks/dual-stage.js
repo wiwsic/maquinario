@@ -22,6 +22,7 @@ import { createSignalBus } from "../signal-bus.js"
 import { detectHalfFloatSupport, createPipelineRenderTarget, estimateRenderTargetsVramMb } from "./hdr-targets.js"
 import { createDeckMixer, MIXER_TRANSITIONS } from "./deck-mixer.js"
 import { createPostFxRunner } from "./postfx-runner.js"
+import { createLayerTreeEngine } from "./layer-tree-engine.js"
 import { createDeckEngine } from "./deck-engine.js"
 
 import quadVS from "../shaders/quadVS.glsl"
@@ -153,8 +154,21 @@ export function createDualStage({
     visionML,
     resolveAssetUrl,
   })
+  const masterLayerTree = createLayerTreeEngine({
+    renderer,
+    halfFloat,
+    audioHub,
+    bpmClock,
+    visionML,
+    mediaCompositor: masterLayers,
+    loadScriptOnce,
+    resolvePresetUrl,
+    getCC,
+    keyPrefix: "mlt",
+  })
 
   let mixedRT = createPipelineRenderTarget(pgmWidth, pgmHeight, { halfFloat })
+  let masterTreeRT = createPipelineRenderTarget(pgmWidth, pgmHeight, { halfFloat })
   let masterFxRT = createPipelineRenderTarget(pgmWidth, pgmHeight, { halfFloat })
   let frozenRT = createPipelineRenderTarget(pgmWidth, pgmHeight, { halfFloat })
 
@@ -220,9 +234,11 @@ export function createDualStage({
     pgmHeight = H
     renderer.setSize(W, H, false)
     mixedRT.dispose()
+    masterTreeRT.dispose()
     masterFxRT.dispose()
     frozenRT.dispose()
     mixedRT = createPipelineRenderTarget(W, H, { halfFloat })
+    masterTreeRT = createPipelineRenderTarget(W, H, { halfFloat })
     masterFxRT = createPipelineRenderTarget(W, H, { halfFloat })
     frozenRT = createPipelineRenderTarget(W, H, { halfFloat })
     masterLayers.resize(W, H)
@@ -295,16 +311,18 @@ export function createDualStage({
     mixer.render(renderer, texA, texB, mixedRT, timeSec, pgmWidth, pgmHeight)
     let stageTex = mixedRT.texture
 
-    // 3. ★ Master Bus: Pré-FX Master Layers -> Master Post-FX -> Pós-FX Master Layers
+    // 3. ★ Master Bus: Unified Master Layer Tree (when active) OR legacy Global Layers + Master Post-FX
     const hasGlobalLayers = masterLayers.globalEnabled && masterLayers.globalLayers.some(l => l.visible && l.opacity > 0.001)
-    if (hasGlobalLayers) {
+    if (masterLayerTree.tree.length > 0) {
+      stageTex = masterLayerTree.render(pgmWidth, pgmHeight, dt, timeSec, masterTreeRT, stageTex)
+    } else if (hasGlobalLayers) {
       stageTex = masterLayers.composeStage(stageTex, "pre", pgmWidth, pgmHeight, dt, true)
     }
     const masterHasColorFilter = masterFx.getColorFilter() !== "off"
     if ((masterFxEnabled && masterFx.stack.getActivePasses().length > 0) || masterHasColorFilter) {
       stageTex = masterFx.renderStack(stageTex, masterFxRT, renderer, pgmWidth, pgmHeight, dt, masterSignalBus)
     }
-    if (hasGlobalLayers) {
+    if (masterLayerTree.tree.length === 0 && hasGlobalLayers) {
       stageTex = masterLayers.composeStage(stageTex, "post", pgmWidth, pgmHeight, dt, true)
     }
 
@@ -378,10 +396,11 @@ export function createDualStage({
 
   function estimateVramMb() {
     const allRTs = [
-      mixedRT, masterFxRT, frozenRT,
+      mixedRT, masterTreeRT, masterFxRT, frozenRT,
       ...deckA.getRenderTargets(),
       ...deckB.getRenderTargets(),
       ...masterFx.getRenderTargets(),
+      ...masterLayerTree.getRenderTargets(),
     ]
     return estimateRenderTargetsVramMb(allRTs)
   }
@@ -415,6 +434,7 @@ export function createDualStage({
         fxColors: masterFx.getColors(),
         colorFilter: masterFx.getColorFilter(),
         layers: masterLayers.getSnapshotState(),
+        layerTree: masterLayerTree.getSnapshot(),
         dimmer,
         blackout,
         invert,
@@ -430,9 +450,11 @@ export function createDualStage({
     deckB.dispose()
     mixer.dispose()
     masterFx.dispose()
+    masterLayerTree.dispose()
     masterLayers.dispose()
     visionML.dispose()
     mixedRT.dispose()
+    masterTreeRT.dispose()
     masterFxRT.dispose()
     frozenRT.dispose()
     if (readbackRT) readbackRT.dispose()
@@ -452,6 +474,7 @@ export function createDualStage({
     mixer,
     masterFx,
     masterLayers,
+    masterLayerTree,
     masterSignalBus,
     audioHub,
     bpmClock,

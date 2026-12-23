@@ -19,6 +19,7 @@ import * as THREE from "three"
 import { normalizeVisionMlEffect } from "./vision-ml.js"
 import { buildLayerCssFilter, detectMediaKind } from "../sources/media-adapter.js"
 import { TEXT_STYLES, TEXT_COLORS, TEXT_ANIMS } from "../text-overlay.js"
+import { LAYER_COMP_VERT, LAYER_COMP_FRAG } from "./layer-blend-shader.js"
 
 const GLOBAL_LAYERS_STORAGE_KEY = "apofenia:global-layers:v1"
 
@@ -32,14 +33,22 @@ export const LAYER_BLEND_MODES = [
   { id: "difference", label: "Difference", idx: 6 },
   { id: "exclusion",  label: "Exclusion",  idx: 7 },
   { id: "hard-light", label: "Hard Light", idx: 8 },
+  { id: "darken",     label: "Darken",     idx: 9 },
 ]
 
 export const LAYER_MODULATE_MODES = [
-  { id: "none",      label: "Off (Só Blend)",     idx: 0 },
-  { id: "displace",  label: "Warp / Modulate",    idx: 1 },
-  { id: "mask-luma", label: "Máscara Luma",       idx: 2 },
-  { id: "key-dark",  label: "Recorte Escuro",     idx: 3 },
-  { id: "key-light", label: "Recorte Claro",      idx: 4 },
+  { id: "none",         label: "Off (Só Blend)",       idx: 0  },
+  { id: "displace",     label: "Modulate · Warp XY",   idx: 1  },
+  { id: "mod-scale",    label: "Modulate · Scale",     idx: 5  },
+  { id: "mod-rotate",   label: "Modulate · Rotate",    idx: 6  },
+  { id: "mod-pixelate", label: "Modulate · Pixelate",  idx: 7  },
+  { id: "mod-kaleid",   label: "Modulate · Kaleid",    idx: 8  },
+  { id: "mod-hue",      label: "Modulate · Hue / RGB", idx: 9  },
+  { id: "mod-scroll",   label: "Modulate · Scroll XY", idx: 10 },
+  { id: "mod-repeat",   label: "Modulate · Repeat",    idx: 11 },
+  { id: "mask-luma",    label: "Máscara Luma",         idx: 2  },
+  { id: "key-dark",     label: "Recorte Escuro",       idx: 3  },
+  { id: "key-light",    label: "Recorte Claro",        idx: 4  },
 ]
 
 export const LAYER_FIT_MODES = [
@@ -139,7 +148,8 @@ export function normalizeUnifiedLayer(raw = {}, idx = 0) {
     opacity: clampNum(raw.opacity, 1.0, 0, 1),
     blendMode: normalizeBlendMode(raw.blendMode),
     modulateMode: MOD_IDX_MAP.has(raw.modulateMode) ? raw.modulateMode : "none",
-    modulateAmt: clampNum(raw.modulateAmt, raw.modulateMode === "displace" ? 0.35 : 0.25, 0, 1.5),
+    modulateAmt: clampNum(raw.modulateAmt, raw.modulateMode === "displace" ? 0.35 : 0.25, 0, 2.0),
+    modulateOnly: Boolean(raw.modulateOnly),
     keyThreshold: clampNum(raw.keyThreshold, 0.18, 0, 1),
     fit: VALID_FITS.has(raw.fit) ? raw.fit : defaultFit,
     scale: clampNum(raw.scale, 1.0, 0.05, 5.0),
@@ -179,94 +189,8 @@ export function normalizeUnifiedLayer(raw = {}, idx = 0) {
   }
 }
 
-const COMP_VERT = /* glsl */ `
-varying vec2 vUv;
-void main() {
-  vUv = uv;
-  gl_Position = vec4(position.xy, 0.0, 1.0);
-}
-`
-
-const COMP_FRAG = /* glsl */ `
-precision highp float;
-uniform sampler2D uBase;
-uniform sampler2D uLayer;
-uniform vec2 uTexel;
-uniform float uOpacity;
-uniform int uBlendMode;
-uniform int uModMode;
-uniform float uModAmt;
-uniform float uKeyThresh;
-varying vec2 vUv;
-
-float luma(vec3 c) {
-  return dot(c, vec3(0.299, 0.587, 0.114));
-}
-
-vec3 blendColor(vec3 b, vec3 f, int mode) {
-  if (mode == 1) return 1.0 - (1.0 - b) * (1.0 - f);                                // screen
-  if (mode == 2) return min(vec3(1.0), b + f);                                      // add
-  if (mode == 3) return max(b, f);                                                  // lighten
-  if (mode == 4) return b * f;                                                      // multiply
-  if (mode == 5) {                                                                  // overlay
-    return mix(2.0 * b * f, 1.0 - 2.0 * (1.0 - b) * (1.0 - f), step(0.5, b));
-  }
-  if (mode == 6) return abs(b - f);                                                 // difference
-  if (mode == 7) return b + f - 2.0 * b * f;                                        // exclusion
-  if (mode == 8) {                                                                  // hard-light
-    return mix(2.0 * b * f, 1.0 - 2.0 * (1.0 - b) * (1.0 - f), step(0.5, f));
-  }
-  return f;                                                                         // normal
-}
-
-void main() {
-  vec4 lyr = texture2D(uLayer, vUv);
-  vec2 baseUv = vUv;
-
-  // 1. Spatial Warp / Displace modulation (Hydra-style modulate between top layer and bottom visual)
-  if (uModMode == 1 && uModAmt > 0.001) {
-    vec2 stepUv = uTexel * 3.0;
-    vec4 sL = texture2D(uLayer, clamp(vUv - vec2(stepUv.x, 0.0), 0.001, 0.999));
-    vec4 sR = texture2D(uLayer, clamp(vUv + vec2(stepUv.x, 0.0), 0.001, 0.999));
-    vec4 sD = texture2D(uLayer, clamp(vUv - vec2(0.0, stepUv.y), 0.001, 0.999));
-    vec4 sU = texture2D(uLayer, clamp(vUv + vec2(0.0, stepUv.y), 0.001, 0.999));
-    float dx = (luma(sR.rgb) * sR.a - luma(sL.rgb) * sL.a);
-    float dy = (luma(sU.rgb) * sU.a - luma(sD.rgb) * sD.a);
-    vec2 flow = vec2(dx, dy) * 0.65 + (lyr.rg - 0.5) * 0.35 * lyr.a;
-    baseUv = clamp(vUv + flow * uModAmt * 0.16, 0.001, 0.999);
-  }
-
-  vec4 base = texture2D(uBase, baseUv);
-
-  // 2. Mask Luma mode: layer luminance carves/masks the underlying visual
-  if (uModMode == 2) {
-    float soft = max(0.02, uModAmt * 0.45);
-    float m = smoothstep(uKeyThresh - soft, uKeyThresh + soft, luma(lyr.rgb)) * lyr.a;
-    vec3 masked = base.rgb * mix(1.0, m, clamp(uOpacity, 0.0, 1.0));
-    gl_FragColor = vec4(masked, 1.0);
-    return;
-  }
-
-  // 3. Compute effective alpha (with optional Luma Key Dark / Light)
-  float effAlpha = lyr.a;
-  if (uModMode == 3) {
-    float soft = max(0.02, uModAmt * 0.4);
-    effAlpha *= smoothstep(uKeyThresh - soft, uKeyThresh + soft, luma(lyr.rgb));
-  } else if (uModMode == 4) {
-    float soft = max(0.02, uModAmt * 0.4);
-    effAlpha *= (1.0 - smoothstep(uKeyThresh - soft, uKeyThresh + soft, luma(lyr.rgb)));
-  }
-
-  float a = clamp(effAlpha * uOpacity, 0.0, 1.0);
-  if (a <= 0.0005) {
-    gl_FragColor = base;
-    return;
-  }
-
-  vec3 blended = blendColor(base.rgb, lyr.rgb, uBlendMode);
-  gl_FragColor = vec4(mix(base.rgb, blended, a), 1.0);
-}
-`
+const COMP_VERT = LAYER_COMP_VERT
+const COMP_FRAG = LAYER_COMP_FRAG
 
 export function createLayerCompositor({
   renderer = null,
@@ -351,14 +275,17 @@ export function createLayerCompositor({
         depthTest: false,
         depthWrite: false,
         uniforms: {
-          uBase:      { value: null },
-          uLayer:     { value: null },
-          uTexel:     { value: new THREE.Vector2(1 / W, 1 / H) },
-          uOpacity:   { value: 1.0 },
-          uBlendMode: { value: 0 },
-          uModMode:   { value: 0 },
-          uModAmt:    { value: 0.0 },
-          uKeyThresh: { value: 0.18 },
+          uBase:        { value: null },
+          uLayer:       { value: null },
+          uTexel:       { value: new THREE.Vector2(1 / W, 1 / H) },
+          uOpacity:     { value: 1.0 },
+          uBlendMode:   { value: 0 },
+          uModMode:     { value: 0 },
+          uModAmt:      { value: 0.0 },
+          uModOnly:     { value: 0.0 },
+          uKeyThresh:   { value: 0.18 },
+          uOffsetScale: { value: new THREE.Vector4(0, 0, 1, 0) },
+          uFlip:        { value: new THREE.Vector2(0, 0) },
         },
       })
       compScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), compMat))
@@ -1065,7 +992,7 @@ export function createLayerCompositor({
       if (!lyrTex) continue
 
       const effOpacity = readModulated(layer.id, "opacity", layer.opacity, 0, 1)
-      const effModAmt = readModulated(layer.id, "modulateAmt", layer.modulateAmt, 0, 1.5)
+      const effModAmt = readModulated(layer.id, "modulateAmt", layer.modulateAmt, 0, 2.0)
       const effKeyThresh = readModulated(layer.id, "keyThreshold", layer.keyThreshold, 0, 1)
 
       compMat.uniforms.uBase.value = currentTex
@@ -1074,6 +1001,7 @@ export function createLayerCompositor({
       compMat.uniforms.uBlendMode.value = BLEND_IDX_MAP.get(layer.blendMode) ?? 0
       compMat.uniforms.uModMode.value = MOD_IDX_MAP.get(layer.modulateMode) ?? 0
       compMat.uniforms.uModAmt.value = effModAmt
+      compMat.uniforms.uModOnly.value = layer.modulateOnly ? 1.0 : 0.0
       compMat.uniforms.uKeyThresh.value = effKeyThresh
 
       renderer.setRenderTarget(writeRT)
@@ -1263,6 +1191,7 @@ export function createLayerCompositor({
     textFonts: LAYER_TEXT_FONTS,
     hasVisibleLayers,
     composeStage,
+    renderLayerToTexture,
     advanceClock,
     setSceneLayers,
     setGlobalLayers,

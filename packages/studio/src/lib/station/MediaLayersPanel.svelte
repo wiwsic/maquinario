@@ -54,11 +54,18 @@
 
   let modulateModes = $derived(
     layersState?.modulateModes || [
-      { id: 'none',      label: 'Nenhuma (Blend)' },
-      { id: 'displace',  label: 'Modulate · Warp' },
-      { id: 'mask-luma', label: 'Máscara de Luma' },
-      { id: 'key-dark',  label: 'Luma Key (Preto)' },
-      { id: 'key-light', label: 'Luma Key (Branco)' },
+      { id: 'none',         label: 'Off (Só Blend)' },
+      { id: 'displace',     label: 'Modulate · Warp XY' },
+      { id: 'mod-scale',    label: 'Modulate · Scale' },
+      { id: 'mod-rotate',   label: 'Modulate · Rotate' },
+      { id: 'mod-pixelate', label: 'Modulate · Pixelate' },
+      { id: 'mod-kaleid',   label: 'Modulate · Kaleid' },
+      { id: 'mod-hue',      label: 'Modulate · Hue / RGB' },
+      { id: 'mod-scroll',   label: 'Modulate · Scroll XY' },
+      { id: 'mod-repeat',   label: 'Modulate · Repeat' },
+      { id: 'mask-luma',    label: 'Máscara de Luma' },
+      { id: 'key-dark',     label: 'Recorte Escuro' },
+      { id: 'key-light',    label: 'Recorte Claro' },
     ]
   );
 
@@ -1161,19 +1168,19 @@
                   {/each}
                 </select>
               </div>
-              {#if lyr.modulateMode === 'displace' || lyr.modulateMode === 'mask-luma'}
+              {#if lyr.modulateMode && lyr.modulateMode !== 'none' && lyr.modulateMode !== 'key-dark' && lyr.modulateMode !== 'key-light'}
                 <div class="lyr-adv-row">
                   <button
                     type="button"
                     class="mod-lbl {isParamModded(lyr.id, 'modulateAmt') ? 'is-modded' : ''}"
                     onclick={() => onOpenMod?.(`layer:${lyr.id}:modulateAmt`, `${lyr.name} · Intensidade Mod.`)}
-                    title="Clique para modular a força do Warp/Máscara com Áudio"
+                    title="Clique para modular a força do Modulate com Áudio"
                   >Força{isParamModded(lyr.id, 'modulateAmt') ? '⚡' : ''}</button>
                   <input
                     type="range"
                     class="st-range"
                     min="0"
-                    max="1.5"
+                    max="2.0"
                     step="0.02"
                     value={lyr.modulateAmt ?? 0.35}
                     oninput={(e) => updateLayer(lyr.id, { modulateAmt: parseFloat((e.currentTarget as HTMLInputElement).value) })}
@@ -1181,6 +1188,16 @@
                   />
                   <span class="st-mono st-muted">{Math.round((lyr.modulateAmt ?? 0.35) * 100)}%</span>
                 </div>
+                {#if lyr.modulateMode !== 'mask-luma'}
+                  <div class="lyr-adv-row">
+                    <button
+                      type="button"
+                      class="st-btn mini-btn {lyr.modulateOnly ? 'active' : ''}"
+                      onclick={() => updateLayer(lyr.id, { modulateOnly: !lyr.modulateOnly })}
+                      title="Estilo Hydra: usa esta camada APENAS para distorcer/modular a base sem desenhá-la por cima!"
+                    >{lyr.modulateOnly ? '● Só Modular (Camada Oculta)' : '○ Só Modular (estilo Hydra)'}</button>
+                  </div>
+                {/if}
               {:else if lyr.modulateMode === 'key-dark' || lyr.modulateMode === 'key-light'}
                 <div class="lyr-adv-row">
                   <button

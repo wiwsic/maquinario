@@ -18,6 +18,8 @@ import { extractHydraCCs, extractP5CCs } from "../virtual-midi.js"
 import { createPipelineRenderTarget } from "./hdr-targets.js"
 import { createPostFxRunner } from "./postfx-runner.js"
 import { createPhysarumRunner } from "./physarum-runner.js"
+import { createLayerTreeEngine } from "./layer-tree-engine.js"
+import { migrateLegacySceneToLayerTree } from "../core/layer-tree-schema.js"
 
 import quadVS from "../shaders/quadVS.glsl"
 import copyFS from "../shaders/copyFS.glsl"
@@ -62,6 +64,18 @@ export function createDeckEngine({
     resolveAssetUrl,
   })
   const physarum = createPhysarumRunner({ signalBus, halfFloat })
+  const layerTree = createLayerTreeEngine({
+    renderer,
+    halfFloat,
+    audioHub,
+    bpmClock,
+    visionML,
+    mediaCompositor: layers,
+    loadScriptOnce,
+    resolvePresetUrl,
+    getCC,
+    keyPrefix: "lt",
+  })
 
   // Per-deck isolated CC values (0..1) so Deck A and Deck B legacy Hydra `_cc()` / p5 `cc()`
   // scripts NEVER collide with each other!
@@ -675,6 +689,18 @@ export function createDeckEngine({
     signalBus.tick(dtMs)
     layers.advanceClock(dtMs)
 
+    // Layer-First Tree Mode (Maquinário v1.0): when layerTree has nodes,
+    // the entire scene is composed from the unified multi-source Layer Tree!
+    if (layerTree.tree.length > 0) {
+      let curTex = layerTree.render(width, height, dtMs, timeSec, sourceRT, null)
+      curTex = postFx.renderStack(curTex, postFxRT, renderer, width, height, dtMs, signalBus)
+      blitMat.uniforms.uSrc.value = curTex
+      renderer.setRenderTarget(outputRT)
+      renderer.render(blitScene, fsCam)
+      return outputRT.texture
+    }
+
+    // Legacy v1 single-engine pipeline (100% preserved!)
     // 1. Base visual source -> sourceRT (16-bit)
     let curTex = renderSource(dtMs, timeSec)
 
@@ -703,6 +729,7 @@ export function createDeckEngine({
       sourceRT, postPreRT, postFxRT, outputRT,
       ...postFx.getRenderTargets(),
       ...physarum.getRenderTargets(),
+      ...layerTree.getRenderTargets(),
     ]
   }
 
@@ -728,6 +755,7 @@ export function createDeckEngine({
       paramMods: signalBus.getAllParamMods(),
       signalRoutes: typeof signalBus.getRoutesSnapshot === "function" ? signalBus.getRoutesSnapshot() : signalBus.routes || [],
       layers: layers.getSnapshotState(),
+      layerTree: layerTree.getSnapshot(),
       code: activeCode,
       running,
     }
@@ -765,6 +793,7 @@ export function createDeckEngine({
     disposeThree()
     physarum.dispose()
     postFx.dispose()
+    layerTree.dispose()
     layers.dispose()
     if (hydraTex) hydraTex.dispose()
     sourceRT.dispose()
@@ -788,7 +817,29 @@ export function createDeckEngine({
     signalBus,
     postFx,
     layers,
+    layerTree,
     physarum,
+    migrateActiveToLayerTree: () => {
+      if (layerTree.tree.length > 0) return layerTree.tree
+      const snap = captureRenderState()
+      const migrated = migrateLegacySceneToLayerTree({
+        id: activeEntry?.sceneId || slotId,
+        name: activeEntry?.name || "Cena",
+        engine: {
+          type: engineType,
+          payload: {
+            code: activeCode,
+            sketch: activeEntry?.sketch || "",
+            preset: activeEntry?.preset || "",
+            autoAgents: activeEntry?.autoAgents || "",
+            script: activeEntry?.script || "",
+          },
+        },
+        layers: snap.layers,
+        render: snap.render,
+      })
+      return layerTree.setTree(migrated)
+    },
     get activeModeId() { return activeModeId },
     setActiveModeId(id) { activeModeId = String(id || "") },
     setDeckCC,

@@ -7,6 +7,27 @@ export { createPostFxRunner, CLASSIC_POSTFX_IDS, SPECIAL_POSTFX_IDS, ALL_POSTFX_
 export { createPhysarumRunner } from "./decks/physarum-runner.js"
 export { createDeckEngine } from "./decks/deck-engine.js"
 export { createDualStage } from "./decks/dual-stage.js"
+export { createFboPool } from "./decks/fbo-pool.js"
+export { createLayerTreeEngine } from "./decks/layer-tree-engine.js"
+export {
+  LAYER_TREE_SCHEMA_VERSION,
+  GENERATIVE_LAYER_KINDS,
+  MEDIA_LAYER_KINDS,
+  LAYER_TREE_BLEND_MODES,
+  HYDRA_MODULATE_MODES,
+  normalizeLayerNode,
+  normalizeLayerTree,
+  migrateLegacySceneToLayerTree,
+  findNodeById,
+  updateNodeInTree,
+  removeNodeFromTree,
+  insertNodeInTree,
+  moveNodeInTree,
+  wrapNodesInGroup,
+  ungroupNode,
+  countGenerativeNodes,
+  hasAnySoloInTree,
+} from "./core/layer-tree-schema.js"
 
 export { createSceneStore, CURATED_SHOW_COLLECTIONS } from "./core/scene-store.js"
 export { createScene, cloneSceneAsCopy, normalizeLegacyTrackToScene, sceneToSetTrackEntry, createSetManifest } from "./core/scene-schema.js"

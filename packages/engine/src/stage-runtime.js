@@ -1365,6 +1365,80 @@ export async function mountMaquinarioStage({
         }
         break
       }
+      // ─── Unified Layer Tree v2 API (Deck A/B + ★ Master) ──────────────────
+      case "ltMigrateActive":
+        dk.migrateActiveToLayerTree()
+        emitState(true)
+        break
+      case "ltSelectNode": {
+        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
+        lt.setSelectedNodeId(payload?.id || null)
+        emitState(true)
+        break
+      }
+      case "ltAddNode": {
+        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
+        if (payload?.scope !== "master" && lt.tree.length === 0) dk.migrateActiveToLayerTree()
+        lt.addNode(payload?.node || payload, payload?.parentId || null, payload?.index ?? null)
+        emitState(true)
+        break
+      }
+      case "ltUpdateNode": {
+        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
+        if (payload?.id) lt.updateNode(payload.id, payload.patch || {})
+        emitState(true)
+        break
+      }
+      case "ltRemoveNode": {
+        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
+        if (payload?.id) lt.removeNode(payload.id)
+        emitState(true)
+        break
+      }
+      case "ltMoveNode": {
+        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
+        if (payload?.id) lt.moveNode(payload.id, payload.targetParentId || null, payload.targetIndex ?? null)
+        emitState(true)
+        break
+      }
+      case "ltWrapGroup": {
+        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
+        lt.wrapInGroup(payload?.nodeIds || [], payload?.name || "Novo Grupo")
+        emitState(true)
+        break
+      }
+      case "ltUngroup": {
+        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
+        if (payload?.id) lt.ungroup(payload.id)
+        emitState(true)
+        break
+      }
+      case "ltSetNodeFx": {
+        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
+        if (payload?.id) lt.setNodeFx(payload.id, payload.effect || "none", Boolean(payload.append))
+        emitState(true)
+        break
+      }
+      case "ltSetNodeFxParam": {
+        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
+        if (payload?.id && payload?.key) lt.setNodeFxParam(payload.id, payload.key, payload.value)
+        emitState()
+        break
+      }
+      case "ltSetNodeFxColor": {
+        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
+        if (payload?.id && payload?.slot && payload?.hex) {
+          lt.setNodeFxColor(payload.id, payload.effect || null, payload.slot, payload.hex)
+        }
+        emitState(true)
+        break
+      }
+      case "ltSetNodeSourceParam": {
+        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
+        if (payload?.id && payload?.key) lt.setNodeSourceParam(payload.id, payload.key, payload.value)
+        emitState()
+        break
+      }
       case "mediaRefreshAssets":
         refreshMediaAssets()
         break
@@ -1853,3 +1927,22 @@ export async function mountMaquinarioStage({
 }
 
 export { createPostFxRunner, ALL_POSTFX_OPTIONS, COLOR_FILTER_OPTIONS } from "./decks/postfx-runner.js"
+export { createFboPool } from "./decks/fbo-pool.js"
+export { createLayerTreeEngine } from "./decks/layer-tree-engine.js"
+export {
+  LAYER_TREE_SCHEMA_VERSION,
+  LAYER_TREE_BLEND_MODES,
+  HYDRA_MODULATE_MODES,
+  normalizeLayerNode,
+  normalizeLayerTree,
+  migrateLegacySceneToLayerTree,
+  findNodeById,
+  updateNodeInTree,
+  removeNodeFromTree,
+  insertNodeInTree,
+  moveNodeInTree,
+  wrapNodesInGroup,
+  ungroupNode,
+  countGenerativeNodes,
+  hasAnySoloInTree,
+} from "./core/layer-tree-schema.js"

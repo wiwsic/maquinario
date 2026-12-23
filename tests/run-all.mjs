@@ -268,4 +268,79 @@ await test("Addon Nativo Rust (napi-rs): Capabilities, MIDI CC, Link BPM/Fase e 
   assert.equal(native.stopSpout(), true)
 })
 
+await test("Layer-First Engine v2 (Fase 1+2): Árvore, Grupos, 8 Modulates Hydra, FBO Pool Lazy & Migrador v1→v2", async () => {
+  const {
+    createFboPool,
+    createLayerTreeEngine,
+    LAYER_TREE_BLEND_MODES,
+    HYDRA_MODULATE_MODES,
+    migrateLegacySceneToLayerTree,
+    countGenerativeNodes,
+    hasAnySoloInTree,
+  } = await import("../apps/web/public/stage/maquinario-engine.js")
+
+  // 10 Blend Modes (incl. Difference & Darken) + 8 Hydra Modulates + 3 Keys = 12 modes
+  assert.equal(LAYER_TREE_BLEND_MODES.length, 10)
+  assert.ok(LAYER_TREE_BLEND_MODES.some(b => b.id === "difference"))
+  assert.equal(HYDRA_MODULATE_MODES.length, 12)
+  for (const mid of ["displace", "mod-scale", "mod-rotate", "mod-pixelate", "mod-kaleid", "mod-hue", "mod-scroll", "mod-repeat"]) {
+    assert.ok(HYDRA_MODULATE_MODES.some(m => m.id === mid), `Falta modo Hydra Modulate: ${mid}`)
+  }
+
+  // Migrador automático v1 → v2
+  const migrated = migrateLegacySceneToLayerTree({
+    id: "legacy-hydra-1",
+    name: "Horizonte Líquido",
+    engine: { type: "hydra", payload: { code: "osc(6).out()" } },
+    layers: [{ id: "gif-1", kind: "gif", name: "Esqueleto", src: "/images/esq.gif", stage: "post" }],
+    render: { sceneParams: { speed: 0.45 } },
+  })
+  assert.equal(migrated.length, 2)
+  assert.equal(migrated[0].kind, "hydra")
+  assert.equal(migrated[0].source.code, "osc(6).out()")
+  assert.equal(migrated[1].kind, "gif")
+
+  // Pool de FBOs sob demanda (0 VRAM inicial, reutiliza sem vazar)
+  const pool = createFboPool({ halfFloat: true })
+  assert.equal(pool.getStats().total, 0)
+  const f1 = pool.acquire(1280, 720)
+  const f2 = pool.acquire(1280, 720)
+  assert.equal(pool.getStats().total, 2)
+  assert.equal(pool.getStats().inUse, 2)
+  pool.release(f1)
+  const f3 = pool.acquire(1280, 720)
+  assert.equal(f3, f1, "FBO liberado deve ser reutilizado sem nova alocação")
+  assert.equal(pool.getStats().total, 2)
+  pool.dispose()
+  assert.equal(pool.getStats().total, 0)
+
+  // Árvore multi-fonte livre (sem trava de quantidade!) + Grupos + FX por Grupo + Pausa 0% GPU
+  const lt = createLayerTreeEngine({ halfFloat: false })
+  const nHydra = lt.addNode({ kind: "hydra", name: "Hydra Base", source: { code: "osc(8).out()" } })
+  const nPhys  = lt.addNode({ kind: "physarum", name: "Physarum Diff", blendMode: "difference", modulateMode: "mod-scale", modulateOnly: true, source: { autoAgents: "caca-fuga" } })
+  const n3d    = lt.addNode({ kind: "three", name: "TD Paisagem", source: { sketch: "TD_01_LIDAR_VALLEY" } })
+  const nP5    = lt.addNode({ kind: "p5", name: "p5 Extra", visible: false, source: { sketch: "OP_01_SUBSTRATE" } })
+
+  assert.equal(countGenerativeNodes(lt.tree, false), 4)
+  assert.equal(countGenerativeNodes(lt.tree, true), 3, "Camada oculta não conta como ativa (0% GPU)")
+
+  // Agrupar Hydra + Physarum e aplicar Post-FX no Grupo inteiro!
+  const grp = lt.wrapInGroup([nHydra.id, nPhys.id], "Base Generativa")
+  assert.equal(grp.kind, "group")
+  assert.equal(grp.children.length, 2)
+  assert.equal(lt.setNodeFx(grp.id, "sobel-topo"), true)
+  assert.equal(lt.getTelemetry().activeFxNodes, 1)
+
+  // Limpar FX do grupo libera imediatamente o PostFxRunner lazy
+  assert.equal(lt.setNodeFx(grp.id, "none"), true)
+  assert.equal(lt.getTelemetry().activeFxNodes, 0)
+
+  // Solo detection & Ungroup
+  lt.updateNode(n3d.id, { solo: true })
+  assert.equal(hasAnySoloInTree(lt.tree), true)
+  assert.equal(lt.ungroup(grp.id), true)
+  assert.equal(lt.tree.length, 4)
+  lt.dispose()
+})
+
 console.log(`[maquinario/test] ${passed}/${passed} testes passaram!`)
