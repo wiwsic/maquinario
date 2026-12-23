@@ -1,24 +1,42 @@
 <script lang="ts">
+  // ═══════════════════════════════════════════════════════════════════════════
+  // packages/studio/src/lib/station/ParamModPopover.svelte
+  //
+  // Estúdio de Calibração de Modulação (Áudio · LFO Sin/Cos/Tri/Saw/Pulso · BPM · ML):
+  //   - Osciloscópio SVG ao vivo (sinal bruto + linha de Piso + saída suavizada).
+  //   - Barra visual da faixa real do parâmetro (`min .. max`, janela ativa e agulha viva).
+  //   - Dois modos: `± Relativo à Base` (com presets Sutil/Suave/Musical/Forte + Bipolar)
+  //     e `[De → Até] Faixa Exata` (valores reais digitáveis, zero chute!).
+  //   - Inputs numéricos precisos + sliders finos em TODOS os controles (Influência 0.5%,
+  //     Sensibilidade 0.05×..3.0×, Piso 0..85%, Suavidade 0..98%, LFO Hz 0.01..8Hz + Fase°).
+  // ═══════════════════════════════════════════════════════════════════════════
   import { stageBridge } from '$lib/apofenia/bridge.svelte';
 
   const AUDIO_SOURCES = [
-    { id: 'fft0', short: 'SUB',  label: 'Sub / Bumbo' },
-    { id: 'fft1', short: 'BAIX', label: 'Baixo' },
-    { id: 'fft2', short: 'MID',  label: 'Médios / Guit.' },
-    { id: 'fft3', short: 'AGUD', label: 'Agudos / Tecl.' },
-    { id: 'fft4', short: 'VOZ',  label: 'Voz / Brilho' },
-    { id: 'rms',  short: 'RMS',  label: 'Energia (RMS)' },
-    { id: 'beat', short: 'BEAT', label: 'Batida (Kick)' },
-    { id: 'left', short: 'L',    label: 'Canal L' },
-    { id: 'right',short: 'R',    label: 'Canal R' },
+    { id: 'fft0',  short: 'SUB',  label: 'Sub / Bumbo' },
+    { id: 'fft1',  short: 'BAIX', label: 'Baixo' },
+    { id: 'fft2',  short: 'MID',  label: 'Médios / Guit.' },
+    { id: 'fft3',  short: 'AGUD', label: 'Agudos / Tecl.' },
+    { id: 'fft4',  short: 'VOZ',  label: 'Voz / Brilho' },
+    { id: 'rms',   short: 'RMS',  label: 'Energia (RMS)' },
+    { id: 'beat',  short: 'BEAT', label: 'Batida (Kick)' },
+    { id: 'left',  short: 'L',    label: 'Canal L' },
+    { id: 'right', short: 'R',    label: 'Canal R' },
   ];
 
-  const RHYTHM_SOURCES = [
-    { id: 'bpm_pulse',   short: 'BPM',  label: 'Pulso BPM' },
-    { id: 'bpm_quarter', short: '1/4',  label: 'Onda 1/4' },
-    { id: 'bpm_half',    short: '1/2',  label: 'Onda 1/2' },
-    { id: 'lfo_sin',     short: 'LFO',  label: 'LFO Seno' },
-    { id: 'lfo_tri',     short: 'TRI',  label: 'LFO Tri' },
+  const LFO_SOURCES = [
+    { id: 'lfo_sin',   short: 'SIN', label: 'LFO Seno' },
+    { id: 'lfo_cos',   short: 'COS', label: 'LFO Cosseno' },
+    { id: 'lfo_tri',   short: 'TRI', label: 'LFO Triângulo' },
+    { id: 'lfo_saw',   short: 'SAW', label: 'LFO Rampa' },
+    { id: 'lfo_pulse', short: 'SQ',  label: 'LFO Pulso' },
+  ];
+
+  const BPM_SOURCES = [
+    { id: 'bpm_pulse',   short: 'BPM', label: 'Pulso 1/4' },
+    { id: 'bpm_quarter', short: '1/4', label: 'Onda 1/4' },
+    { id: 'bpm_half',    short: '1/2', label: 'Onda 1/2' },
+    { id: 'bpm_bar',     short: '4/4', label: 'Compasso' },
   ];
 
   const ML_SOURCES = [
@@ -33,17 +51,55 @@
   ];
 
   const CURVES = [
-    { id: 'linear', label: 'Linear' },
-    { id: 'exp',    label: 'Picos (x²)' },
-    { id: 'sqrt',   label: 'Sensível (√)' },
-    { id: 'gate',   label: 'Gate (0/1)' },
+    { id: 'linear', label: 'Linear',   path: 'M2 14 L18 2' },
+    { id: 'exp',    label: 'Picos x²', path: 'M2 14 Q14 14 18 2' },
+    { id: 'sqrt',   label: 'Sens. √',  path: 'M2 14 Q4 2 18 2' },
+    { id: 'scurve', label: 'S-Curve',  path: 'M2 14 C9 14 11 2 18 2' },
+    { id: 'gate',   label: 'Gate',     path: 'M2 14 H9 V2 H18' },
   ];
+
+  const AMOUNT_PRESETS = [
+    { label: 'Sutil +8%',   val: 0.08 },
+    { label: 'Suave +18%',  val: 0.18 },
+    { label: 'Musical +35%',val: 0.35 },
+    { label: 'Forte +65%',  val: 0.65 },
+    { label: 'Inv -20%',    val: -0.20 },
+  ];
+
+  const LFO_PERIODS = [
+    { label: '16s',   hz: 1 / 16 },
+    { label: '8s',    hz: 0.125 },
+    { label: '4s',    hz: 0.25 },
+    { label: '2s',    hz: 0.5 },
+    { label: '1s',    hz: 1.0 },
+    { label: '0.5s',  hz: 2.0 },
+    { label: '0.25s', hz: 4.0 },
+  ];
+
+  interface ModConfig {
+    source: string;
+    mode?: 'relative' | 'range';
+    bipolar?: boolean;
+    amount: number;
+    rangeMin?: number | null;
+    rangeMax?: number | null;
+    smooth: number;
+    gain?: number;
+    floor?: number;
+    curve: string;
+    lfoHz?: number;
+    lfoPhase?: number;
+    rawNorm?: number;
+    norm?: number;
+    liveValue?: number | null;
+  }
 
   let {
     targetKey,
     targetLabel,
     ltNodeId = '',
     ltScope = 'scene',
+    paramMeta = null,
     mod = null,
     onClose,
   }: {
@@ -51,22 +107,145 @@
     targetLabel: string;
     ltNodeId?: string;
     ltScope?: 'scene' | 'master';
-    mod: { source: string; amount: number; smooth: number; gain?: number; floor?: number; curve: string; lfoHz?: number; norm?: number; liveValue?: number | null } | null;
+    paramMeta?: { min: number; max: number; step?: number; value: number } | null;
+    mod: ModConfig | null;
     onClose: () => void;
   } = $props();
 
   let st = $derived(stageBridge.state);
   let audioEnabled = $derived(Boolean(st?.audio?.enabled && !st?.audio?.muted));
-  let curSource = $derived(mod?.source || 'off');
-  let curAmount = $derived(typeof mod?.amount === 'number' ? mod.amount : 0.55);
-  let curSmooth = $derived(typeof mod?.smooth === 'number' ? mod.smooth : 0.38);
-  let curGain = $derived(typeof mod?.gain === 'number' ? mod.gain : 1.0);
-  let curFloor = $derived(typeof mod?.floor === 'number' ? mod.floor : 0.06);
-  let curCurve = $derived(mod?.curve || 'linear');
-  let curLfoHz = $derived(typeof mod?.lfoHz === 'number' ? mod.lfoHz : 0.5);
-  let liveNorm = $derived(typeof mod?.norm === 'number' ? Math.max(0, Math.min(1, mod.norm)) : 0);
-  let liveVal = $derived(typeof mod?.liveValue === 'number' ? mod.liveValue : null);
+
+  let curSource   = $derived(mod?.source || 'off');
+  let curMode     = $derived<'relative' | 'range'>(mod?.mode === 'range' ? 'range' : 'relative');
+  let curBipolar  = $derived(Boolean(mod?.bipolar));
+  let curAmount   = $derived(typeof mod?.amount === 'number' ? mod.amount : 0.20);
+  let curSmooth   = $derived(typeof mod?.smooth === 'number' ? mod.smooth : 0.45);
+  let curGain     = $derived(typeof mod?.gain === 'number' ? mod.gain : 0.85);
+  let curFloor    = $derived(typeof mod?.floor === 'number' ? mod.floor : 0.08);
+  let curCurve    = $derived(mod?.curve || 'linear');
+  let curLfoHz    = $derived(typeof mod?.lfoHz === 'number' ? mod.lfoHz : 0.35);
+  let curLfoPhase = $derived(typeof mod?.lfoPhase === 'number' ? mod.lfoPhase : 0);
+  let liveRaw     = $derived(typeof mod?.rawNorm === 'number' ? Math.max(0, Math.min(1, mod.rawNorm)) : (typeof mod?.norm === 'number' ? Math.max(0, Math.min(1, mod.norm)) : 0));
+  let liveNorm    = $derived(typeof mod?.norm === 'number' ? Math.max(0, Math.min(1, mod.norm)) : 0);
+  let liveVal     = $derived(typeof mod?.liveValue === 'number' ? mod.liveValue : null);
+
   let isAudioSource = $derived(AUDIO_SOURCES.some((a) => a.id === curSource));
+  let isLfoSource   = $derived(curSource.startsWith('lfo_'));
+
+  // Parameter real physical bounds
+  let pMin  = $derived(paramMeta && Number.isFinite(paramMeta.min) ? paramMeta.min : 0);
+  let pMax  = $derived(paramMeta && Number.isFinite(paramMeta.max) && paramMeta.max > pMin ? paramMeta.max : 1);
+  let pSpan = $derived(Math.max(1e-6, pMax - pMin));
+  let pStep = $derived(paramMeta?.step && paramMeta.step > 0 ? paramMeta.step : Number((pSpan / 100).toPrecision(2)));
+  let pBase = $derived(paramMeta && Number.isFinite(paramMeta.value) ? paramMeta.value : pMin + pSpan * 0.5);
+
+  let curRangeMin = $derived(
+    typeof mod?.rangeMin === 'number' && Number.isFinite(mod.rangeMin)
+      ? mod.rangeMin
+      : Math.max(pMin, Number((pBase - pSpan * 0.12).toFixed(3)))
+  );
+  let curRangeMax = $derived(
+    typeof mod?.rangeMax === 'number' && Number.isFinite(mod.rangeMax)
+      ? mod.rangeMax
+      : Math.min(pMax, Number((pBase + pSpan * 0.18).toFixed(3)))
+  );
+
+  // Source group tab (auto-follows currently active source on open)
+  let srcTab = $state<'audio' | 'lfo' | 'ml'>('audio');
+  let didInitTab = false;
+  $effect(() => {
+    if (!didInitTab && curSource !== 'off') {
+      didInitTab = true;
+      if (curSource.startsWith('lfo_') || curSource.startsWith('bpm_')) srcTab = 'lfo';
+      else if (curSource.startsWith('ml_')) srcTab = 'ml';
+      else srcTab = 'audio';
+    }
+  });
+
+  // Live SVG Oscilloscope ring buffer (72 samples)
+  const SCOPE_N = 72;
+  let rawHistory = $state<number[]>(new Array(SCOPE_N).fill(0));
+  let outHistory = $state<number[]>(new Array(SCOPE_N).fill(0));
+
+  $effect(() => {
+    if (curSource === 'off') return;
+    const id = setInterval(() => {
+      rawHistory = [...rawHistory.slice(1), liveRaw];
+      outHistory = [...outHistory.slice(1), liveNorm];
+    }, 55);
+    return () => clearInterval(id);
+  });
+
+  function polyPoints(arr: number[], w = 360, h = 68, pad = 4): string {
+    const innerH = h - pad * 2;
+    return arr
+      .map((v, i) => {
+        const x = (i / Math.max(1, arr.length - 1)) * w;
+        const y = pad + (1 - Math.max(0, Math.min(1, v))) * innerH;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(' ');
+  }
+
+  let rawPath = $derived(polyPoints(rawHistory));
+  let outPath = $derived(polyPoints(outHistory));
+  let floorY  = $derived(4 + (1 - Math.max(0, Math.min(1, curFloor))) * 60);
+
+  // Real parameter sweep visualization ([sweepLo .. sweepHi] within [pMin .. pMax])
+  let sweepBounds = $derived.by(() => {
+    let loVal = pBase;
+    let hiVal = pBase;
+    if (curMode === 'range') {
+      loVal = Math.max(pMin, Math.min(pMax, curRangeMin));
+      hiVal = Math.max(pMin, Math.min(pMax, curRangeMax));
+    } else if (curBipolar) {
+      loVal = Math.max(pMin, Math.min(pMax, pBase - curAmount * pSpan));
+      hiVal = Math.max(pMin, Math.min(pMax, pBase + curAmount * pSpan));
+    } else {
+      loVal = pBase;
+      hiVal = Math.max(pMin, Math.min(pMax, pBase + curAmount * pSpan));
+    }
+    const minV = Math.min(loVal, hiVal);
+    const maxV = Math.max(loVal, hiVal);
+    const toPct = (v: number) => Math.max(0, Math.min(100, ((v - pMin) / pSpan) * 100));
+    const curLive = liveVal !== null ? liveVal : (loVal + liveNorm * (hiVal - loVal));
+    return {
+      minV,
+      maxV,
+      startPct: toPct(minV),
+      widthPct: Math.max(1, toPct(maxV) - toPct(minV)),
+      basePct: toPct(pBase),
+      livePct: toPct(curLive),
+      curLive,
+    };
+  });
+
+  function fmtNum(v: number): string {
+    if (Math.abs(v) >= 100) return v.toFixed(0);
+    if (Math.abs(v) >= 10) return v.toFixed(1);
+    return v.toFixed(2);
+  }
+
+  function buildPayload(overrides: Record<string, any> = {}) {
+    const extra = ltNodeId ? { ltNodeId, ltScope } : {};
+    return {
+      key: targetKey,
+      source: curSource,
+      mode: curMode,
+      bipolar: curBipolar,
+      amount: curAmount,
+      rangeMin: curMode === 'range' ? curRangeMin : mod?.rangeMin ?? null,
+      rangeMax: curMode === 'range' ? curRangeMax : mod?.rangeMax ?? null,
+      smooth: curSmooth,
+      gain: curGain,
+      floor: curFloor,
+      curve: curCurve,
+      lfoHz: curLfoHz,
+      lfoPhase: curLfoPhase,
+      ...extra,
+      ...overrides,
+    };
+  }
 
   function selectSource(src: string) {
     const extra = ltNodeId ? { ltNodeId, ltScope } : {};
@@ -76,203 +255,435 @@
     }
     const isFresh = curSource === 'off';
     const nextIsAudio = AUDIO_SOURCES.some((a) => a.id === src);
-    stageBridge.send('setParamMod', {
-      key: targetKey,
-      source: src,
-      amount: isFresh ? 0.55 : curAmount,
-      smooth: curSmooth,
-      gain: isFresh ? 1.0 : curGain,
-      floor: isFresh ? (nextIsAudio ? 0.06 : 0) : curFloor,
-      curve: curCurve,
-      lfoHz: curLfoHz,
-      autoPolarity: isFresh,
-      ...extra,
-    });
+    const nextIsLfo = src.startsWith('lfo_') || src.startsWith('bpm_');
+    const switchedToLfo = nextIsLfo && !curSource.startsWith('lfo_') && !curSource.startsWith('bpm_');
+    const switchedToAudio = nextIsAudio && !AUDIO_SOURCES.some((a) => a.id === curSource);
+    stageBridge.send(
+      'setParamMod',
+      buildPayload({
+        source: src,
+        amount: isFresh ? (nextIsLfo ? 0.20 : 0.22) : curAmount,
+        bipolar: isFresh ? nextIsLfo : curBipolar,
+        smooth: isFresh || switchedToLfo ? (nextIsLfo ? 0.04 : 0.48) : (switchedToAudio ? 0.45 : curSmooth),
+        gain: isFresh || switchedToAudio ? (nextIsAudio ? 0.85 : 1.0) : (nextIsLfo ? 1.0 : curGain),
+        floor: isFresh || switchedToAudio ? (nextIsAudio ? 0.08 : 0) : (nextIsLfo ? 0 : curFloor),
+        lfoHz: isFresh ? 0.25 : curLfoHz,
+      })
+    );
   }
 
   function patchMod(patch: Record<string, any>) {
     if (curSource === 'off') return;
-    const extra = ltNodeId ? { ltNodeId, ltScope } : {};
-    stageBridge.send('setParamMod', {
-      key: targetKey,
-      source: curSource,
-      amount: curAmount,
-      smooth: curSmooth,
-      gain: curGain,
-      floor: curFloor,
-      curve: curCurve,
-      lfoHz: curLfoHz,
-      ...extra,
-      ...patch,
-    });
+    stageBridge.send('setParamMod', buildPayload(patch));
+  }
+
+  function switchMode(nextMode: 'relative' | 'range') {
+    if (nextMode === 'range') {
+      patchMod({
+        mode: 'range',
+        rangeMin: Number(sweepBounds.minV.toFixed(3)),
+        rangeMax: Number(sweepBounds.maxV.toFixed(3)),
+      });
+    } else {
+      patchMod({ mode: 'relative' });
+    }
+  }
+
+  function clamp(v: number, lo: number, hi: number): number {
+    return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo;
   }
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
 <div class="mod-backdrop" role="presentation" onclick={onClose}>
-  <div class="mod-dialog" role="dialog" tabindex="-1" aria-label="Reagir ao Som: {targetLabel}" onclick={(e) => e.stopPropagation()}>
+  <div class="mod-dialog" role="dialog" tabindex="-1" aria-label="Calibrar Modulação: {targetLabel}" onclick={(e) => e.stopPropagation()}>
+    <!-- ═══ HEADER ══════════════════════════════════════════════════════════ -->
     <div class="mod-hdr">
       <div>
-        <div class="mod-eyebrow">Conexão de Modulação · Som &amp; Ritmo</div>
-        <div class="mod-title">{targetLabel}</div>
+        <div class="mod-eyebrow">⚡ Calibração de Modulação · Som, LFO &amp; Visão ML</div>
+        <div class="mod-title">
+          {targetLabel}
+          <span class="mod-bounds st-mono">[{fmtNum(pMin)} .. {fmtNum(pMax)}]</span>
+        </div>
       </div>
       <button type="button" class="st-btn mini-x" onclick={onClose} aria-label="Fechar">✕</button>
     </div>
 
-    {#if !audioEnabled}
+    {#if !audioEnabled && srcTab === 'audio'}
       <div class="mod-audio-warn">
         <span>Microfone / Mesa de som desligado.</span>
         <button
           type="button"
           class="st-btn primary"
-          style="padding:4px 9px; font-size:11.5px;"
-          onclick={() => stageBridge.enableAudioWithPermission()}
-        >🎤 Ligar Áudio</button>
+          style="padding:4px 9px; font-size:11px;"
+          onclick={() => stageBridge.send('audioToggle')}
+        >🎙 Ligar Áudio</button>
       </div>
     {/if}
 
-    <div class="mod-sec">
-      <div class="mod-sec-lbl">Fonte de Som (Áudio em tempo real)</div>
+    <!-- ═══ SOURCE PICKER (3 ABAS LIMPAS: ÁUDIO · LFO & BPM · ML) ══════════ -->
+    <div class="mod-src-tabs">
+      <button type="button" class="mod-tab {srcTab === 'audio' ? 'active' : ''}" onclick={() => (srcTab = 'audio')}>
+        🎙 Áudio (9)
+      </button>
+      <button type="button" class="mod-tab {srcTab === 'lfo' ? 'active' : ''}" onclick={() => (srcTab = 'lfo')}>
+        ∿ LFO &amp; BPM (9)
+      </button>
+      <button type="button" class="mod-tab {srcTab === 'ml' ? 'active' : ''}" onclick={() => (srcTab = 'ml')}>
+        🧠 Visão ML (8)
+      </button>
+    </div>
+
+    {#if srcTab === 'audio'}
       <div class="mod-chip-grid">
-        {#each AUDIO_SOURCES as s}
-          <button
-            type="button"
-            class="mod-chip {curSource === s.id ? 'active' : ''}"
-            onclick={() => selectSource(s.id)}
-          >
+        {#each AUDIO_SOURCES as s (s.id)}
+          <button type="button" class="mod-chip {curSource === s.id ? 'active' : ''}" onclick={() => selectSource(s.id)}>
             <span class="mc-tag">{s.short}</span>
             <span>{s.label}</span>
           </button>
         {/each}
       </div>
-    </div>
-
-    <div class="mod-sec">
-      <div class="mod-sec-lbl">Ritmo &amp; LFO</div>
-      <div class="mod-chip-grid">
-        {#each RHYTHM_SOURCES as s}
-          <button
-            type="button"
-            class="mod-chip {curSource === s.id ? 'active' : ''}"
-            onclick={() => selectSource(s.id)}
-          >
+    {:else if srcTab === 'lfo'}
+      <div class="mod-sec-lbl">Osciladores LFO (Hz + Fase°)</div>
+      <div class="mod-chip-grid cols-5">
+        {#each LFO_SOURCES as s (s.id)}
+          <button type="button" class="mod-chip {curSource === s.id ? 'active' : ''}" onclick={() => selectSource(s.id)}>
+            <span class="mc-tag">{s.short}</span>
+            <span>{s.label.replace('LFO ', '')}</span>
+          </button>
+        {/each}
+      </div>
+      <div class="mod-sec-lbl">Sincronizado ao BPM ({Math.round(st?.bpm || 120)} BPM)</div>
+      <div class="mod-chip-grid cols-4">
+        {#each BPM_SOURCES as s (s.id)}
+          <button type="button" class="mod-chip {curSource === s.id ? 'active' : ''}" onclick={() => selectSource(s.id)}>
             <span class="mc-tag">{s.short}</span>
             <span>{s.label}</span>
           </button>
         {/each}
       </div>
-    </div>
-
-    <div class="mod-sec">
-      <div class="mod-sec-lbl">Visão / Machine Learning (Câmera ao Vivo)</div>
-      <div class="mod-chip-grid">
-        {#each ML_SOURCES as s}
-          <button
-            type="button"
-            class="mod-chip {curSource === s.id ? 'active' : ''}"
-            onclick={() => selectSource(s.id)}
-          >
+    {:else}
+      <div class="mod-chip-grid cols-4">
+        {#each ML_SOURCES as s (s.id)}
+          <button type="button" class="mod-chip {curSource === s.id ? 'active' : ''}" onclick={() => selectSource(s.id)}>
             <span class="mc-tag">{s.short}</span>
             <span>{s.label}</span>
           </button>
         {/each}
       </div>
-    </div>
+    {/if}
 
+    <!-- ═══ LIVE OSCILLOSCOPE + REAL RANGE CALIBRATION ═════════════════════ -->
     {#if curSource !== 'off'}
       <div class="mod-tune">
-        <div class="mod-live-row">
-          <span class="st-muted">Sinal ao vivo</span>
-          <div class="mod-meter-bg">
-            <div class="mod-meter-fill" style="width:{Math.round(liveNorm * 100)}%"></div>
+        <!-- Oscilloscope (Raw vs Floor vs Smoothed Output) -->
+        <div class="scope-box">
+          <div class="scope-hdr st-mono">
+            <span>
+              <i class="dot raw"></i> Bruto {Math.round(liveRaw * 100)}%
+              <i class="dot out" style="margin-left:8px;"></i> Saída {Math.round(liveNorm * 100)}%
+            </span>
+            <span style="color:var(--gold); font-weight:700;">
+              Valor vivo: {fmtNum(sweepBounds.curLive)}
+            </span>
           </div>
-          <span class="st-mono st-muted" style="width:36px;text-align:right">{Math.round(liveNorm * 100)}%</span>
-          {#if liveVal !== null}
-            <span class="st-mono" style="font-size:10.5px;color:var(--gold);min-width:42px;text-align:right" title="Valor ao vivo aplicado no efeito">→ {liveVal.toFixed(2)}</span>
-          {/if}
+          <svg class="scope-svg" viewBox="0 0 360 68" preserveAspectRatio="none" aria-hidden="true">
+            <line x1="0" y1="34" x2="360" y2="34" stroke="rgba(242,236,226,0.08)" stroke-width="1" />
+            {#if (isAudio || isMl) && curFloor > 0.005}
+              <line x1="0" y1={floorY} x2="360" y2={floorY} stroke="rgba(217,98,76,0.75)" stroke-width="1" stroke-dasharray="4 3" />
+            {/if}
+            <polyline points={rawPath} fill="none" stroke="rgba(120,156,245,0.55)" stroke-width="1.3" />
+            <polyline points={outPath} fill="none" stroke="#dfb06a" stroke-width="2.1" />
+          </svg>
         </div>
 
-        <div class="mod-slider-row">
-          <span class="mod-sl-lbl">Influência</span>
-          <input
-            type="range"
-            class="st-range"
-            min="-1"
-            max="1"
-            step="0.02"
-            value={curAmount}
-            oninput={(e) => patchMod({ amount: parseFloat((e.currentTarget as HTMLInputElement).value) })}
-          />
-          <span class="st-mono mod-sl-val">{curAmount >= 0 ? '+' : ''}{Math.round(curAmount * 100)}%</span>
+        <!-- Real Parameter Sweep Bar -->
+        <div class="range-vis">
+          <div class="range-vis-hdr st-mono">
+            <span>{fmtNum(pMin)}</span>
+            <span style="color:var(--ink);">
+              Faixa ativa: <strong style="color:var(--gold);">{fmtNum(sweepBounds.minV)} → {fmtNum(sweepBounds.maxV)}</strong>
+              <span style="color:var(--dim);"> (Base {fmtNum(pBase)})</span>
+            </span>
+            <span>{fmtNum(pMax)}</span>
+          </div>
+          <div class="range-bar-track">
+            <div class="range-bar-span" style="left:{sweepBounds.startPct}%; width:{sweepBounds.widthPct}%;"></div>
+            <div class="range-bar-base" style="left:{sweepBounds.basePct}%;" title="Valor base atual"></div>
+            <div class="range-bar-live" style="left:{sweepBounds.livePct}%;" title="Valor ao vivo modulado"></div>
+          </div>
         </div>
 
-        {#if isAudioSource}
-          <div class="mod-slider-row">
-            <span class="mod-sl-lbl" title="Sensibilidade de entrada só para este parâmetro">Sensib.</span>
+        <!-- Calibration Mode Switch: Relative (±%) vs Exact Range ([De → Até]) -->
+        <div class="mod-mode-bar">
+          <button type="button" class="mod-mode-btn {curMode === 'relative' ? 'active' : ''}" onclick={() => switchMode('relative')}>
+            ± Relativo à Base
+          </button>
+          <button type="button" class="mod-mode-btn {curMode === 'range' ? 'active' : ''}" onclick={() => switchMode('range')}>
+            [De → Até] Faixa Exata
+          </button>
+        </div>
+
+        {#if curMode === 'relative'}
+          <!-- Quick Musical Presets + Bipolar toggle -->
+          <div class="mod-presets-row">
+            {#each AMOUNT_PRESETS as pr (pr.label)}
+              <button
+                type="button"
+                class="mod-mini-pill {Math.abs(curAmount - pr.val) < 0.005 ? 'active' : ''}"
+                onclick={() => patchMod({ amount: pr.val })}
+              >{pr.label}</button>
+            {/each}
+            <button
+              type="button"
+              class="mod-mini-pill {curBipolar ? 'active' : ''}"
+              onclick={() => patchMod({ bipolar: !curBipolar })}
+              title="Oscila tanto ACIMA quanto ABAIXO do valor base (±)"
+            >⇄ Bipolar</button>
+          </div>
+
+          <div class="mod-num-row">
+            <span class="mod-sl-lbl">Influência</span>
             <input
               type="range"
               class="st-range"
-              min="0.2"
-              max="3.0"
-              step="0.05"
-              value={curGain}
-              oninput={(e) => patchMod({ gain: parseFloat((e.currentTarget as HTMLInputElement).value) })}
+              min="-1"
+              max="1"
+              step="0.005"
+              value={curAmount}
+              oninput={(e) => patchMod({ amount: parseFloat((e.currentTarget as HTMLInputElement).value) })}
             />
-            <span class="st-mono mod-sl-val">{curGain.toFixed(2)}×</span>
+            <div class="mod-num-box">
+              <button type="button" class="n-step" onclick={() => patchMod({ amount: clamp(curAmount - 0.01, -1, 1) })}>−</button>
+              <input
+                type="number"
+                class="mod-num-input st-mono"
+                min="-100"
+                max="100"
+                step="1"
+                value={Math.round(curAmount * 100)}
+                onchange={(e) => patchMod({ amount: clamp(Number((e.currentTarget as HTMLInputElement).value) / 100, -1, 1) })}
+              />
+              <span class="n-unit">%</span>
+              <button type="button" class="n-step" onclick={() => patchMod({ amount: clamp(curAmount + 0.01, -1, 1) })}>+</button>
+            </div>
           </div>
-
-          <div class="mod-slider-row">
-            <span class="mod-sl-lbl" title="Corta ruído baixo abaixo deste piso só neste parâmetro">Piso</span>
+        {:else}
+          <!-- Exact Real-Unit Range Mode (De -> Até) -->
+          <div class="mod-num-row">
+            <span class="mod-sl-lbl">Mín (De)</span>
             <input
               type="range"
               class="st-range"
-              min="0"
-              max="0.6"
-              step="0.02"
-              value={curFloor}
-              oninput={(e) => patchMod({ floor: parseFloat((e.currentTarget as HTMLInputElement).value) })}
+              min={pMin}
+              max={pMax}
+              step={pStep}
+              value={curRangeMin}
+              oninput={(e) => patchMod({ mode: 'range', rangeMin: parseFloat((e.currentTarget as HTMLInputElement).value) })}
             />
-            <span class="st-mono mod-sl-val">{Math.round(curFloor * 100)}%</span>
+            <input
+              type="number"
+              class="mod-num-input wide st-mono"
+              min={pMin}
+              max={pMax}
+              step={pStep}
+              value={Number(curRangeMin.toFixed(3))}
+              onchange={(e) => patchMod({ mode: 'range', rangeMin: clamp(Number((e.currentTarget as HTMLInputElement).value), pMin, pMax) })}
+            />
+          </div>
+          <div class="mod-num-row">
+            <span class="mod-sl-lbl">Máx (Até)</span>
+            <input
+              type="range"
+              class="st-range"
+              min={pMin}
+              max={pMax}
+              step={pStep}
+              value={curRangeMax}
+              oninput={(e) => patchMod({ mode: 'range', rangeMax: parseFloat((e.currentTarget as HTMLInputElement).value) })}
+            />
+            <input
+              type="number"
+              class="mod-num-input wide st-mono"
+              min={pMin}
+              max={pMax}
+              step={pStep}
+              value={Number(curRangeMax.toFixed(3))}
+              onchange={(e) => patchMod({ mode: 'range', rangeMax: clamp(Number((e.currentTarget as HTMLInputElement).value), pMin, pMax) })}
+            />
+          </div>
+          <div class="mod-presets-row">
+            <button type="button" class="mod-mini-pill" onclick={() => patchMod({ mode: 'range', rangeMin: curRangeMax, rangeMax: curRangeMin })}>⇄ Inverter De/Até</button>
+            <button type="button" class="mod-mini-pill" onclick={() => patchMod({ mode: 'range', rangeMin: Math.max(pMin, Number((pBase - pSpan * 0.08).toFixed(3))), rangeMax: Math.min(pMax, Number((pBase + pSpan * 0.08).toFixed(3))) })}>±8% da Base</button>
+            <button type="button" class="mod-mini-pill" onclick={() => patchMod({ mode: 'range', rangeMin: Math.max(pMin, Number((pBase - pSpan * 0.2).toFixed(3))), rangeMax: Math.min(pMax, Number((pBase + pSpan * 0.2).toFixed(3))) })}>±20% da Base</button>
+            <button type="button" class="mod-mini-pill" onclick={() => patchMod({ mode: 'range', rangeMin: pMin, rangeMax: pMax })}>Faixa Total</button>
           </div>
         {/if}
 
-        <div class="mod-slider-row">
-          <span class="mod-sl-lbl">Suavidade</span>
-          <input
-            type="range"
-            class="st-range"
-            min="0"
-            max="0.92"
-            step="0.02"
-            value={curSmooth}
-            oninput={(e) => patchMod({ smooth: parseFloat((e.currentTarget as HTMLInputElement).value) })}
-          />
-          <span class="st-mono mod-sl-val">{Math.round(curSmooth * 100)}%</span>
-        </div>
+        <!-- LFO Speed (Hz + Period Presets) & Phase (°) -->
+        {#if isLfoSource}
+          <div class="mod-lfo-box">
+            <div class="mod-num-row">
+              <span class="mod-sl-lbl">Frequência</span>
+              <input
+                type="range"
+                class="st-range"
+                min="0.01"
+                max="4"
+                step="0.01"
+                value={Math.min(4, curLfoHz)}
+                oninput={(e) => patchMod({ lfoHz: parseFloat((e.currentTarget as HTMLInputElement).value) })}
+              />
+              <div class="mod-num-box">
+                <input
+                  type="number"
+                  class="mod-num-input st-mono"
+                  min="0.01"
+                  max="8"
+                  step="0.01"
+                  value={Number(curLfoHz.toFixed(2))}
+                  onchange={(e) => patchMod({ lfoHz: clamp(Number((e.currentTarget as HTMLInputElement).value), 0.01, 8) })}
+                />
+                <span class="n-unit">Hz</span>
+              </div>
+            </div>
+            <div class="mod-presets-row">
+              <span class="st-mono" style="font-size:9.5px; color:var(--dim);">Ciclo ({(1 / Math.max(0.01, curLfoHz)).toFixed(1)}s):</span>
+              {#each LFO_PERIODS as lp (lp.label)}
+                <button
+                  type="button"
+                  class="mod-mini-pill {Math.abs(curLfoHz - lp.hz) < 0.01 ? 'active' : ''}"
+                  onclick={() => patchMod({ lfoHz: Number(lp.hz.toFixed(3)) })}
+                >{lp.label}</button>
+              {/each}
+            </div>
+            <div class="mod-num-row">
+              <span class="mod-sl-lbl">Fase</span>
+              <input
+                type="range"
+                class="st-range"
+                min="0"
+                max="360"
+                step="1"
+                value={curLfoPhase}
+                oninput={(e) => patchMod({ lfoPhase: parseFloat((e.currentTarget as HTMLInputElement).value) })}
+              />
+              <div class="mod-num-box">
+                <input
+                  type="number"
+                  class="mod-num-input st-mono"
+                  min="0"
+                  max="360"
+                  step="5"
+                  value={Math.round(curLfoPhase)}
+                  onchange={(e) => patchMod({ lfoPhase: clamp(Number((e.currentTarget as HTMLInputElement).value), 0, 360) })}
+                />
+                <span class="n-unit">°</span>
+              </div>
+            </div>
+            <div class="mod-presets-row">
+              {#each [0, 90, 180, 270] as deg (deg)}
+                <button
+                  type="button"
+                  class="mod-mini-pill {Math.round(curLfoPhase) === deg ? 'active' : ''}"
+                  onclick={() => patchMod({ lfoPhase: deg })}
+                >{deg}°</button>
+              {/each}
+            </div>
+          </div>
+        {/if}
 
-        {#if curSource.startsWith('lfo_')}
-          <div class="mod-slider-row">
-            <span class="mod-sl-lbl">Velocidade</span>
+        <!-- Audio / Signal Fine Calibration (Gain 0.05x..3x, Floor 0..85%, Smooth 0..98%) -->
+        {#if isAudioSource || curSource.startsWith('ml_')}
+          <div class="mod-num-row">
+            <span class="mod-sl-lbl" title="Reduza abaixo de 1.00× para deixar a reação bem sutil na mesa de som!">Sensibilid.</span>
             <input
               type="range"
               class="st-range"
               min="0.05"
-              max="4"
-              step="0.05"
-              value={curLfoHz}
-              oninput={(e) => patchMod({ lfoHz: parseFloat((e.currentTarget as HTMLInputElement).value) })}
+              max="3.0"
+              step="0.01"
+              value={curGain}
+              oninput={(e) => patchMod({ gain: parseFloat((e.currentTarget as HTMLInputElement).value) })}
             />
-            <span class="st-mono mod-sl-val">{curLfoHz.toFixed(2)} Hz</span>
+            <div class="mod-num-box">
+              <input
+                type="number"
+                class="mod-num-input st-mono"
+                min="0.05"
+                max="4.0"
+                step="0.05"
+                value={Number(curGain.toFixed(2))}
+                onchange={(e) => patchMod({ gain: clamp(Number((e.currentTarget as HTMLInputElement).value), 0.05, 4.0) })}
+              />
+              <span class="n-unit">×</span>
+            </div>
+          </div>
+
+          <div class="mod-num-row">
+            <span class="mod-sl-lbl" title="Linha vermelha tracejada no gráfico: ignora ruído abaixo desse piso">Piso (Gate)</span>
+            <input
+              type="range"
+              class="st-range"
+              min="0"
+              max="0.85"
+              step="0.01"
+              value={curFloor}
+              oninput={(e) => patchMod({ floor: parseFloat((e.currentTarget as HTMLInputElement).value) })}
+            />
+            <div class="mod-num-box">
+              <input
+                type="number"
+                class="mod-num-input st-mono"
+                min="0"
+                max="85"
+                step="1"
+                value={Math.round(curFloor * 100)}
+                onchange={(e) => patchMod({ floor: clamp(Number((e.currentTarget as HTMLInputElement).value) / 100, 0, 0.85) })}
+              />
+              <span class="n-unit">%</span>
+            </div>
           </div>
         {/if}
 
+        <div class="mod-num-row">
+          <span class="mod-sl-lbl" title="Quanto maior (ex.: 70%..95%), mais lenta e cremosa fica a reação">Suavidade</span>
+          <input
+            type="range"
+            class="st-range"
+            min="0"
+            max="0.98"
+            step="0.01"
+            value={curSmooth}
+            oninput={(e) => patchMod({ smooth: parseFloat((e.currentTarget as HTMLInputElement).value) })}
+          />
+          <div class="mod-num-box">
+            <input
+              type="number"
+              class="mod-num-input st-mono"
+              min="0"
+              max="98"
+              step="1"
+              value={Math.round(curSmooth * 100)}
+              onchange={(e) => patchMod({ smooth: clamp(Number((e.currentTarget as HTMLInputElement).value) / 100, 0, 0.98) })}
+            />
+            <span class="n-unit">%</span>
+          </div>
+        </div>
+
+        <!-- 5 Response Curves with Visual SVG Icons -->
         <div class="mod-curve-row">
-          {#each CURVES as cv}
+          {#each CURVES as cv (cv.id)}
             <button
               type="button"
               class="mod-curve-btn {curCurve === cv.id ? 'active' : ''}"
               onclick={() => patchMod({ curve: cv.id })}
-            >{cv.label}</button>
+            >
+              <svg viewBox="0 0 20 16" class="cv-ico" aria-hidden="true">
+                <path d={cv.path} fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+              <span>{cv.label}</span>
+            </button>
           {/each}
         </div>
       </div>
@@ -295,26 +706,26 @@
     position: fixed;
     inset: 0;
     z-index: 9800;
-    background: rgba(18, 16, 14, 0.72);
+    background: rgba(14, 12, 10, 0.74);
     backdrop-filter: blur(5px);
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 16px;
+    padding: 14px;
   }
   .mod-dialog {
-    width: min(440px, 95vw);
-    max-height: 90vh;
+    width: min(520px, 96vw);
+    max-height: 92vh;
     overflow-y: auto;
     background: var(--panel);
     color: var(--ink);
     border: 1px solid var(--gold);
     border-radius: 12px;
-    box-shadow: var(--shadow-lg);
-    padding: 15px 16px;
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.78);
+    padding: 14px 16px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
   }
   .mod-hdr {
     display: flex;
@@ -322,39 +733,67 @@
     align-items: flex-start;
     gap: 10px;
     border-bottom: 1px solid var(--line);
-    padding-bottom: 9px;
+    padding-bottom: 8px;
   }
   .mod-eyebrow {
     font-family: var(--mono);
-    font-size: 10px;
+    font-size: 9.5px;
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--gold);
   }
   .mod-title {
     font-family: var(--serif);
-    font-size: 22px;
-    line-height: 1.1;
+    font-size: 21px;
+    line-height: 1.15;
     color: var(--ink);
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .mod-bounds {
+    font-size: 10.5px;
+    color: var(--dim);
   }
   .mod-audio-warn {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 8px 10px;
+    padding: 7px 10px;
     border-radius: 7px;
     background: var(--accent-bg);
     border: 1px solid rgba(217, 98, 76, 0.45);
-    font-size: 12px;
-    color: var(--ink);
+    font-size: 11.5px;
   }
-  .mod-sec { display: flex; flex-direction: column; gap: 6px; }
+
+  .mod-src-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+  }
+  .mod-tab {
+    appearance: none;
+    padding: 6px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--void);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .mod-tab.active {
+    background: var(--gold-bg);
+    border-color: var(--gold);
+    color: var(--gold);
+  }
   .mod-sec-lbl {
     font-family: var(--mono);
-    font-size: 10px;
+    font-size: 9.5px;
     text-transform: uppercase;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.07em;
     color: var(--dim);
   }
   .mod-chip-grid {
@@ -362,19 +801,20 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 5px;
   }
+  .mod-chip-grid.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .mod-chip-grid.cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .mod-chip {
     appearance: none;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
     gap: 1px;
-    padding: 6px 8px;
+    padding: 5px 7px;
     border-radius: 6px;
     background: var(--card);
     border: 1px solid var(--line);
     color: var(--ink);
-    font-family: var(--sans);
-    font-size: 11.5px;
+    font-size: 10.5px;
     text-align: left;
     cursor: pointer;
     transition: all 100ms ease;
@@ -383,15 +823,15 @@
   .mod-chip.active {
     background: var(--gold-bg);
     border-color: var(--gold);
-    color: var(--ink);
     font-weight: 600;
   }
   .mc-tag {
     font-family: var(--mono);
-    font-size: 9.5px;
+    font-size: 9px;
     font-weight: 700;
     color: var(--gold);
   }
+
   .mod-tune {
     background: var(--void);
     border: 1px solid var(--line);
@@ -401,42 +841,213 @@
     flex-direction: column;
     gap: 8px;
   }
-  .mod-live-row { display: flex; align-items: center; gap: 8px; }
-  .mod-meter-bg {
-    flex: 1;
+
+  /* Live SVG Oscilloscope */
+  .scope-box {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: #100e0c;
+    border: 1px solid var(--line);
+  }
+  .scope-hdr {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .dot {
+    display: inline-block;
+    width: 7px;
     height: 7px;
+    border-radius: 50%;
+    vertical-align: middle;
+    margin-right: 3px;
+  }
+  .dot.raw { background: var(--blue); }
+  .dot.out { background: var(--gold); }
+  .scope-svg {
+    width: 100%;
+    height: 58px;
+    display: block;
+  }
+
+  /* Visual Parameter Sweep Range Bar */
+  .range-vis {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .range-vis-hdr {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .range-bar-track {
+    position: relative;
+    height: 10px;
     border-radius: 99px;
     background: var(--panel);
-    border: 1px solid var(--line);
+    border: 1px solid var(--line-strong);
     overflow: hidden;
   }
-  .mod-meter-fill {
-    height: 100%;
-    border-radius: 99px;
-    background: linear-gradient(90deg, var(--blue), var(--gold), var(--accent));
-    transition: width 50ms linear;
+  .range-bar-span {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: rgba(223, 176, 106, 0.32);
+    border-left: 1px solid var(--gold);
+    border-right: 1px solid var(--gold);
   }
-  .mod-slider-row {
-    display: grid;
-    grid-template-columns: 74px 1fr 52px;
-    gap: 8px;
-    align-items: center;
+  .range-bar-base {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--ink);
+    transform: translateX(-50%);
   }
-  .mod-sl-lbl { font-size: 12px; color: var(--muted); }
-  .mod-sl-val { font-size: 11px; text-align: right; color: var(--ink); }
-  .mod-curve-row {
+  .range-bar-live {
+    position: absolute;
+    top: -1px;
+    bottom: -1px;
+    width: 5px;
+    border-radius: 2px;
+    background: var(--red);
+    box-shadow: 0 0 6px var(--red);
+    transform: translateX(-50%);
+    transition: left 45ms linear;
+  }
+
+  .mod-mode-bar {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: 1fr 1fr;
     gap: 5px;
   }
-  .mod-curve-btn {
+  .mod-mode-btn {
     appearance: none;
+    padding: 5px 8px;
+    border-radius: 5px;
     border: 1px solid var(--line);
     background: var(--card);
     color: var(--muted);
-    font-family: var(--sans);
+    font-size: 10.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .mod-mode-btn.active {
+    background: var(--blue-bg);
+    border-color: var(--blue);
+    color: var(--ink);
+  }
+
+  .mod-presets-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .mod-mini-pill {
+    appearance: none;
+    padding: 3px 7px;
+    border-radius: 4px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 9.5px;
+    cursor: pointer;
+  }
+  .mod-mini-pill:hover { border-color: var(--line-strong); color: var(--ink); }
+  .mod-mini-pill.active {
+    background: var(--gold-bg);
+    border-color: var(--gold);
+    color: var(--gold);
+    font-weight: 700;
+  }
+
+  .mod-num-row {
+    display: grid;
+    grid-template-columns: 76px 1fr auto;
+    gap: 8px;
+    align-items: center;
+  }
+  .mod-sl-lbl { font-size: 11px; color: var(--muted); }
+  .mod-num-box {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    background: var(--card);
+    border: 1px solid var(--line-strong);
+    border-radius: 5px;
+    padding: 1px 4px;
+  }
+  .mod-num-input {
+    width: 46px;
+    background: transparent;
+    border: none;
+    color: var(--ink);
     font-size: 11px;
-    padding: 5px 4px;
+    text-align: right;
+    padding: 2px 1px;
+    outline: none;
+  }
+  .mod-num-input.wide {
+    width: 68px;
+    background: var(--card);
+    border: 1px solid var(--line-strong);
+    border-radius: 5px;
+    padding: 3px 6px;
+  }
+  .n-unit {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: var(--dim);
+    padding-right: 2px;
+  }
+  .n-step {
+    appearance: none;
+    background: transparent;
+    border: none;
+    color: var(--muted);
+    font-size: 12px;
+    width: 16px;
+    height: 18px;
+    cursor: pointer;
+    padding: 0;
+  }
+  .n-step:hover { color: var(--gold); }
+
+  .mod-lfo-box {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 7px 8px;
+    border-radius: 6px;
+    background: rgba(120, 156, 245, 0.06);
+    border: 1px solid rgba(120, 156, 245, 0.25);
+  }
+
+  .mod-curve-row {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 4px;
+  }
+  .mod-curve-btn {
+    appearance: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--muted);
+    font-size: 10px;
+    padding: 4px 3px;
     border-radius: 5px;
     cursor: pointer;
   }
@@ -446,6 +1057,8 @@
     color: var(--gold);
     font-weight: 600;
   }
+  .cv-ico { width: 18px; height: 14px; display: block; }
+
   .mod-foot {
     display: flex;
     justify-content: space-between;

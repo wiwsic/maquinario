@@ -74,9 +74,10 @@
     label: string;
     ltNodeId?: string;
     ltScope?: 'scene' | 'master';
+    paramMeta?: { min: number; max: number; step?: number; value: number } | null;
     x: number;
     y: number;
-  }>({ open: false, key: '', label: '', ltNodeId: '', ltScope: 'scene', x: 200, y: 200 });
+  }>({ open: false, key: '', label: '', ltNodeId: '', ltScope: 'scene', paramMeta: null, x: 200, y: 200 });
 
   // Interactive Layer Transform Overlay (`✥ Preview`)
   let transformNodeId = $state<string | null>(null);
@@ -228,12 +229,24 @@
     key: string,
     label: string,
     ltNodeId = '',
-    ltScope: 'scene' | 'master' = 'scene'
+    ltScope: 'scene' | 'master' = 'scene',
+    paramMeta: { min: number; max: number; step?: number; value: number } | null = null
   ) {
     ev.preventDefault();
     ev.stopPropagation();
-    modPopover = { open: true, key, label, ltNodeId, ltScope, x: ev.clientX + 8, y: ev.clientY + 8 };
+    modPopover = { open: true, key, label, ltNodeId, ltScope, paramMeta, x: ev.clientX + 8, y: ev.clientY + 8 };
   }
+
+  let activePopoverMod = $derived.by(() => {
+    if (!modPopover.open || !modPopover.key) return null;
+    if (modPopover.ltNodeId) {
+      const ltInfo = modPopover.ltScope === 'master'
+        ? st?.master?.layerTree?.selectedInfo
+        : activeDeck?.layerTree?.selectedInfo;
+      if (ltInfo?.paramMods?.[modPopover.key]) return ltInfo.paramMods[modPopover.key];
+    }
+    return st?.paramMods?.[modPopover.key] || null;
+  });
 
   function toggleTransformForNode(nodeId: string, scope: 'scene' | 'master') {
     if (transformMode && transformNodeId === nodeId && transformScope === scope) {
@@ -1345,23 +1358,15 @@
 />
 
 {#if modPopover.open}
-  <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-  <div
-    style="position:fixed; inset:0; background:rgba(10,9,8,0.62); z-index:2200; display:flex; align-items:center; justify-content:center; padding:16px;"
-    onclick={() => (modPopover = { ...modPopover, open: false })}
-  >
-    <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-    <div style="width:min(440px, 95vw); max-height:90vh; overflow:auto;" onclick={(e) => e.stopPropagation()}>
-      <ParamModPopover
-        targetKey={modPopover.key}
-        targetLabel={modPopover.label}
-        ltNodeId={modPopover.ltNodeId || ''}
-        ltScope={modPopover.ltScope || 'scene'}
-        mod={st?.paramMods?.[modPopover.key] || null}
-        onClose={() => (modPopover = { ...modPopover, open: false })}
-      />
-    </div>
-  </div>
+  <ParamModPopover
+    targetKey={modPopover.key}
+    targetLabel={modPopover.label}
+    ltNodeId={modPopover.ltNodeId || ''}
+    ltScope={modPopover.ltScope || 'scene'}
+    paramMeta={modPopover.paramMeta || null}
+    mod={activePopoverMod}
+    onClose={() => (modPopover = { ...modPopover, open: false })}
+  />
 {/if}
 
 {#if stageBridge.toastMsg}

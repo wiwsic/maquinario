@@ -29,7 +29,9 @@ export const SIGNAL_SOURCES = [
   { id: "bpm_half",    label: "BPM: Onda 1/2" },
   { id: "bpm_bar",     label: "BPM: Compasso (4/4)" },
   { id: "lfo_sin",     label: "LFO: Seno (Hz)" },
+  { id: "lfo_cos",     label: "LFO: Cosseno (Hz)" },
   { id: "lfo_tri",     label: "LFO: Triângulo (Hz)" },
+  { id: "lfo_saw",     label: "LFO: Rampa / Saw (Hz)" },
   { id: "lfo_pulse",   label: "LFO: Pulso (Hz)" },
   { id: "ml_motion",    label: "Visão ML: Movimento" },
   { id: "ml_body",      label: "Visão ML: Presença Corpo" },
@@ -46,6 +48,7 @@ export const SIGNAL_CURVES = [
   { id: "linear", label: "Linear" },
   { id: "exp",    label: "Exp (x² — picos)" },
   { id: "sqrt",   label: "Raiz (√x — sensível)" },
+  { id: "scurve", label: "S-Curve (suave)" },
   { id: "gate",   label: "Gate (0 ou 1)" },
 ]
 
@@ -256,16 +259,29 @@ export function createSignalBus({ audioHub, bpmClock, getVisionSignal, getMidiAp
       case "bpm_bar":     return bpmClock ? bpmClock.barWave : 0.5
       case "lfo_sin": {
         const hz = Math.max(0.01, Number(cfg.lfoHz) || 0.5)
-        return 0.5 + 0.5 * Math.sin(elapsedSec * hz * Math.PI * 2)
+        const ph = ((Number(cfg.lfoPhase) || 0) * Math.PI) / 180
+        return 0.5 + 0.5 * Math.sin(elapsedSec * hz * Math.PI * 2 + ph)
+      }
+      case "lfo_cos": {
+        const hz = Math.max(0.01, Number(cfg.lfoHz) || 0.5)
+        const ph = ((Number(cfg.lfoPhase) || 0) * Math.PI) / 180
+        return 0.5 + 0.5 * Math.cos(elapsedSec * hz * Math.PI * 2 + ph)
       }
       case "lfo_tri": {
         const hz = Math.max(0.01, Number(cfg.lfoHz) || 0.5)
-        const p = (elapsedSec * hz) % 1
+        const phTurns = (((Number(cfg.lfoPhase) || 0) % 360) + 360) % 360 / 360
+        const p = (elapsedSec * hz + phTurns) % 1
         return p < 0.5 ? p * 2 : 2 - p * 2
+      }
+      case "lfo_saw": {
+        const hz = Math.max(0.01, Number(cfg.lfoHz) || 0.5)
+        const phTurns = (((Number(cfg.lfoPhase) || 0) % 360) + 360) % 360 / 360
+        return (elapsedSec * hz + phTurns) % 1
       }
       case "lfo_pulse": {
         const hz = Math.max(0.01, Number(cfg.lfoHz) || 0.5)
-        const p = (elapsedSec * hz) % 1
+        const phTurns = (((Number(cfg.lfoPhase) || 0) % 360) + 360) % 360 / 360
+        const p = (elapsedSec * hz + phTurns) % 1
         return p < 0.2 ? 1 : 0
       }
       case "ml_motion":
@@ -368,8 +384,9 @@ export function createSignalBus({ audioHub, bpmClock, getVisionSignal, getMidiAp
       const rawSample = sampleSource(mod)
       const raw = Number.isFinite(rawSample) ? rawSample : 0
       const isAudioSrc = Object.prototype.hasOwnProperty.call(sourcePeaks, mod.source)
-      const gain = Number.isFinite(Number(mod.gain)) ? Math.max(0.1, Math.min(4.0, Number(mod.gain))) : 1.0
-      const floor = Number.isFinite(Number(mod.floor)) ? Math.max(0, Math.min(0.75, Number(mod.floor))) : (isAudioSrc ? 0.06 : 0)
+      const isPureOsc = mod.source.startsWith("lfo_") || mod.source.startsWith("bpm_")
+      const gain = Number.isFinite(Number(mod.gain)) ? Math.max(0.05, Math.min(4.0, Number(mod.gain))) : 1.0
+      const floor = isPureOsc ? 0 : (Number.isFinite(Number(mod.floor)) ? Math.max(0, Math.min(0.85, Number(mod.floor))) : (isAudioSrc ? 0.08 : 0))
 
       let normalized = raw
       if (isAudioSrc) {
@@ -382,24 +399,29 @@ export function createSignalBus({ audioHub, bpmClock, getVisionSignal, getMidiAp
           const scaled = Math.max(0, (raw / refPeak) * gain)
           normalized = Math.tanh(scaled * 1.15)
         }
+      } else if (isPureOsc) {
+        // Pure oscillators (SIN/COS/TRI/SAW/SQ/BPM) stay exact [0..1] regardless of audio gain/floor
+        normalized = Math.max(0, Math.min(1, raw))
       } else {
         normalized = Math.max(0, Math.min(1, raw * gain))
       }
+      mod.rawNorm = Math.max(0, Math.min(1, normalized))
 
-      // Noise floor / threshold gate per parameter
+      // Noise floor / threshold gate per parameter (audio & ML)
       if (floor > 0.001) {
         normalized = normalized <= floor ? 0 : (normalized - floor) / Math.max(0.05, 1 - floor)
       }
       normalized = Math.max(0, Math.min(1, normalized))
 
       // Smooth the ALREADY-BOUNDED [0, 1] signal with FPS-independent decay so it drops immediately when sound stops
-      const sm = Math.max(0, Math.min(0.95, Number(mod.smooth) || 0))
+      const sm = Math.max(0, Math.min(0.98, Number(mod.smooth) || 0))
       const smEff = sm > 0 ? Math.pow(sm, fpsRatio) : 0
       const prevModSm = Number.isFinite(mod.smoothed) ? Math.max(0, Math.min(1, mod.smoothed)) : 0
       mod.smoothed = normalized * (1 - smEff) + prevModSm * smEff
       let u = Math.max(0, Math.min(1, mod.smoothed))
       if (mod.curve === "exp") u = u * u
       else if (mod.curve === "sqrt") u = Math.sqrt(u)
+      else if (mod.curve === "scurve") u = u * u * (3 - 2 * u)
       else if (mod.curve === "gate") u = u >= 0.35 ? 1 : 0
       mod.norm = u
     }
@@ -408,10 +430,39 @@ export function createSignalBus({ audioHub, bpmClock, getVisionSignal, getMidiAp
   function computeModulatedValue(key, baseVal, lo, hi) {
     const mod = paramMods.get(key)
     if (!mod || !mod.source || mod.source === "off") return baseVal
-    const span = hi - lo
-    const next = Math.max(lo, Math.min(hi, baseVal + mod.norm * (Number(mod.amount) || 0) * span))
+    let next
+    if (mod.mode === "range" && Number.isFinite(mod.rangeMin) && Number.isFinite(mod.rangeMax)) {
+      const rLo = Math.max(lo, Math.min(hi, Number(mod.rangeMin)))
+      const rHi = Math.max(lo, Math.min(hi, Number(mod.rangeMax)))
+      next = rLo + mod.norm * (rHi - rLo)
+    } else {
+      const span = hi - lo
+      const drive = mod.bipolar ? (mod.norm * 2 - 1) : mod.norm
+      next = baseVal + drive * (Number(mod.amount) || 0) * span
+    }
+    next = Math.max(lo, Math.min(hi, next))
     mod.liveValue = next
     return next
+  }
+
+  function serializeMod(m) {
+    return {
+      source: m.source,
+      mode: m.mode || "relative",
+      bipolar: Boolean(m.bipolar),
+      amount: m.amount,
+      rangeMin: Number.isFinite(m.rangeMin) ? m.rangeMin : null,
+      rangeMax: Number.isFinite(m.rangeMax) ? m.rangeMax : null,
+      smooth: m.smooth,
+      gain: m.gain ?? 1.0,
+      floor: m.floor ?? 0,
+      curve: m.curve,
+      lfoHz: m.lfoHz,
+      lfoPhase: m.lfoPhase ?? 0,
+      rawNorm: m.rawNorm ?? m.norm ?? 0,
+      norm: m.norm,
+      liveValue: m.liveValue,
+    }
   }
 
   function setParamMod(key, patch) {
@@ -424,79 +475,64 @@ export function createSignalBus({ audioHub, bpmClock, getVisionSignal, getMidiAp
     }
     const nextSrc = String(patch.source)
     const isAudio = Object.prototype.hasOwnProperty.call(sourcePeaks, nextSrc)
+    const isPureOsc = nextSrc.startsWith("lfo_") || nextSrc.startsWith("bpm_")
     const prev = paramMods.get(k) || {
       source: nextSrc,
-      amount: 0.55,
-      smooth: 0.38,
-      gain: 1.0,
-      floor: isAudio ? 0.06 : 0,
+      mode: "relative",
+      bipolar: false,
+      amount: 0.25,
+      rangeMin: null,
+      rangeMax: null,
+      smooth: isPureOsc ? 0 : 0.45,
+      gain: isAudio ? 0.85 : 1.0,
+      floor: isAudio ? 0.08 : 0,
       curve: "linear",
-      lfoHz: 0.5,
+      lfoHz: 0.35,
+      lfoPhase: 0,
       smoothed: 0,
+      rawNorm: 0,
       norm: 0,
       liveValue: null,
     }
+    const rawMin = patch.rangeMin !== undefined ? patch.rangeMin : prev.rangeMin
+    const rawMax = patch.rangeMax !== undefined ? patch.rangeMax : prev.rangeMax
     const next = {
       ...prev,
       ...patch,
       source: String(patch.source || prev.source),
+      mode: (patch.mode || prev.mode) === "range" ? "range" : "relative",
+      bipolar: patch.bipolar !== undefined ? Boolean(patch.bipolar) : Boolean(prev.bipolar),
       amount: Math.max(-1, Math.min(1, Number(patch.amount !== undefined ? patch.amount : prev.amount) || 0)),
-      smooth: Math.max(0, Math.min(0.95, Number(patch.smooth !== undefined ? patch.smooth : prev.smooth) || 0)),
-      gain: Math.max(0.1, Math.min(4.0, Number(patch.gain !== undefined ? patch.gain : prev.gain) || 1.0)),
-      floor: Math.max(0, Math.min(0.75, Number(patch.floor !== undefined ? patch.floor : prev.floor) || 0)),
-      curve: ["linear", "exp", "sqrt", "gate"].includes(patch.curve || prev.curve) ? (patch.curve || prev.curve) : "linear",
-      lfoHz: Math.max(0.05, Math.min(8, Number(patch.lfoHz !== undefined ? patch.lfoHz : prev.lfoHz) || 0.5)),
+      rangeMin: rawMin !== null && rawMin !== "" && Number.isFinite(Number(rawMin)) ? Number(rawMin) : null,
+      rangeMax: rawMax !== null && rawMax !== "" && Number.isFinite(Number(rawMax)) ? Number(rawMax) : null,
+      smooth: Math.max(0, Math.min(0.98, Number(patch.smooth !== undefined ? patch.smooth : prev.smooth) || 0)),
+      gain: Math.max(0.05, Math.min(4.0, Number(patch.gain !== undefined ? patch.gain : prev.gain) || 1.0)),
+      floor: Math.max(0, Math.min(0.85, Number(patch.floor !== undefined ? patch.floor : prev.floor) || 0)),
+      curve: ["linear", "exp", "sqrt", "scurve", "gate"].includes(patch.curve || prev.curve) ? (patch.curve || prev.curve) : "linear",
+      lfoHz: Math.max(0.01, Math.min(8, Number(patch.lfoHz !== undefined ? patch.lfoHz : prev.lfoHz) || 0.35)),
+      lfoPhase: ((Number(patch.lfoPhase !== undefined ? patch.lfoPhase : prev.lfoPhase) || 0) % 360 + 360) % 360,
     }
     // Reset smoothed memory if switching source so old signal doesn't stick
     if (prev.source !== next.source) {
       next.smoothed = 0
+      next.rawNorm = 0
       next.norm = 0
     }
     paramMods.set(k, next)
     emitChange()
-    return {
-      source: next.source,
-      amount: next.amount,
-      smooth: next.smooth,
-      gain: next.gain,
-      floor: next.floor,
-      curve: next.curve,
-      lfoHz: next.lfoHz,
-      norm: next.norm,
-      liveValue: next.liveValue,
-    }
+    return serializeMod(next)
   }
 
   function getParamMod(key) {
     const m = paramMods.get(String(key || ""))
     if (!m) return null
-    return {
-      source: m.source,
-      amount: m.amount,
-      smooth: m.smooth,
-      gain: m.gain ?? 1.0,
-      floor: m.floor ?? 0,
-      curve: m.curve,
-      lfoHz: m.lfoHz,
-      norm: m.norm,
-      liveValue: m.liveValue,
-    }
+    return serializeMod(m)
   }
 
   function getAllParamMods() {
     const out = {}
     for (const [k, m] of paramMods.entries()) {
-      out[k] = {
-        source: m.source,
-        amount: m.amount,
-        smooth: m.smooth,
-        gain: m.gain ?? 1.0,
-        floor: m.floor ?? 0,
-        curve: m.curve,
-        lfoHz: m.lfoHz,
-        norm: m.norm,
-        liveValue: m.liveValue,
-      }
+      out[k] = serializeMod(m)
     }
     return out
   }

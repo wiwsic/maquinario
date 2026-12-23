@@ -153,7 +153,53 @@ await test("VisionML Engine (18 efeitos curados + persistência em camadas + 8 s
   bus.tick(16.67)
   const mod = bus.getAllParamMods()["fx:amount"]
   assert.ok(mod && mod.norm > 0.7, `Esperava sinal ml_mouth > 0.7, recebeu ${mod?.norm}`)
+
+  // Every curated ML effect must have non-empty name & 3 named params (prevents empty squares!)
+  for (const ef of VISION_ML_EFFECTS.filter(e => e.id !== "none")) {
+    assert.ok(ef.name && ef.name.length > 3, `Efeito ML ${ef.id} sem nome`)
+    assert.ok(Array.isArray(ef.params) && ef.params.length >= 2, `Efeito ML ${ef.id} sem params`)
+  }
   vml.dispose()
+})
+
+await test("SignalBus Calibração Fina (LFO SIN/COS/SAW + Fase + S-Curve + Modo Faixa Exata & Bipolar)", () => {
+  assert.ok(SIGNAL_SOURCES.some(s => s.id === "lfo_cos"), "Falta fonte lfo_cos")
+  assert.ok(SIGNAL_SOURCES.some(s => s.id === "lfo_saw"), "Falta fonte lfo_saw")
+
+  let audioVal = 0.5
+  const bus = createSignalBus({
+    audioHub: {
+      hydraAudio: { fft: [audioVal, audioVal, audioVal, audioVal, audioVal] },
+      telemetry: { rms: audioVal, peak: audioVal, beat: 0, left: audioVal, right: audioVal },
+    },
+  })
+
+  // 1. LFO COS starts at 1.0 (phase 0°) while LFO SIN starts at 0.5 (phase 0°), and phase 180° inverts COS to 0.0
+  bus.setParamMod("p:sin", { source: "lfo_sin", lfoHz: 0.01, lfoPhase: 0, smooth: 0, mode: "range", rangeMin: 10, rangeMax: 20 })
+  bus.setParamMod("p:cos0", { source: "lfo_cos", lfoHz: 0.01, lfoPhase: 0, smooth: 0, mode: "range", rangeMin: 10, rangeMax: 20 })
+  bus.setParamMod("p:cos180", { source: "lfo_cos", lfoHz: 0.01, lfoPhase: 180, smooth: 0, mode: "range", rangeMin: 10, rangeMax: 20 })
+  bus.setParamMod("p:saw", { source: "lfo_saw", lfoHz: 1.0, lfoPhase: 90, smooth: 0, curve: "scurve" })
+  // 2. Ultra-fine audio gain (0.05) + rawNorm telemetry + bipolar relative mode
+  bus.setParamMod("p:fine", { source: "fft0", gain: 0.05, floor: 0.0, smooth: 0, amount: 0.1, bipolar: true, mode: "relative" })
+
+  bus.tick(0.001)
+  const mods = bus.getAllParamMods()
+  assert.ok(Math.abs(mods["p:sin"].norm - 0.5) < 0.05, `SIN@0° esperado ~0.5, recebeu ${mods["p:sin"].norm}`)
+  assert.ok(mods["p:cos0"].norm > 0.95, `COS@0° esperado ~1.0, recebeu ${mods["p:cos0"].norm}`)
+  assert.ok(mods["p:cos180"].norm < 0.05, `COS@180° esperado ~0.0, recebeu ${mods["p:cos180"].norm}`)
+  assert.ok(mods["p:saw"].norm > 0.1 && mods["p:saw"].norm < 0.3, `SAW@90° s-curve esperado ~0.16, recebeu ${mods["p:saw"].norm}`)
+
+  // Exact range mode: COS@0° (norm ~1.0) maps directly to rangeMax=20; COS@180° maps to rangeMin=10
+  const vCos0 = bus.getModulatedValue("p:cos0", 12, 0, 100)
+  const vCos180 = bus.getModulatedValue("p:cos180", 12, 0, 100)
+  assert.ok(Math.abs(vCos0 - 20) < 0.2, `Modo faixa COS@0° esperado ~20, recebeu ${vCos0}`)
+  assert.ok(Math.abs(vCos180 - 10) < 0.2, `Modo faixa COS@180° esperado ~10, recebeu ${vCos180}`)
+
+  // Ultra-fine gain 0.05 on audioVal=0.5 gives small subtle rawNorm (< 0.05) and exposes rawNorm
+  assert.ok(mods["p:fine"].rawNorm > 0.005 && mods["p:fine"].rawNorm < 0.05, `rawNorm esperado sutil (0.005..0.05), recebeu ${mods["p:fine"].rawNorm}`)
+  assert.equal(mods["p:fine"].gain, 0.05)
+  const vFine = bus.getModulatedValue("p:fine", 0.5, 0, 1)
+  assert.ok(vFine > 0.4 && vFine < 0.5, `Bipolar com sinal baixo deve puxar suavemente abaixo da base 0.5, recebeu ${vFine}`)
 })
 
 await test("Builds de produção existem (engine ESM + console Svelte 5)", () => {

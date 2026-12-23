@@ -23,6 +23,7 @@
     SHADER_PALETTE_CATS,
     SHADER_COLOR_PRESETS,
   } from '$lib/apofenia/bridge.svelte';
+  import MlEffectPicker from './MlEffectPicker.svelte';
 
   let {
     scope = 'scene',
@@ -30,7 +31,14 @@
     onToggleTransform,
   }: {
     scope?: 'scene' | 'master';
-    onOpenMod?: (ev: MouseEvent, key: string, label: string, ltNodeId?: string, ltScope?: 'scene' | 'master') => void;
+    onOpenMod?: (
+      ev: MouseEvent,
+      key: string,
+      label: string,
+      ltNodeId?: string,
+      ltScope?: 'scene' | 'master',
+      paramMeta?: { min: number; max: number; step?: number; value: number }
+    ) => void;
     onToggleTransform?: (nodeId: string, scope: 'scene' | 'master') => void;
   } = $props();
 
@@ -361,7 +369,7 @@
         <button
           type="button"
           class="mq-param-lbl {p.mod ? 'is-mod' : ''}"
-          onclick={(e) => onOpenMod?.(e, p.key, p.label, selectedNode?.id, scope)}
+          onclick={(e) => onOpenMod?.(e, p.key, p.label, selectedNode?.id, scope, { min: p.min, max: p.max, step: p.step, value: p.value })}
         >
           {p.mod ? `⚡ ${p.label}` : p.label}
         </button>
@@ -532,7 +540,7 @@
         {:else}
           {#each sParams as sp (sp.key)}
             <div class="mq-param-row">
-              <button type="button" class="mq-param-lbl {selectedInfo?.paramMods?.[sp.key] ? 'is-mod' : ''}" onclick={(e) => onOpenMod?.(e, sp.key, sp.label || sp.name, selectedNode.id, scope)}>
+              <button type="button" class="mq-param-lbl {selectedInfo?.paramMods?.[sp.key] ? 'is-mod' : ''}" onclick={(e) => onOpenMod?.(e, sp.key, sp.label || sp.name, selectedNode.id, scope, { min: sp.min, max: sp.max, step: sp.step, value: sp.value })}>
                 {selectedInfo?.paramMods?.[sp.key] ? `⚡ ${sp.label || sp.name}` : (sp.label || sp.name)}
               </button>
               <input
@@ -649,39 +657,14 @@
         {@render renderPostFxEditor()}
 
       {:else if subTab === 'ml' && isMediaNode}
-        <div class="insp-box">
-          <div class="mq-row" style="justify-content:space-between;">
-            <span class="insp-sec-lbl" style="margin:0; color:var(--gold);">🧠 MACHINE LEARNING NA CAMADA (18 EFEITOS)</span>
-            <button
-              type="button"
-              class="mq-btn mini {selectedNode.mlBoostLight ? 'gold-active' : ''}"
-              onclick={() => patchNode({ mlBoostLight: !selectedNode.mlBoostLight })}
-            >☀️ Auto-Luz {selectedNode.mlBoostLight ? 'ON' : 'OFF'}</button>
-          </div>
-          <div class="mq-fx-grid">
-            <button type="button" class="mq-btn mini {(!selectedNode.mlEffect || selectedNode.mlEffect === 'none') ? 'primary' : ''}" onclick={() => patchNode({ mlEffect: 'none' })}>OFF</button>
-            {#each mlEffects as ef (ef.id)}
-              <button
-                type="button"
-                class="mq-btn mini {selectedNode.mlEffect === ef.id ? 'purple-active' : ''}"
-                onclick={() => patchNode({ mlEffect: ef.id })}
-                title={ef.desc || ef.label}
-              >{ef.label}</button>
-            {/each}
-          </div>
-          {#if selectedNode.mlEffect && selectedNode.mlEffect !== 'none'}
-            <div class="mq-param-row" style="grid-template-columns:64px 1fr 40px;">
-              <span class="st-mono" style="font-size:10px;">INTENS.</span>
-              <input type="range" class="st-range" min="0" max="1" step="0.02" value={selectedNode.mlP1 ?? 0.65} oninput={(e) => patchNode({ mlP1: Number((e.currentTarget as HTMLInputElement).value) })} />
-              <span class="st-mono" style="text-align:right;">{Math.round((selectedNode.mlP1 ?? 0.65) * 100)}%</span>
-            </div>
-            <div class="mq-param-row" style="grid-template-columns:64px 1fr 40px;">
-              <span class="st-mono" style="font-size:10px;">DETALHE</span>
-              <input type="range" class="st-range" min="0" max="1" step="0.02" value={selectedNode.mlP2 ?? 0.5} oninput={(e) => patchNode({ mlP2: Number((e.currentTarget as HTMLInputElement).value) })} />
-              <span class="st-mono" style="text-align:right;">{Math.round((selectedNode.mlP2 ?? 0.5) * 100)}%</span>
-            </div>
-          {/if}
-        </div>
+        <MlEffectPicker
+          effectId={selectedNode.mlEffect || 'none'}
+          mlP1={selectedNode.mlP1}
+          mlP2={selectedNode.mlP2}
+          mlP3={selectedNode.mlP3}
+          mlBoostLight={Boolean(selectedNode.mlBoostLight)}
+          onChange={(p) => patchNode(p)}
+        />
 
       {:else if subTab === 'code' && isGenerative}
         <textarea
@@ -734,7 +717,7 @@
         {:else}
           {#each activeDeck?.sceneParams || [] as sp (sp.key)}
             <div class="mq-param-row">
-              <button type="button" class="mq-param-lbl {st?.paramMods?.[sp.key] ? 'is-mod' : ''}" onclick={(e) => onOpenMod?.(e, sp.key, sp.label || sp.name)}>
+              <button type="button" class="mq-param-lbl {st?.paramMods?.[sp.key] ? 'is-mod' : ''}" onclick={(e) => onOpenMod?.(e, sp.key, sp.label || sp.name, '', 'scene', { min: sp.min, max: sp.max, step: sp.step, value: sp.value })}>
                 {st?.paramMods?.[sp.key] ? `⚡ ${sp.label || sp.name}` : (sp.label || sp.name)}
               </button>
               <input type="range" class="st-range" min={sp.min} max={sp.max} step={sp.step || 0.01} value={sp.value} oninput={(e) => send('setSceneParam', { deck: editTarget, key: sp.key, value: Number((e.currentTarget as HTMLInputElement).value) })} />

@@ -99,7 +99,9 @@ export const SIGNAL_SOURCES: [string, string][] = [
   ['bpm_half', 'BPM: Onda 1/2'],
   ['bpm_bar', 'BPM: Compasso 4/4'],
   ['lfo_sin', 'LFO Seno (Hz)'],
+  ['lfo_cos', 'LFO Cosseno (Hz)'],
   ['lfo_tri', 'LFO Tri (Hz)'],
+  ['lfo_saw', 'LFO Rampa (Hz)'],
   ['lfo_pulse', 'LFO Pulso (Hz)'],
   ['manual', 'Manual'],
 ];
