@@ -337,6 +337,7 @@ export function createLayerTreeEngine({
         if (typeof window.p5 !== "function" && typeof loadScriptOnce === "function") {
           await loadScriptOnce("/presets/vendor/p5.min.js").catch(() => {})
         }
+        if (typeof window.p5 === "function") window.p5.disableFriendlyErrors = true
         if (typeof window.p5 !== "function") throw new Error("p5.js não carregado")
         if (!window.P5_SKETCHES && typeof loadScriptOnce === "function") {
           await loadScriptOnce("/presets/p5/scripts.js").catch(() => {})

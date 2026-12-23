@@ -31,6 +31,23 @@ const LS_MIDI_BINDINGS_KEY = "maquinario:midi-bindings:v1"
 const loadedScripts = new Map()
 function loadScriptOnce(url) {
   if (loadedScripts.has(url)) return loadedScripts.get(url)
+  // Prevent p5.js v2.4.0 from firing 404 network fetches for missing i18n JSONs on load (100% offline-safe!)
+  if (typeof window !== "undefined" && window.localStorage && /p5\.min\.js/i.test(url)) {
+    try {
+      const langs = new Set([
+        ...(Array.isArray(navigator.languages) ? navigator.languages : []),
+        navigator.language || "en-US",
+        "en",
+        "en-US",
+        "pt-BR",
+      ])
+      for (const l of langs) {
+        if (l && !window.localStorage.getItem(`${l}-2.4.0`)) {
+          window.localStorage.setItem(`${l}-2.4.0`, "{}")
+        }
+      }
+    } catch {}
+  }
   const p = new Promise((resolve, reject) => {
     const s = document.createElement("script")
     s.src = url
@@ -108,6 +125,11 @@ export async function mountMaquinarioStage({
   let trailingStateTimer = null
   let lastPvwBlitTs = 0
   let autoAdvanceSeq = 0
+  let persistQueue = Promise.resolve()
+  function enqueuePersist(fn) {
+    persistQueue = persistQueue.then(fn, fn)
+    return persistQueue
+  }
 
   // ─── Media Assets & Cameras ───────────────────────────────────────────────
   let mediaAssets = { images: [], videos: [], mediaFolders: [], userDataMedia: "" }
@@ -724,7 +746,7 @@ export async function mountMaquinarioStage({
 
   async function loadShow(showId) {
     let manifest = store.listSets().find(s => s.id === showId) || null
-    if (!manifest && showId) {
+    if (!manifest && showId && showId !== "base") {
       try {
         const r = await fetch(`/presets/shows/${encodeURIComponent(showId)}.json`, { cache: "no-store" })
         if (r.ok) manifest = await r.json()
@@ -852,6 +874,13 @@ export async function mountMaquinarioStage({
       })
     }
 
+    // Attach updated scene reference immediately after saving so queued Cues bind to the new scene!
+    if (dk.entry) {
+      dk.entry.sceneId = savedScene.id
+      dk.entry.name = savedScene.name
+      dk.entry._scene = savedScene
+    }
+
     const trackEntry = sceneToSetTrackEntry(savedScene)
     const dest = p.destination || "current-set"
     if (dest === "current-set") {
@@ -890,12 +919,6 @@ export async function mountMaquinarioStage({
       }
     }
 
-    // Attach updated scene reference to the edited deck without interrupting playback!
-    if (dk.entry) {
-      dk.entry.sceneId = savedScene.id
-      dk.entry.name = savedScene.name
-      dk.entry._scene = savedScene
-    }
     toast(`CENA SALVA: ${savedScene.name}`, "blue")
     emitState(true)
   }
@@ -1762,18 +1785,18 @@ export async function mountMaquinarioStage({
 
       // ─── Scenes, Sets, Cues/Modes, Save Modal, Live Code ──────────────────
       case "sceneSaveModal":
-        if (payload && typeof payload === "object") handleSaveSceneModal(payload)
+        if (payload && typeof payload === "object") enqueuePersist(() => handleSaveSceneModal(payload))
         break
       case "sceneSave":
-        handleSaveSceneModal({ action: "overwrite", destination: "current-set" })
+        enqueuePersist(() => handleSaveSceneModal({ action: "overwrite", destination: "current-set" }))
         break
       case "sceneSaveCopy":
-        handleSaveSceneModal({
+        enqueuePersist(() => handleSaveSceneModal({
           action: "copy",
           name: payload && payload.name,
           destination: "current-set",
           replaceCurrentSlot: false,
-        })
+        }))
         break
       case "sceneCreate": {
         const engType = String((payload && payload.engineType) || "hydra").toLowerCase()
@@ -1909,20 +1932,22 @@ export async function mountMaquinarioStage({
 
       // ─── Scene Modes / Cues (per Scene, with Default Mode + Layer Tree!) ──
       case "sceneModeSave": {
-        const sc = getActiveDeckSceneObj(dk)
-        if (!sc) break
-        const nm = String((payload && payload.name) || "").trim() || `Modo ${(sc.modes?.length || 0) + 1}`
         const cap = dk.captureRenderState()
-        const mode = {
-          id: `mode-${Date.now().toString(36)}`,
-          name: nm,
-          updatedAt: new Date().toISOString(),
-          render: cap.render,
-          layers: cap.layers,
-          layerTree: cap.layerTree || [],
-        }
-        const nextModes = [...(sc.modes || []), mode]
-        store.saveScene({ ...sc, modes: nextModes }).then(saved => {
+        const rawName = String((payload && payload.name) || "").trim()
+        enqueuePersist(async () => {
+          const sc = getActiveDeckSceneObj(dk)
+          if (!sc) return
+          const nm = rawName || `Modo ${(sc.modes?.length || 0) + 1}`
+          const mode = {
+            id: `mode-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+            name: nm,
+            updatedAt: new Date().toISOString(),
+            render: cap.render,
+            layers: cap.layers,
+            layerTree: cap.layerTree || [],
+          }
+          const nextModes = [...(sc.modes || []), mode]
+          const saved = await store.saveScene({ ...sc, modes: nextModes })
           if (dk.entry) dk.entry._scene = saved
           dk.setActiveModeId(mode.id)
           toast(`CUE SALVO: ${nm}`, "purple")
@@ -1931,23 +1956,25 @@ export async function mountMaquinarioStage({
         break
       }
       case "sceneModeUpdate": {
-        const sc = getActiveDeckSceneObj(dk)
-        const id = String((payload && payload.id) || dk.activeModeId || "")
-        if (!sc || !id) break
         const cap = dk.captureRenderState()
-        const nextModes = (sc.modes || []).map(m =>
-          m.id === id
-            ? {
-                ...m,
-                ...(payload && payload.name ? { name: String(payload.name).trim() } : {}),
-                updatedAt: new Date().toISOString(),
-                render: cap.render,
-                layers: cap.layers,
-                layerTree: cap.layerTree || [],
-              }
-            : m
-        )
-        store.saveScene({ ...sc, modes: nextModes }).then(saved => {
+        const targetId = String((payload && payload.id) || dk.activeModeId || "")
+        const nextName = payload && payload.name ? String(payload.name).trim() : ""
+        enqueuePersist(async () => {
+          const sc = getActiveDeckSceneObj(dk)
+          if (!sc || !targetId) return
+          const nextModes = (sc.modes || []).map(m =>
+            m.id === targetId
+              ? {
+                  ...m,
+                  ...(nextName ? { name: nextName } : {}),
+                  updatedAt: new Date().toISOString(),
+                  render: cap.render,
+                  layers: cap.layers,
+                  layerTree: cap.layerTree || [],
+                }
+              : m
+          )
+          const saved = await store.saveScene({ ...sc, modes: nextModes })
           if (dk.entry) dk.entry._scene = saved
           toast("CUE ATUALIZADO", "blue")
           emitState(true)
@@ -1966,12 +1993,14 @@ export async function mountMaquinarioStage({
         break
       }
       case "sceneModeDelete": {
-        const sc = getActiveDeckSceneObj(dk)
         const id = String(payload || "")
-        if (!sc || !id) break
-        const nextModes = (sc.modes || []).filter(m => m.id !== id)
-        const nextDef = sc.defaultModeId === id ? "" : sc.defaultModeId
-        store.saveScene({ ...sc, modes: nextModes, defaultModeId: nextDef }).then(saved => {
+        if (!id) break
+        enqueuePersist(async () => {
+          const sc = getActiveDeckSceneObj(dk)
+          if (!sc) return
+          const nextModes = (sc.modes || []).filter(m => m.id !== id)
+          const nextDef = sc.defaultModeId === id ? "" : sc.defaultModeId
+          const saved = await store.saveScene({ ...sc, modes: nextModes, defaultModeId: nextDef })
           if (dk.entry) dk.entry._scene = saved
           if (dk.activeModeId === id) dk.setActiveModeId("")
           emitState(true)
@@ -1979,11 +2008,12 @@ export async function mountMaquinarioStage({
         break
       }
       case "sceneModeSetDefault": {
-        const sc = getActiveDeckSceneObj(dk)
         const id = String(payload || "")
-        if (!sc) break
-        const nextDef = sc.defaultModeId === id ? "" : id
-        store.saveScene({ ...sc, defaultModeId: nextDef }).then(saved => {
+        enqueuePersist(async () => {
+          const sc = getActiveDeckSceneObj(dk)
+          if (!sc) return
+          const nextDef = sc.defaultModeId === id ? "" : id
+          const saved = await store.saveScene({ ...sc, defaultModeId: nextDef })
           if (dk.entry) dk.entry._scene = saved
           toast(nextDef ? "CUE DEFINIDO COMO PADRÃO DA CENA" : "CUE PADRÃO REMOVIDO", "blue")
           emitState(true)
@@ -2046,6 +2076,8 @@ export async function mountMaquinarioStage({
     stage,
     store,
     dispatch,
+    flushPersistence: () => persistQueue,
+    refreshMediaAssets,
     getState: buildFullState,
     captureThumbnail,
     loadTrackIntoDeck,

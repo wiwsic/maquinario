@@ -23,7 +23,6 @@
     SHADER_PALETTE_CATS,
     SHADER_COLOR_PRESETS,
   } from '$lib/apofenia/bridge.svelte';
-  import MonographKnob from './MonographKnob.svelte';
 
   let {
     scope = 'scene',
@@ -767,27 +766,6 @@
 
   {:else}
     <!-- ═══ ROOT NODE INSPECTOR (◉ SAÍDA DA CENA / ★ SAÍDA MASTER) ═════════ -->
-    {#if scope === 'master'}
-      <div class="mq-row" style="justify-content:space-between; padding-bottom:6px; border-bottom:1px solid var(--line);">
-        <MonographKnob
-          label="Dimmer"
-          value={st?.master?.dimmer ?? 1}
-          min={0}
-          max={1}
-          step={0.01}
-          accent="gold"
-          format={(v) => `${Math.round(v * 100)}%`}
-          onchange={(v) => send('setDimmer', v)}
-        />
-        <div class="mq-row" style="gap:5px;">
-          <button type="button" class="mq-btn mini {st?.master?.fxEnabled ? 'gold-active' : ''}" onclick={() => send('masterSetFxEnabled', !st?.master?.fxEnabled)}>
-            ★ Master FX: {st?.master?.fxEnabled ? 'ON' : 'OFF'}
-          </button>
-          <button type="button" class="mq-btn mini danger" onclick={() => send('masterAllOff')}>⊘ Master OFF</button>
-        </div>
-      </div>
-    {/if}
-
     <div class="insp-body">
       {@render renderPostFxEditor()}
     </div>

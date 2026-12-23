@@ -489,7 +489,10 @@ export function createDeckEngine({
       if (!res.ok) lastError = res.error
     } else if (engineType === "p5") {
       if (loadScriptOnce && typeof window !== "undefined") {
-        if (typeof window.p5 !== "function") await loadScriptOnce("/presets/vendor/p5.min.js").catch(() => {})
+        if (typeof window.p5 !== "function") {
+          await loadScriptOnce("/presets/vendor/p5.min.js").catch(() => {})
+        }
+        if (typeof window.p5 === "function") window.p5.disableFriendlyErrors = true
         if (!window.P5_SKETCHES) await loadScriptOnce("/presets/p5/scripts.js").catch(() => {})
       }
       if (mySeq !== loadSeq) return { ok: false, aborted: true }

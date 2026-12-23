@@ -735,9 +735,9 @@
         <button type="button" class="mq-btn mini {st?.master?.fxEnabled ? 'gold-active' : ''}" onclick={() => send('masterSetFxEnabled', !st?.master?.fxEnabled)}>
           ★ Master FX: {st?.master?.fxEnabled ? 'ON' : 'OFF'}
         </button>
-        <button type="button" class="mq-btn mini {st?.layers?.globalEnabled ? 'gold-active' : ''}" onclick={() => send('layersSetGlobalEnabled', !st?.layers?.globalEnabled)}>
-          ★ Camadas Master: {st?.layers?.globalEnabled ? 'ON' : 'OFF'}
-        </button>
+        <span class="st-mono" style="font-size:10px; color:var(--muted); text-align:center;">
+          {masterGlobalCount > 0 ? `★ ${masterGlobalCount} camada(s) ativas` : 'Sem camadas Master'}
+        </span>
         <button type="button" class="mq-btn mini danger" onclick={() => send('masterAllOff')}>⊘ Master OFF</button>
       </div>
     </div>

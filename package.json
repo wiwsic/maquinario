@@ -22,6 +22,7 @@
     "test": "node tests/run-all.mjs",
     "test:e2e": "node tests/e2e-dual-deck.mjs",
     "test:deep-ab": "node tests/e2e-deck-ab-deep.mjs",
+    "test:audit": "node tests/e2e-full-audit.mjs",
     "test:desktop": "xvfb-run -a node tests/e2e-desktop.mjs",
     "test:rust": "npm --workspace=@maquinario/native run test:rs",
     "import:legacy": "node scripts/import-legacy.mjs"
