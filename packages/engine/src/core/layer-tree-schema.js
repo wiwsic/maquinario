@@ -180,7 +180,7 @@ export function migrateLegacySceneToLayerTree(scene = {}) {
   const engType = String(scene?.engine?.type || scene?.type || "media").toLowerCase()
   const payload = scene?.engine?.payload || {}
 
-  // 1. Base generative engine becomes Layer #1 (bottom of the stack)
+  // 1. Base generative engine (or legacy camera) becomes Layer #1 (bottom of the stack)
   if (isGenerativeKind(engType)) {
     out.push(normalizeLayerNode({
       id: `base-${scene.id || engType}`,
@@ -198,6 +198,17 @@ export function migrateLegacySceneToLayerTree(scene = {}) {
         sourceName: scene.name || engType.toUpperCase(),
       },
       sourceParams: scene?.render?.sceneParams ? deepClone(scene.render.sceneParams) : {},
+    }, 0))
+  } else if (engType === "camera") {
+    out.push(normalizeLayerNode({
+      id: `base-cam-${scene.id || "1"}`,
+      kind: "camera",
+      name: scene.name || "Câmera",
+      visible: true,
+      opacity: 1.0,
+      blendMode: "normal",
+      flipX: true,
+      cameraDeviceId: String(payload.deviceId || scene.deviceId || ""),
     }, 0))
   }
 

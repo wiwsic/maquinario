@@ -363,6 +363,146 @@ export function createVisionML({ onStateChange } = {}) {
   let demandedSignals = []
   let demandedModels = []
 
+  // ─── Dedicated Off-Thread MediaPipe Web Worker (zero main-thread FPS drop!) ─
+  let worker = null
+  let workerReady = false
+  let workerFailed = false
+  let workerBusy = false
+  let lastWorkerDispatch = 0
+
+  function applyWorkerSeg(seg) {
+    if (!seg || !seg.data || !bodyMask || !classMask) return
+    const arr = seg.data
+    const cw = seg.width, ch = seg.height
+    let fg = 0
+    for (let y = 0; y < AH; y++) {
+      const sy = Math.floor((y / AH) * ch)
+      for (let x = 0; x < AW; x++) {
+        const sx = Math.floor((x / AW) * cw)
+        const cls = arr[sy * cw + sx] || 0
+        const idx = y * AW + x
+        classMask[idx] = cls
+        const m = cls > 0 ? 1.0 : 0.0
+        bodyMask[idx] = bodyMask[idx] * 0.25 + m * 0.75
+        if (cls > 0) fg++
+      }
+    }
+    signals.ml_body = Math.min(1, (fg / (AW * AH)) * 2.2)
+  }
+
+  function applyWorkerPose(raw) {
+    if (raw && raw.length) {
+      if (!currentPose || currentPose.length !== raw.length) {
+        currentPose = raw.map(p => ({ x: p.x, y: p.y, z: p.z || 0, v: p.v ?? 1 }))
+      } else {
+        for (let i = 0; i < raw.length; i++) {
+          currentPose[i].x = currentPose[i].x * 0.35 + raw[i].x * 0.65
+          currentPose[i].y = currentPose[i].y * 0.35 + raw[i].y * 0.65
+          currentPose[i].z = currentPose[i].z * 0.35 + (raw[i].z || 0) * 0.65
+          currentPose[i].v = raw[i].v ?? 1
+        }
+      }
+      const lw = currentPose[15], rw = currentPose[16]
+      if (lw && rw) {
+        const sp = Math.min(1, Math.hypot(lw.x - rw.x, lw.y - rw.y) * 1.45)
+        signals.ml_spread = signals.ml_spread * 0.5 + sp * 0.5
+      }
+    } else {
+      currentPose = null
+      signals.ml_spread *= 0.85
+    }
+  }
+
+  function applyWorkerHands(handsList) {
+    currentHands = Array.isArray(handsList) ? handsList : []
+    if (currentHands.length >= 1) {
+      const h0 = currentHands[0]
+      const pl = Math.max(0, Math.min(1, 1 - Math.hypot(h0[4].x - h0[8].x, h0[4].y - h0[8].y) * 5.2))
+      signals.ml_pinch_l = signals.ml_pinch_l * 0.4 + pl * 0.6
+    } else {
+      signals.ml_pinch_l *= 0.82
+    }
+    if (currentHands.length >= 2) {
+      const h1 = currentHands[1]
+      const pr = Math.max(0, Math.min(1, 1 - Math.hypot(h1[4].x - h1[8].x, h1[4].y - h1[8].y) * 5.2))
+      const hd = Math.min(1, Math.hypot(currentHands[0][0].x - h1[0].x, currentHands[0][0].y - h1[0].y) * 1.4)
+      signals.ml_pinch_r = signals.ml_pinch_r * 0.4 + pr * 0.6
+      signals.ml_hand_dist = signals.ml_hand_dist * 0.4 + hd * 0.6
+    } else {
+      signals.ml_pinch_r *= 0.82
+      signals.ml_hand_dist *= 0.82
+    }
+  }
+
+  function applyWorkerFace(faceData) {
+    if (faceData && faceData.landmarks && faceData.landmarks.length) {
+      currentFace = faceData.landmarks
+      const b = faceData.blend || {}
+      faceBlend.jawOpen = b.jawOpen || 0
+      faceBlend.blinkL  = b.blinkL || 0
+      faceBlend.blinkR  = b.blinkR || 0
+      faceBlend.browUp  = b.browUp || 0
+      faceBlend.smile   = b.smile || 0
+      signals.ml_mouth = Math.min(1, faceBlend.jawOpen * 1.25)
+      signals.ml_blink = Math.min(1, Math.max(faceBlend.blinkL, faceBlend.blinkR))
+    } else {
+      currentFace = null
+      signals.ml_mouth *= 0.8
+      signals.ml_blink *= 0.8
+    }
+  }
+
+  function ensureWorker() {
+    if (worker) return worker
+    if (workerFailed) return null
+    if (typeof Worker === "undefined" || typeof createImageBitmap !== "function" || typeof OffscreenCanvas === "undefined") {
+      workerFailed = true
+      return null
+    }
+    try {
+      const w = new Worker("/stage/vision-ml-worker.js", { type: "module" })
+      w.onmessage = (ev) => {
+        const msg = ev.data
+        if (!msg || typeof msg !== "object") return
+        if (msg.type === "ready") {
+          workerReady = true
+          notify()
+          return
+        }
+        if (msg.models && typeof msg.models === "object") {
+          let changed = false
+          for (const k of Object.keys(modelStatus)) {
+            if (msg.models[k] && modelStatus[k] !== msg.models[k]) {
+              modelStatus[k] = msg.models[k]
+              changed = true
+            }
+          }
+          if (changed) notify()
+        }
+        if (msg.type === "result") {
+          workerBusy = false
+          if (msg.seg !== undefined) applyWorkerSeg(msg.seg)
+          if (msg.pose !== undefined) applyWorkerPose(msg.pose)
+          if (msg.hands !== undefined) applyWorkerHands(msg.hands)
+          if (msg.coco !== undefined) detections = Array.isArray(msg.coco) ? msg.coco : []
+          if (msg.face !== undefined) applyWorkerFace(msg.face)
+        }
+      }
+      w.onerror = () => {
+        workerFailed = true
+        workerReady = false
+        workerBusy = false
+        try { w.terminate() } catch {}
+        worker = null
+      }
+      worker = w
+      return worker
+    } catch {
+      workerFailed = true
+      return null
+    }
+  }
+
   function notify() {
     if (typeof onStateChange === "function") {
       try { onStateChange() } catch {}
@@ -501,6 +641,32 @@ export function createVisionML({ onStateChange } = {}) {
 
   function runNeededModels(needList, now) {
     if (!needList || needList.length === 0) return
+
+    // Prefer off-thread MediaPipe Web Worker so WebGL stays locked at 120-144 FPS!
+    const w = ensureWorker()
+    if (w && !workerFailed) {
+      if (!workerBusy && (now - lastWorkerDispatch) >= 28 && mlCanvas) {
+        workerBusy = true
+        lastWorkerDispatch = now
+        const ts = Math.max(lastTs + 1, Math.round(now))
+        lastTs = ts
+        const needCopy = needList.slice()
+        createImageBitmap(mlCanvas)
+          .then(bitmap => {
+            if (!worker || workerFailed) {
+              bitmap.close()
+              workerBusy = false
+              return
+            }
+            worker.postMessage({ type: "infer", bitmap, need: needCopy, ts }, [bitmap])
+          })
+          .catch(() => {
+            workerBusy = false
+          })
+      }
+      return
+    }
+
     const ts = Math.max(lastTs + 1, Math.round(now))
     let usedTs = false
 
@@ -1249,6 +1415,9 @@ export function createVisionML({ onStateChange } = {}) {
   }
 
   function retryFailedModels() {
+    if (worker && !workerFailed) {
+      try { worker.postMessage({ type: "retry" }) } catch {}
+    }
     let retried = false
     for (const k of Object.keys(modelStatus)) {
       if (modelStatus[k] === "err") {
@@ -1600,6 +1769,7 @@ export function createVisionML({ onStateChange } = {}) {
         active,
         visualActive,
         sensorActive,
+        offThread: Boolean(workerReady && !workerFailed),
         activeEffect: visualActive ? activeEffectId : "none",
         boostLight: globalBoostLight,
         demandedSignals: demandedSignals.slice(),
@@ -1609,6 +1779,13 @@ export function createVisionML({ onStateChange } = {}) {
       }
     },
     dispose() {
+      if (worker) {
+        try { worker.postMessage({ type: "dispose" }) } catch {}
+        try { worker.terminate() } catch {}
+        worker = null
+        workerReady = false
+        workerBusy = false
+      }
       for (const k of Object.keys(models)) {
         try { models[k]?.close?.() } catch {}
         models[k] = null

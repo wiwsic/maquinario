@@ -97,9 +97,17 @@ export function createDeckEngine({
     deckCCValues[i] = norm
     deckCCTouched[i] = 1
     signalBus.setMidiCC(i, norm)
+    const prim = layerTree.getPrimaryGenNode && layerTree.getPrimaryGenNode()
+    if (prim) layerTree.setNodeCC(prim.id, i, val127)
   }
 
   function wakeScriptCCs() {
+    const prim = layerTree.getPrimaryGenNode && layerTree.getPrimaryGenNode()
+    if (prim) {
+      layerTree.wakeNodeCCs(prim.id)
+      scriptCCWoken = true
+      return
+    }
     for (const def of scriptCCDefs) {
       const w = typeof def.wakeVal === "number" ? def.wakeVal : 64
       setDeckCC(def.cc, w)
@@ -108,6 +116,12 @@ export function createDeckEngine({
   }
 
   function resetScriptCCs() {
+    const prim = layerTree.getPrimaryGenNode && layerTree.getPrimaryGenNode()
+    if (prim) {
+      layerTree.resetNodeCCs(prim.id)
+      scriptCCWoken = false
+      return
+    }
     for (const def of scriptCCDefs) {
       const d = typeof def.defaultVal === "number" ? def.defaultVal : 0
       setDeckCC(def.cc, d)
@@ -116,6 +130,11 @@ export function createDeckEngine({
   }
 
   function getScriptCCsSnapshot() {
+    const prim = layerTree.getPrimaryGenNode && layerTree.getPrimaryGenNode()
+    if (prim) {
+      const info = layerTree.getNodeRuntimeInfo(prim.id)
+      if (info && Array.isArray(info.scriptCCs)) return info.scriptCCs
+    }
     return scriptCCDefs.map(def => {
       const norm = readDeckCC(def.cc)
       return {
@@ -469,75 +488,70 @@ export function createDeckEngine({
       postFx.setColorFilter(savedRender.colorFilter)
     }
 
-    // Layer-First v2 Scene: restore full Layer Tree directly!
+    // 100% Unified Layer-First Engine (Maquinário v1.1):
+    // EVERY scene (both native Layer-Tree v2 AND legacy v1 Hydra/Physarum/p5/3D/Camera)
+    // opens transparently as real editable nodes in `layerTree`!
     const savedLayerTree = Array.isArray(entry.layerTree) && entry.layerTree.length > 0
       ? entry.layerTree
       : (Array.isArray(entry._scene?.layerTree) && entry._scene.layerTree.length > 0 ? entry._scene.layerTree : null)
-    if (savedLayerTree) {
-      layerTree.setTree(savedLayerTree)
-      layerTree.setSelectedNodeId(savedLayerTree[savedLayerTree.length - 1]?.id || "root")
-    } else if (engineType === "hydra") {
-      if (loadScriptOnce && typeof window !== "undefined") {
-        if (typeof window.Hydra !== "function") await loadScriptOnce("/presets/vendor/hydra-synth.js").catch(() => {})
-        if (!window.HYDRA_SCRIPTS) await loadScriptOnce("/presets/hydra/scripts.js").catch(() => {})
-      }
+
+    let targetTree = savedLayerTree
+    if (!targetTree) {
+      targetTree = migrateLegacySceneToLayerTree({
+        id: entry.sceneId || entry.id || `${slotId}-${engineType}`,
+        name: entry.name || engineType.toUpperCase(),
+        engine: {
+          type: engineType,
+          payload: {
+            code: entry.code || "",
+            sketch: entry.sketch || "",
+            script: entry.script || "",
+            preset: entry.preset || "",
+            autoAgents: entry.autoAgents || "",
+            scriptPath: entry.scriptPath || "",
+            deviceId: entry.deviceId || "",
+          },
+        },
+        layers: Array.isArray(entry.layers) ? entry.layers : [],
+        render: savedRender,
+      })
+    }
+
+    if (targetTree && targetTree.length > 0) {
+      layerTree.setTree(targetTree)
+      await layerTree.preloadAllNodes(width, height)
       if (mySeq !== loadSeq) return { ok: false, aborted: true }
-      const hydraMap = (typeof window !== "undefined" && (window.HYDRA_SCRIPTS || window.VJ_HYDRA_SCRIPTS)) || {}
-      const rawCode = entry.code || hydraMap[entry.script] || hydraMap[entry.name] || "osc(10, 0.08, 0.8).kaleid(4).out(o0)"
-      const codeStr = typeof rawCode === "function" ? rawCode.toString().replace(/^[^{]*\{/, "").replace(/\}[^}]*$/, "") : String(rawCode)
-      const res = runHydraCode(codeStr)
-      if (!res.ok) lastError = res.error
-    } else if (engineType === "p5") {
-      if (loadScriptOnce && typeof window !== "undefined") {
-        if (typeof window.p5 !== "function") {
-          await loadScriptOnce("/presets/vendor/p5.min.js").catch(() => {})
-        }
-        if (typeof window.p5 === "function") window.p5.disableFriendlyErrors = true
-        if (!window.P5_SKETCHES) await loadScriptOnce("/presets/p5/scripts.js").catch(() => {})
-      }
-      if (mySeq !== loadSeq) return { ok: false, aborted: true }
-      const p5Map = (typeof window !== "undefined" && (window.P5_SKETCHES || window.VJ_P5_SCRIPTS)) || {}
-      const rawEntry = entry.code || p5Map[entry.sketch] || p5Map[entry.script] || p5Map[entry.name]
-      const src = rawEntry && typeof rawEntry === "object" && typeof rawEntry.create === "function" ? rawEntry.create : rawEntry
-      const res = runP5Code(src)
-      if (!res.ok) lastError = res.error
-    } else if (engineType === "three") {
-      if (loadScriptOnce && typeof window !== "undefined" && !window.THREE_SKETCHES) {
-        await loadScriptOnce("/presets/three/scripts.js").catch(() => {})
-      }
-      if (mySeq !== loadSeq) return { ok: false, aborted: true }
-      const threeMap = (typeof window !== "undefined" && (window.THREE_SKETCHES || window.VJ_THREE_SCRIPTS)) || {}
-      const rawEntry = entry.code || threeMap[entry.sketch] || threeMap[entry.script] || threeMap[entry.name]
-      const src = rawEntry && typeof rawEntry === "object" && typeof rawEntry.create === "function" ? rawEntry.create : rawEntry
-      const res = runThreeCode(src)
-      if (!res.ok) lastError = res.error
-    } else if (engineType === "physarum") {
-      let json = entry._json || null
-      if (!json && entry.preset && typeof fetch === "function") {
-        try {
-          const url = resolvePresetUrl(entry.preset)
-          const r = await fetch(url, { cache: "no-store" })
-          if (r.ok) json = await r.json()
-        } catch {}
-      }
-      if (mySeq !== loadSeq) return { ok: false, aborted: true }
-      physarum.applyPreset(renderer, json, entry.autoAgents || null)
-    } else if (engineType === "camera" && cameraAdapter) {
-      if (!cameraAdapter.ready && !cameraAdapter.starting) {
-        cameraAdapter.start(entry.deviceId || undefined, entry.style || "pelicula-bw").catch(() => {})
+      // Select the top-most layer by default (or base generative layer) so controls are 1 click away
+      const selTarget = savedLayerTree ? targetTree[targetTree.length - 1]?.id : targetTree[0]?.id
+      layerTree.setSelectedNodeId(selTarget || "root")
+      // Clear legacy sceneLayers since they are now real nodes in layerTree!
+      layers.setSceneLayers([])
+      const prim = layerTree.getPrimaryGenNode()
+      if (prim) {
+        const info = layerTree.getNodeRuntimeInfo(prim.id)
+        if (info && info.error) lastError = info.error
+        if (info && info.code) activeCode = info.code
       }
     }
 
-    // Apply saved declarative scene params (vj.param values)
+    // Apply saved declarative scene params (vj.param values) to both primary layer & deck bus
+    const primNode = layerTree.getPrimaryGenNode && layerTree.getPrimaryGenNode()
     if (savedRender.sceneParams && typeof savedRender.sceneParams === "object") {
       for (const [k, v] of Object.entries(savedRender.sceneParams)) {
         signalBus.setSceneParamValue(k, v)
+        if (primNode) layerTree.setNodeSourceParam(primNode.id, k, v)
       }
     }
     if (savedRender.paramMods && typeof savedRender.paramMods === "object") {
       for (const [k, modCfg] of Object.entries(savedRender.paramMods)) {
         if (!k.startsWith("mfx:") && modCfg && modCfg.source) {
-          signalBus.setParamMod(k, modCfg)
+          if (k.startsWith("fx:")) {
+            signalBus.setParamMod(k, modCfg)
+          } else if (primNode) {
+            layerTree.setNodeParamMod(primNode.id, k, modCfg)
+          } else {
+            signalBus.setParamMod(k, modCfg)
+          }
         }
       }
     }
@@ -569,7 +583,16 @@ export function createDeckEngine({
     const selEff = postFx.stack.getSelectedEffect()
     const selCols = selEff && selEff !== "none" ? postFx.getColors(selEff) : null
     const sceneParams = {}
-    for (const sp of signalBus.getSceneParamsList()) sceneParams[sp.key] = sp.value
+    const prim = layerTree.getPrimaryGenNode && layerTree.getPrimaryGenNode()
+    const primInfo = prim ? layerTree.getNodeRuntimeInfo(prim.id) : null
+    const paramList = (primInfo && primInfo.sceneParams && primInfo.sceneParams.length > 0)
+      ? primInfo.sceneParams
+      : signalBus.getSceneParamsList()
+    for (const sp of paramList) sceneParams[sp.key] = sp.value
+    const mergedMods = {
+      ...(primInfo && primInfo.paramMods ? primInfo.paramMods : {}),
+      ...signalBus.getAllParamMods(),
+    }
     return {
       render: {
         fx: selEff || "none",
@@ -579,7 +602,7 @@ export function createDeckEngine({
         fxColorsByEffect,
         colorFilter: postFx.getColorFilter(),
         sceneParams,
-        paramMods: signalBus.getAllParamMods(),
+        paramMods: mergedMods,
       },
       layers: layers.getSnapshotState().scene || [],
       layerTree: layerTree.tree.length > 0 ? JSON.parse(JSON.stringify(layerTree.tree)) : [],
@@ -612,15 +635,21 @@ export function createDeckEngine({
       if (typeof render.colorFilter === "string") {
         postFx.setColorFilter(render.colorFilter)
       }
+      const prim = layerTree.getPrimaryGenNode && layerTree.getPrimaryGenNode()
       if (render.sceneParams && typeof render.sceneParams === "object") {
         for (const [k, v] of Object.entries(render.sceneParams)) {
           signalBus.setSceneParamValue(k, v)
+          if (prim) layerTree.setNodeSourceParam(prim.id, k, v)
         }
       }
       if (render.paramMods && typeof render.paramMods === "object") {
         signalBus.clearParamMods()
         for (const [k, modCfg] of Object.entries(render.paramMods)) {
-          if (!k.startsWith("mfx:") && modCfg && modCfg.source) signalBus.setParamMod(k, modCfg)
+          if (!k.startsWith("mfx:") && modCfg && modCfg.source) {
+            if (k.startsWith("fx:")) signalBus.setParamMod(k, modCfg)
+            else if (prim) layerTree.setNodeParamMod(prim.id, k, modCfg)
+            else signalBus.setParamMod(k, modCfg)
+          }
         }
       }
     }
@@ -754,6 +783,15 @@ export function createDeckEngine({
   }
 
   function getSnapshot() {
+    const prim = layerTree.getPrimaryGenNode && layerTree.getPrimaryGenNode()
+    const primInfo = prim ? layerTree.getNodeRuntimeInfo(prim.id) : null
+    const mergedParams = (primInfo && primInfo.sceneParams && primInfo.sceneParams.length > 0)
+      ? primInfo.sceneParams
+      : signalBus.getSceneParamsList()
+    const mergedMods = {
+      ...(primInfo && primInfo.paramMods ? primInfo.paramMods : {}),
+      ...signalBus.getAllParamMods(),
+    }
     return {
       id: slotId,
       engineType,
@@ -763,20 +801,20 @@ export function createDeckEngine({
       width,
       height,
       precision: halfFloat ? "16-bit" : "8-bit",
-      error: lastError,
+      error: (primInfo && primInfo.error) || lastError,
       fx: postFx.stack.getSelectedEffect(),
       fxStack: postFx.stack.snapshot(),
       fxParams: postFx.getParamsList(null, signalBus),
       fxColors: postFx.getColors(),
       colorFilter: postFx.getColorFilter(),
-      sceneParams: signalBus.getSceneParamsList(),
+      sceneParams: mergedParams,
       scriptCCs: getScriptCCsSnapshot(),
       scriptCCWoken,
-      paramMods: signalBus.getAllParamMods(),
+      paramMods: mergedMods,
       signalRoutes: typeof signalBus.getRoutesSnapshot === "function" ? signalBus.getRoutesSnapshot() : signalBus.routes || [],
       layers: layers.getSnapshotState(),
       layerTree: layerTree.getSnapshot(),
-      code: activeCode,
+      code: (primInfo && primInfo.code) || activeCode,
       running,
     }
   }
@@ -787,6 +825,12 @@ export function createDeckEngine({
 
   function applyLiveCode(codeStr) {
     const clean = String(codeStr || "")
+    const prim = layerTree.getPrimaryGenNode && layerTree.getPrimaryGenNode()
+    if (prim) {
+      const ok = layerTree.setNodeLiveCode(prim.id, clean)
+      if (ok && activeEntry) activeEntry.code = clean
+      return { ok, error: ok ? "" : "Falha ao aplicar Live Code na camada" }
+    }
     if (engineType === "hydra") {
       const res = runHydraCode(clean)
       lastError = res.ok ? "" : res.error

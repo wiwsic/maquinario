@@ -310,6 +310,15 @@ export async function mountMaquinarioStage({
       return false
     }
     if (targetKey.startsWith("scene:")) {
+      const prim = dk.layerTree.getPrimaryGenNode && dk.layerTree.getPrimaryGenNode()
+      if (prim) {
+        const info = dk.layerTree.getNodeRuntimeInfo(prim.id)
+        const p = (info?.sceneParams || []).find(x => x.key === targetKey)
+        if (p) {
+          dk.layerTree.setNodeSourceParam(prim.id, targetKey, p.min + n * (p.max - p.min))
+          return true
+        }
+      }
       const p = dk.signalBus.getSceneParamsList().find(x => x.key === targetKey)
       if (p) {
         dk.signalBus.setSceneParamValue(targetKey, p.min + n * (p.max - p.min))
@@ -1199,6 +1208,8 @@ export async function mountMaquinarioStage({
       case "setSceneParam":
         if (payload && payload.key) {
           dk.signalBus.setSceneParamValue(payload.key, payload.value)
+          const prim = dk.layerTree.getPrimaryGenNode && dk.layerTree.getPrimaryGenNode()
+          if (prim) dk.layerTree.setNodeSourceParam(prim.id, payload.key, payload.value)
           emitState()
         }
         break

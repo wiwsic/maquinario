@@ -1,6 +1,6 @@
 // Build @maquinario/engine browser bundle into apps/web/public/stage/maquinario-engine.js
 import * as esbuild from "esbuild"
-import { mkdirSync } from "node:fs"
+import { copyFileSync, mkdirSync } from "node:fs"
 import { resolve, dirname } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -18,3 +18,9 @@ await esbuild.build({
   sourcemap: true,
   logLevel: "info",
 })
+
+// Copy off-thread VisionML Web Worker alongside maquinario-engine.js
+copyFileSync(
+  resolve(__dirname, "src/core/vision-ml-worker.js"),
+  resolve(OUT_DIR, "vision-ml-worker.js"),
+)

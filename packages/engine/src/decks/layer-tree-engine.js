@@ -253,8 +253,12 @@ export function createLayerTreeEngine({
           const r = await fetch(url, { cache: "no-store" })
           if (r.ok) codeStr = await r.text()
         }
-        if (!codeStr && src.sketch && window.HYDRA_SCRIPTS && window.HYDRA_SCRIPTS[src.sketch]) {
-          codeStr = window.HYDRA_SCRIPTS[src.sketch]
+        const hydraMap = (typeof window !== "undefined" && (window.HYDRA_SCRIPTS || window.VJ_HYDRA_SCRIPTS)) || {}
+        if (!codeStr && src.sketch && hydraMap[src.sketch]) {
+          codeStr = hydraMap[src.sketch]
+        }
+        if (!codeStr && src.sourceName && hydraMap[src.sourceName]) {
+          codeStr = hydraMap[src.sourceName]
         }
         if (!codeStr) codeStr = "osc(10, 0.08, 0.8).modulate(noise(3, 0.08), 0.35).out()"
         rt.activeCode = typeof codeStr === "function" ? codeStr.toString().replace(/^[^{]*\{/, "").replace(/\}[^}]*$/, "") : String(codeStr)
@@ -329,7 +333,7 @@ export function createLayerTreeEngine({
           } catch {}
         }
         if (renderer) {
-          rt.physarum.applyPreset(renderer, presetObj, src.autoAgents || "caca-fuga")
+          rt.physarum.applyPreset(renderer, presetObj, src.autoAgents || null)
         }
         applySavedSourceParams(rt, node)
         rt.ready = true
@@ -343,7 +347,8 @@ export function createLayerTreeEngine({
         if (!window.P5_SKETCHES && typeof loadScriptOnce === "function") {
           await loadScriptOnce("/presets/p5/scripts.js").catch(() => {})
         }
-        let sketchOrCode = src.code || (src.sketch && window.P5_SKETCHES && window.P5_SKETCHES[src.sketch]) || null
+        const p5Map = (typeof window !== "undefined" && (window.P5_SKETCHES || window.VJ_P5_SCRIPTS)) || {}
+        let sketchOrCode = src.code || (src.sketch && p5Map[src.sketch]) || (src.sourceName && p5Map[src.sourceName]) || null
         if (sketchOrCode && typeof sketchOrCode === "object" && typeof sketchOrCode.create === "function") {
           sketchOrCode = sketchOrCode.create
         }
@@ -395,7 +400,8 @@ export function createLayerTreeEngine({
         if (typeof window !== "undefined" && !window.THREE_SKETCHES && typeof loadScriptOnce === "function") {
           await loadScriptOnce("/presets/three/scripts.js").catch(() => {})
         }
-        const rawDef = src.code || (src.sketch && typeof window !== "undefined" && window.THREE_SKETCHES && window.THREE_SKETCHES[src.sketch]) || null
+        const threeMap = (typeof window !== "undefined" && (window.THREE_SKETCHES || window.VJ_THREE_SCRIPTS)) || {}
+        const rawDef = src.code || (src.sketch && threeMap[src.sketch]) || (src.sourceName && threeMap[src.sourceName]) || null
         let createFn = typeof rawDef === "function" ? rawDef : (rawDef && typeof rawDef.create === "function" ? rawDef.create : null)
         if (!createFn && typeof rawDef === "string") {
           const comp = compileThreeSketchSource(rawDef)
@@ -966,6 +972,25 @@ export function createLayerTreeEngine({
     setNodeFxParam,
     setNodeFxColor,
     getNodeRuntimeInfo,
+    async preloadAllNodes(w = 1280, h = 720) {
+      const all = collectAllNodes(tree)
+      const tasks = []
+      for (const node of all) {
+        if (isGenerativeKind(node.kind)) {
+          const rt = genRuntimes.get(node.id) || createGenRuntime(node)
+          if (rt) tasks.push(initGenerativeRuntime(rt, node, w, h))
+        }
+      }
+      if (tasks.length > 0) await Promise.all(tasks)
+    },
+    getPrimaryGenNode() {
+      if (selectedNodeId && selectedNodeId !== "root") {
+        const hit = findNodeById(tree, selectedNodeId)
+        if (hit && isGenerativeKind(hit.node.kind)) return hit.node
+      }
+      const all = collectAllNodes(tree)
+      return all.find(n => isGenerativeKind(n.kind)) || null
+    },
     getAllSignalBuses() {
       const list = [fxSignalBus]
       for (const rt of genRuntimes.values()) {

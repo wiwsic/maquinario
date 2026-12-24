@@ -172,6 +172,8 @@ await test("VisionML Engine (18 efeitos curados + persistência em camadas + 8 s
   assert.equal(typeof vml.extractSignals, "function")
   assert.equal(typeof vml.renderSensorHud, "function")
   assert.equal(typeof vml.retryFailedModels, "function")
+  assert.equal(typeof telDemand.offThread, "boolean")
+  assert.ok(existsSync(join(ROOT, "apps/web/public/stage/vision-ml-worker.js")), "Worker off-thread vision-ml-worker.js ausente")
 
   // Every curated ML effect must have non-empty name & 3 named params (prevents empty squares!)
   for (const ef of VISION_ML_EFFECTS.filter(e => e.id !== "none")) {
