@@ -65,11 +65,13 @@ await test("Mixer GPU A↔B: 8 transições Resolume + Auto-Fade cúbico suave",
   mixer.dispose()
 })
 
-await test("Catálogo Post-FX (35 curados + 6 clássicos + Point Cloud TD = 43 opções), Paletas Universais & Filtro de Cor", async () => {
-  assert.equal(CURATED_POSTFX_SPECS.length, 35)
+await test("Catálogo Post-FX (41 curados + 6 clássicos + Point Cloud TD = 49 opções), Paletas Universais & Filtro de Cor", async () => {
+  assert.equal(CURATED_POSTFX_SPECS.length, 41)
   const { createPostFxRunner, ALL_POSTFX_OPTIONS, COLOR_FILTER_OPTIONS } = await import("../apps/web/public/stage/maquinario-engine.js")
-  assert.equal(ALL_POSTFX_OPTIONS.length, 43)
-  assert.ok(ALL_POSTFX_OPTIONS.includes("pointcloud-td"))
+  assert.equal(ALL_POSTFX_OPTIONS.length, 49)
+  for (const sid of ["pointcloud-td", "voxel-dda", "brise-soleil", "basalt-hex", "canyon-strata", "lasercut-paper", "caustics-resin"]) {
+    assert.ok(ALL_POSTFX_OPTIONS.includes(sid), `Falta Post-FX: ${sid}`)
+  }
   assert.equal(COLOR_FILTER_OPTIONS.length, 10)
 
   const runner = createPostFxRunner({ halfFloat: false, keyPrefix: "fx" })

@@ -12,7 +12,7 @@ export interface FxCatalogItem {
 }
 
 export const FX_CATEGORIES: { id: string; label: string }[] = [
-  { id: 'all',      label: 'TODOS (43)' },
+  { id: 'all',      label: 'TODOS (49)' },
   { id: 'classics', label: 'CLÁSSICOS' },
   { id: 'gravura',  label: 'GRAVURA' },
   { id: 'dither',   label: 'DITHER' },
@@ -38,6 +38,7 @@ export const FX_CATALOG: FxCatalogItem[] = [
   { id: 'weighted-stipple',     label: '40 Stipple Ink',     category: 'gravura' },
   { id: 'truchet-labyrinth',    label: '45 Truchet',         category: 'gravura' },
   { id: 'spiral-guilloche',     label: '48 Espiral Vinil',   category: 'gravura' },
+  { id: 'lasercut-paper',       label: '62 Corte a Laser',   category: 'gravura' },
   { id: 'bayer-1bit',           label: '11 Bayer 1-Bit',     category: 'dither' },
   { id: 'stipple-grain',        label: '17 Grão Prata',      category: 'dither' },
   { id: 'atkinson-1bit',        label: '24 Atkinson 1-Bit',  category: 'dither' },
@@ -61,11 +62,16 @@ export const FX_CATALOG: FxCatalogItem[] = [
   { id: 'domain-warp-liquid',   label: '50 Domain Warp',     category: 'optica' },
   { id: 'moire-opart',          label: '51 Moiré Op-Art',    category: 'optica' },
   { id: 'liquid-chrome-matcap', label: '55 Cromo Líquido',   category: 'optica' },
+  { id: 'caustics-resin',       label: '63 Cáusticas Resina',category: 'optica' },
   { id: 'relight-3d',           label: '14 Relight 3D',      category: 'relevo3d' },
   { id: 'lidar-3d',             label: '39 LiDAR 3D',        category: 'relevo3d' },
   { id: 'rutt-etra-3d',         label: '46 Rutt-Etra 3D',    category: 'relevo3d' },
   { id: 'axonometric-terraces', label: '56 Terraços 3D',     category: 'relevo3d' },
   { id: 'pointcloud-td',        label: '57 Point Cloud TD',  category: 'relevo3d' },
+  { id: 'voxel-dda',            label: '58 Cidade Voxel 3D', category: 'relevo3d' },
+  { id: 'brise-soleil',         label: '59 Brise-Soleil 3D', category: 'relevo3d' },
+  { id: 'basalt-hex',           label: '60 Basalto Hex 3D',  category: 'relevo3d' },
+  { id: 'canyon-strata',        label: '61 Fendas Cânion',   category: 'relevo3d' },
 ];
 
 export const COLOR_FILTERS: { id: string; label: string; dot: string }[] = [

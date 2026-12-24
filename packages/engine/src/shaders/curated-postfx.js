@@ -2021,6 +2021,459 @@ void main() {
   gl_FragColor = finishFx(col);
 }`,
   },
+
+  // ── 58. CIDADE VOXEL DDA · BRUTALISMO (Inigo Quilez · 3D Column Raycast) ──
+  {
+    id: "voxel-dda",
+    num: "58",
+    label: "Cidade Voxel 3D",
+    category: "relevo3d",
+    family: "3D / ARQUITETURA",
+    defaults: { amount: 1.0, scale: 1.0, param: 10.0, accentAmt: 0.55, accentSize: 0.14, speed: 0.0, invert: 0, mix: 1.0 },
+    colors: { bg: "#101218", fg: "#ebe5d8", accent: "#d9624c" },
+    colorLabels: { bg: "Becos / Base", fg: "Torres / Teto", accent: "Topo / Janelas" },
+    accentLabel: "JANELAS / LAJES",
+    accentSizeLabel: "ALTURA TORRES",
+    paramLabel: "ANDARES (QUANT.)",
+    paramRange: [4.0, 20.0],
+    extras: [
+      { id: "srcColor",   uniform: "uExtraA", label: "COR DA FONTE",  lo: 0.0,  hi: 1.0,  step: 0.02, default: 0.32 },
+      { id: "obliqueX",   uniform: "uExtraB", label: "INCLINAÇÃO X",  lo: -0.9, hi: 0.9,  step: 0.05, default: 0.25 },
+      { id: "alleyAO",    uniform: "uExtraC", label: "OCLUSÃO BECOS", lo: 0.0,  hi: 1.0,  step: 0.02, default: 0.65 },
+    ],
+    frag: `${GLSL_PREAMBLE}
+void main() {
+  float gridN = floor(mix(16.0, 64.0, clamp((uScale - 0.35) / 2.2, 0.0, 1.0)));
+  float aspect = uResolution.x / max(1.0, uResolution.y);
+  vec2 gridDim = vec2(gridN * aspect, gridN);
+  float tiltX = uExtraB + (uSpeed > 0.01 ? sin(uTime * uSpeed * 0.55) * 0.28 : 0.0);
+  vec2 dir = vec2(tiltX * 0.65, 1.0);
+  float maxH = clamp(uAccentSize, 0.02, 0.28) * uAmount;
+  float floorsN = max(3.0, floor(uParam));
+
+  vec2 hitCell = floor(vUv * gridDim);
+  float hitH = 0.0;
+  int hitFace = 0;
+  float hitFrac = 0.0;
+  vec2 hitLocal = vec2(0.5);
+
+  for (int i = 0; i < 28; i++) {
+    float frac = 1.0 - float(i) / 27.0;
+    vec2 pUv = vUv - dir * (frac * maxH);
+    if (pUv.x < 0.0 || pUv.x > 1.0 || pUv.y < 0.0 || pUv.y > 1.0) continue;
+    vec2 g = pUv * gridDim;
+    vec2 cell = floor(g);
+    vec2 local = fract(g);
+    vec2 cUv = (cell + 0.5) / gridDim;
+    float h = floor(clamp(luma(sampleSrc(cUv)), 0.0, 0.999) * floorsN) / floorsN;
+    if (h >= frac - 0.015) {
+      hitCell = cell;
+      hitH = h;
+      hitFrac = frac;
+      hitLocal = local;
+      float gap = h - frac;
+      if (gap < 0.045) {
+        hitFace = 0;
+      } else {
+        vec2 prevUv = vUv - dir * ((frac + 1.0 / 27.0) * maxH);
+        vec2 prevCell = floor(prevUv * gridDim);
+        hitFace = (prevCell.x != cell.x && prevCell.y == cell.y) ? 2 : 1;
+      }
+      break;
+    }
+  }
+
+  vec2 cUv = (hitCell + 0.5) / gridDim;
+  vec3 src = sampleSrc(cUv);
+  vec3 baseRoof = mix(uColorBg * 1.25 + uColorFg * 0.12, uColorFg, 0.25 + hitH * 0.75);
+  if (hitH > 0.78) baseRoof = mix(baseRoof, uColorAccent, 0.65);
+  baseRoof = mix(baseRoof, max(src * 1.15, baseRoof * 0.3), clamp(uExtraA, 0.0, 1.0));
+
+  vec3 col = baseRoof;
+  if (hitFace == 1) col = mix(uColorBg, baseRoof * 0.56, 0.72);
+  else if (hitFace == 2) col = mix(uColorBg, baseRoof * 0.34, 0.62);
+
+  if (hitFace > 0 && uAccentAmt > 0.02) {
+    float slab = smoothstep(0.74, 0.88, fract(hitFrac * 18.0));
+    float win = step(0.18, hitLocal.x) * step(hitLocal.x, 0.82);
+    col = mix(col, mix(uColorAccent, uColorFg, 0.5), slab * win * clamp(uAccentAmt, 0.0, 1.0) * 0.65 * step(0.22, hitH));
+  }
+
+  float aoAmt = clamp(uExtraC, 0.0, 1.0);
+  if (hitFace == 0) {
+    float bevel = smoothstep(0.0, 0.08, min(min(hitLocal.x, 1.0 - hitLocal.x), min(hitLocal.y, 1.0 - hitLocal.y)));
+    col *= mix(1.0 - aoAmt * 0.42, 1.04, bevel);
+    vec2 nUv = (hitCell + vec2(tiltX >= 0.0 ? -1.0 : 1.0, 1.0) + 0.5) / gridDim;
+    float nH = luma(sampleSrc(nUv));
+    if (nH > hitH + 0.12) col *= mix(1.0, 0.54, aoAmt);
+  } else {
+    col *= mix(1.0 - aoAmt * 0.55, 1.05, clamp(hitFrac / max(0.05, hitH), 0.0, 1.0));
+  }
+  gl_FragColor = finishFx(col);
+}`,
+  },
+
+  // ── 59. BRISE-SOLEIL · PERSIANAS CINÉTICAS 3D (Athos Bulcão / Niemeyer) ──
+  {
+    id: "brise-soleil",
+    num: "59",
+    label: "Brise-Soleil 3D",
+    category: "relevo3d",
+    family: "3D / ARQUITETURA",
+    defaults: { amount: 1.0, scale: 1.0, param: 0.0, accentAmt: 0.72, accentSize: 0.055, speed: 0.0, invert: 0, mix: 1.0 },
+    colors: { bg: "#101218", fg: "#ebe5d8", accent: "#d9624c" },
+    colorLabels: { bg: "Frestas / Fundo", fg: "Face Frontal", accent: "Verso Lâmina" },
+    accentLabel: "COR VERSO",
+    accentSizeLabel: "ESPESS. QUINA",
+    paramLabel: "ORIENTAÇÃO (°)",
+    paramRange: [-90.0, 90.0],
+    extras: [
+      { id: "srcColor",   uniform: "uExtraA", label: "COR DA FONTE",  lo: 0.0,  hi: 1.0,  step: 0.02, default: 0.32 },
+      { id: "lightTilt",  uniform: "uExtraB", label: "DIREÇÃO LUZ",   lo: -1.0, hi: 1.0,  step: 0.05, default: 0.25 },
+      { id: "slitGlow",   uniform: "uExtraC", label: "LUZ NAS FREST.",lo: 0.0,  hi: 1.0,  step: 0.02, default: 0.35 },
+    ],
+    frag: `${GLSL_PREAMBLE}
+void main() {
+  float rotAng = (uParam * 0.0174533) + (uSpeed > 0.01 ? uTime * uSpeed * 0.15 : 0.0);
+  float cR = cos(rotAng), sR = sin(rotAng);
+  mat2 R = mat2(cR, -sR, sR, cR);
+  mat2 Rinv = mat2(cR, sR, -sR, cR);
+  float aspect = uResolution.x / max(1.0, uResolution.y);
+
+  vec2 p = (vUv - 0.5) * vec2(aspect, 1.0);
+  vec2 pr = R * p;
+
+  float slats = floor(mix(12.0, 68.0, clamp((uScale - 0.35) / 2.2, 0.0, 1.0)));
+  float yScaled = pr.y * slats;
+  float slatIdx = floor(yScaled);
+  float localY = fract(yScaled) - 0.5;
+
+  vec2 centerRot = vec2(pr.x, (slatIdx + 0.5) / slats);
+  vec2 centerUv = (Rinv * centerRot) / vec2(aspect, 1.0) + 0.5;
+  vec3 sCol = sampleSrc(centerUv);
+  float lum = luma(sCol);
+
+  float tilt = (lum - 0.5) * 2.35 * clamp(uAmount, 0.15, 1.8) + uExtraB * 0.45;
+  float cosT = max(0.14, abs(cos(tilt)));
+  float sinT = sin(tilt);
+  float halfW = 0.47 * cosT;
+  float edgeThick = clamp(uAccentSize, 0.01, 0.14) * abs(sinT);
+
+  vec3 col = uColorBg * 0.34;
+  float slit = smoothstep(0.45, 0.05, abs(localY)) * (1.0 - cosT);
+  col += mix(uColorBg, uColorAccent, 0.45) * slit * clamp(uExtraC, 0.0, 1.0) * 0.55;
+
+  if (abs(localY) < halfW + edgeThick) {
+    vec3 N = normalize(vec3(0.0, sinT, cosT));
+    vec3 L = normalize(vec3(uExtraB * 0.7, 0.65, 0.75));
+    float diff = max(dot(N, L), 0.0);
+    float spec = pow(max(dot(N, normalize(L + vec3(0.0, 0.0, 1.0))), 0.0), 22.0);
+
+    bool isBack = tilt < -0.15;
+    vec3 matCol = isBack
+      ? mix(uColorFg * 0.7, uColorAccent, clamp(uAccentAmt, 0.0, 1.0))
+      : mix(uColorBg * 1.4 + uColorFg * 0.25, uColorFg, 0.35 + lum * 0.65);
+    matCol = mix(matCol, max(sCol * 1.2, matCol * 0.3), clamp(uExtraA, 0.0, 1.0));
+
+    if (abs(localY) > halfW) {
+      col = mix(uColorFg, uColorAccent, 0.4) * (0.65 + diff * 0.45);
+    } else {
+      float slatGrad = smoothstep(-halfW, halfW, localY);
+      float castSh = mix(0.60, 1.05, slatGrad);
+      col = matCol * (0.24 + diff * 0.85) * castSh + vec3(1.0, 0.96, 0.9) * spec * 0.28;
+    }
+  }
+  gl_FragColor = finishFx(col);
+}`,
+  },
+
+  // ── 60. COLUNAS DE BASALTO · HEX 3D (Giant's Causeway · Prismas) ─────────
+  {
+    id: "basalt-hex",
+    num: "60",
+    label: "Basalto Hex 3D",
+    category: "relevo3d",
+    family: "3D / ARQUITETURA",
+    defaults: { amount: 1.0, scale: 1.0, param: 0.45, accentAmt: 0.58, accentSize: 0.13, speed: 0.0, invert: 0, mix: 1.0 },
+    colors: { bg: "#101218", fg: "#ebe5d8", accent: "#d9624c" },
+    colorLabels: { bg: "Fendas / Base", fg: "Basalto / Topo", accent: "Cristas Altas" },
+    accentLabel: "TOPO DESTAQUE",
+    accentSizeLabel: "ALTURA PRISMAS",
+    paramLabel: "FENDA MINERAL",
+    paramRange: [0.0, 1.0],
+    extras: [
+      { id: "srcColor",   uniform: "uExtraA", label: "COR DA FONTE",  lo: 0.0,  hi: 1.0,  step: 0.02, default: 0.32 },
+      { id: "obliqueX",   uniform: "uExtraB", label: "INCLINAÇÃO X",  lo: -0.9, hi: 0.9,  step: 0.05, default: 0.22 },
+      { id: "rockGrain",  uniform: "uExtraC", label: "GRÃO MINERAL",  lo: 0.0,  hi: 1.0,  step: 0.02, default: 0.45 },
+    ],
+    frag: `${GLSL_PREAMBLE}
+vec4 hexCoords60(vec2 uv) {
+  vec2 r = vec2(1.0, 1.7320508);
+  vec2 h = r * 0.5;
+  vec2 a = mod(uv, r) - h;
+  vec2 b = mod(uv - h, r) - h;
+  vec2 gv = dot(a, a) < dot(b, b) ? a : b;
+  vec2 id = uv - gv;
+  return vec4(gv.x, gv.y, id.x, id.y);
+}
+float hexDist60(vec2 p) {
+  p = abs(p);
+  return max(dot(p, normalize(vec2(1.0, 1.7320508))), p.x);
+}
+void main() {
+  float aspect = uResolution.x / max(1.0, uResolution.y);
+  float hexScale = mix(8.0, 36.0, clamp((uScale - 0.35) / 2.2, 0.0, 1.0));
+  float tiltX = uExtraB + (uSpeed > 0.01 ? sin(uTime * uSpeed * 0.5) * 0.25 : 0.0);
+  vec2 extDir = vec2(tiltX * 0.55, 1.0);
+  float maxH = clamp(uAccentSize, 0.02, 0.26) * uAmount;
+  float fissure = mix(0.496, 0.40, clamp(uParam, 0.0, 1.0));
+
+  vec3 col = uColorBg * 0.5;
+  for (int i = 0; i < 24; i++) {
+    float frac = 1.0 - float(i) / 23.0;
+    vec2 pUv = vUv - extDir * (frac * maxH);
+    if (pUv.x < 0.0 || pUv.x > 1.0 || pUv.y < 0.0 || pUv.y > 1.0) continue;
+    vec2 p = pUv * vec2(aspect, 1.0) * hexScale;
+    vec4 hc = hexCoords60(p);
+    float d = hexDist60(hc.xy);
+    if (d > fissure) continue;
+
+    vec2 cUv = (hc.zw / hexScale) / vec2(aspect, 1.0);
+    vec3 sCol = sampleSrc(cUv);
+    float h = luma(sCol);
+    if (h >= frac - 0.02) {
+      float gap = h - frac;
+      float grain = (hash21(floor(p * 12.0)) - 0.5) * 0.14 * clamp(uExtraC, 0.0, 1.0);
+      vec3 stone = mix(uColorBg * 1.3 + uColorFg * 0.12, uColorFg, 0.22 + h * 0.78);
+      if (h > 0.74) stone = mix(stone, uColorAccent, clamp(uAccentAmt, 0.0, 1.0));
+      stone = mix(stone, max(sCol * 1.15, stone * 0.35), clamp(uExtraA, 0.0, 1.0)) + grain;
+
+      if (gap < 0.05) {
+        float bevel = smoothstep(fissure, fissure - 0.075, d);
+        float tiltLight = 0.92 + (hc.x * -0.22 + hc.y * 0.18);
+        col = stone * tiltLight * mix(0.64, 1.06, bevel);
+      } else {
+        float facet = hc.x < 0.0 ? 0.64 : 0.33;
+        float vertAO = mix(0.40, 1.0, clamp(frac / max(0.05, h), 0.0, 1.0));
+        float seam = smoothstep(0.02, 0.06, abs(hc.x));
+        col = mix(uColorBg * 0.5, stone * facet * vertAO, 0.86) * mix(0.74, 1.0, seam);
+      }
+      break;
+    }
+  }
+  gl_FragColor = finishFx(col);
+}`,
+  },
+
+  // ── 61. FENDAS TECTÔNICAS · CÂNION ESCAVADO (Profundidade Negativa) ──────
+  {
+    id: "canyon-strata",
+    num: "61",
+    label: "Fendas Cânion",
+    category: "relevo3d",
+    family: "3D / GEOLOGIA",
+    defaults: { amount: 1.0, scale: 1.0, param: 0.55, accentAmt: 0.68, accentSize: 0.13, speed: 0.0, invert: 0, mix: 1.0 },
+    colors: { bg: "#101218", fg: "#ebe5d8", accent: "#d9624c" },
+    colorLabels: { bg: "Abismo / Névoa", fg: "Platô / Rocha", accent: "Estratos / Borda" },
+    accentLabel: "COR ESTRATOS",
+    accentSizeLabel: "PROFUND. ABISMO",
+    paramLabel: "FREQ. ESTRATOS",
+    paramRange: [0.0, 1.0],
+    extras: [
+      { id: "srcColor",   uniform: "uExtraA", label: "COR DA FONTE",  lo: 0.0,  hi: 1.0,  step: 0.02, default: 0.32 },
+      { id: "cliffCut",   uniform: "uExtraB", label: "CORTE PENHASCO",lo: 0.25, hi: 0.85, step: 0.02, default: 0.58 },
+      { id: "abyssFog",   uniform: "uExtraC", label: "NÉVOA ABISMO",  lo: 0.0,  hi: 1.0,  step: 0.02, default: 0.85 },
+    ],
+    frag: `${GLSL_PREAMBLE}
+float canyonField(vec2 uv, float sc) {
+  vec2 e = (1.8 / max(0.4, sc)) / uResolution;
+  float l = luma(sampleSrc(uv)) * 0.52;
+  l += (luma(sampleSrc(uv + vec2(e.x, 0.0))) + luma(sampleSrc(uv - vec2(e.x, 0.0))) +
+        luma(sampleSrc(uv + vec2(0.0, e.y))) + luma(sampleSrc(uv - vec2(0.0, e.y)))) * 0.12;
+  return l;
+}
+void main() {
+  float drift = uSpeed > 0.01 ? sin(uTime * uSpeed * 0.5) * 0.25 : 0.0;
+  vec2 rayDir = (vUv - 0.5) * 0.65 + vec2(0.22 + drift, -0.45);
+  float maxDepth = clamp(uAccentSize, 0.02, 0.26) * uAmount;
+  float cliffThr = clamp(uExtraB, 0.22, 0.88);
+
+  float hitDepth = 1.0;
+  vec2 hitUv = vUv;
+  bool isSurface = true;
+  float surfL = canyonField(vUv, uScale);
+
+  if (surfL >= cliffThr) {
+    hitDepth = 0.0;
+    isSurface = true;
+  } else {
+    isSurface = false;
+    for (int i = 1; i <= 24; i++) {
+      float d = float(i) / 24.0;
+      vec2 pUv = vUv + rayDir * (d * maxDepth);
+      if (pUv.x < 0.0 || pUv.x > 1.0 || pUv.y < 0.0 || pUv.y > 1.0) { hitDepth = d; break; }
+      float l = canyonField(pUv, uScale);
+      float needed = cliffThr * (1.0 - d * 0.92);
+      if (l >= needed) {
+        hitDepth = d;
+        hitUv = pUv;
+        break;
+      }
+    }
+  }
+
+  vec3 src = sampleSrc(hitUv);
+  vec3 col;
+  if (isSurface) {
+    float rim = smoothstep(cliffThr + 0.10, cliffThr, surfL);
+    col = mix(uColorFg * 0.85, uColorFg, surfL);
+    col = mix(col, max(src * 1.15, col * 0.4), clamp(uExtraA, 0.0, 1.0));
+    col = mix(col, uColorAccent * 1.15, rim * clamp(uAccentAmt, 0.0, 1.0) * 0.8);
+  } else {
+    float strataFreq = mix(8.0, 38.0, clamp(uParam, 0.0, 1.0));
+    float band = sin(hitDepth * strataFreq * 3.14159 + sin(hitUv.x * 16.0) * 0.8) * 0.5 + 0.5;
+    float fine = fract(hitDepth * strataFreq * 0.5);
+    vec3 rockA = mix(uColorBg * 1.4, uColorFg * 0.68, band);
+    vec3 rockB = mix(rockA, uColorAccent, smoothstep(0.75, 0.95, fine) * clamp(uAccentAmt, 0.0, 1.0));
+    rockB = mix(rockB, src * 0.85, clamp(uExtraA, 0.0, 1.0) * 0.7);
+    float fog = pow(hitDepth, 1.2) * clamp(uExtraC, 0.0, 1.0);
+    col = mix(rockB, uColorBg * 0.35, fog * 0.94);
+  }
+  gl_FragColor = finishFx(col);
+}`,
+  },
+
+  // ── 62. MAQUETE CORTE A LASER · PAPEL (Paper-Cut Lightbox) ───────────────
+  {
+    id: "lasercut-paper",
+    num: "62",
+    label: "Corte a Laser",
+    category: "gravura",
+    family: "GRAVURA / MAQUETE",
+    defaults: { amount: 1.0, scale: 1.0, param: 7.0, accentAmt: 0.65, accentSize: 0.012, speed: 0.0, invert: 0, mix: 1.0 },
+    colors: { bg: "#14100d", fg: "#ede5d4", accent: "#d9624c" },
+    colorLabels: { bg: "Sombra / Base", fg: "Papel / Folhas", accent: "Luz Fundo / Queima" },
+    accentLabel: "BORDA QUEIMADA",
+    accentSizeLabel: "LARG. PENUMBRA",
+    paramLabel: "Nº DE FOLHAS",
+    paramRange: [3.0, 12.0],
+    extras: [
+      { id: "srcColor",   uniform: "uExtraA", label: "COR DA FONTE",  lo: 0.0,  hi: 1.0,  step: 0.02, default: 0.28 },
+      { id: "lightAngle", uniform: "uExtraB", label: "ÂNGULO LUZ",    lo: -1.0, hi: 1.0,  step: 0.05, default: 0.25 },
+      { id: "paperGrain", uniform: "uExtraC", label: "FIBRA PAPEL",   lo: 0.0,  hi: 1.0,  step: 0.02, default: 0.60 },
+    ],
+    frag: `${GLSL_PREAMBLE}
+float paperLayer62(vec2 uv, float nLayers, float sc) {
+  vec2 e = (2.6 / max(0.4, sc)) / uResolution;
+  float l = luma(sampleSrc(uv)) * 0.40;
+  l += (luma(sampleSrc(uv + vec2(e.x, 0.0))) + luma(sampleSrc(uv - vec2(e.x, 0.0))) +
+        luma(sampleSrc(uv + vec2(0.0, e.y))) + luma(sampleSrc(uv - vec2(0.0, e.y)))) * 0.15;
+  return floor(clamp(l, 0.0, 0.999) * nLayers);
+}
+void main() {
+  float nLayers = max(3.0, floor(uParam));
+  float myL = paperLayer62(vUv, nLayers, uScale);
+  float normL = myL / max(1.0, nLayers - 1.0);
+
+  float gAmt = clamp(uExtraC, 0.0, 1.0);
+  float fiber = ((hash21(floor(vUv * uResolution * 0.7)) - 0.5) * 0.075
+               + (hash21(floor(vUv * vec2(uResolution.x * 0.15, uResolution.y * 0.9))) - 0.5) * 0.04) * gAmt;
+
+  vec3 paperCol = mix(uColorBg * 0.85 + uColorAccent * 0.35, uColorFg, 0.25 + normL * 0.75) + fiber;
+  paperCol = mix(paperCol, max(sampleSrc(vUv) * 1.1, paperCol * 0.45), clamp(uExtraA, 0.0, 1.0));
+
+  float ang = uExtraB + (uSpeed > 0.01 ? sin(uTime * uSpeed * 0.5) * 0.35 : 0.0);
+  vec2 lightOff = vec2(-0.008 + ang * 0.012, clamp(uAccentSize, 0.004, 0.032)) * uAmount;
+  float shadow = 0.0;
+  for (int k = 1; k <= 6; k++) {
+    float t = float(k) / 6.0;
+    float w = 1.15 - t * 0.7;
+    vec2 sUv = vUv + lightOff * (t * 1.45);
+    float nL = paperLayer62(sUv, nLayers, uScale);
+    if (nL > myL) shadow += w * clamp((nL - myL) * 0.65, 0.35, 1.0);
+  }
+  shadow = clamp(shadow / 4.2, 0.0, 1.0);
+
+  vec2 e = (1.6 * max(0.5, uAmount)) / uResolution;
+  float lR = paperLayer62(vUv + vec2(e.x, 0.0), nLayers, uScale);
+  float lL = paperLayer62(vUv - vec2(e.x, 0.0), nLayers, uScale);
+  float lU = paperLayer62(vUv + vec2(0.0, e.y), nLayers, uScale);
+  float lD = paperLayer62(vUv - vec2(0.0, e.y), nLayers, uScale);
+  float cutEdge = step(0.5, max(max(abs(myL - lR), abs(myL - lL)), max(abs(myL - lU), abs(myL - lD))));
+
+  vec3 col = paperCol * mix(1.0, 0.42, shadow * 0.90);
+  vec3 burnCol = mix(uColorBg * 0.35, uColorAccent * 0.42, 0.45);
+  col = mix(col, burnCol, cutEdge * clamp(uAccentAmt, 0.0, 1.0));
+  if (myL < 0.5) col += uColorAccent * 0.16 * (1.0 - shadow);
+  gl_FragColor = finishFx(col);
+}`,
+  },
+
+  // ── 63. RESINA & CÁUSTICAS SUBMERSAS (Evan Wallace · WebGL Caustics) ─────
+  {
+    id: "caustics-resin",
+    num: "63",
+    label: "Cáusticas Resina",
+    category: "optica",
+    family: "ÓPTICA / LÍQUIDO",
+    defaults: { amount: 1.0, scale: 1.0, param: 0.55, accentAmt: 0.78, accentSize: 0.045, speed: 0.65, invert: 0, mix: 1.0 },
+    colors: { bg: "#0c1218", fg: "#e2f0f5", accent: "#dfb06a" },
+    colorLabels: { bg: "Fundo Resina", fg: "Cáusticas", accent: "Reflexo Prisma" },
+    accentLabel: "BRILHO CÁUSTICA",
+    accentSizeLabel: "REFRAÇÃO LENTE",
+    paramLabel: "DISPERSÃO RGB",
+    paramRange: [0.0, 1.0],
+    extras: [
+      { id: "srcColor",   uniform: "uExtraA", label: "COR DA FONTE",  lo: 0.0,  hi: 1.0,  step: 0.02, default: 0.45 },
+      { id: "lightAngle", uniform: "uExtraB", label: "ÂNGULO LUZ",    lo: -1.0, hi: 1.0,  step: 0.05, default: 0.25 },
+      { id: "wetSpec",    uniform: "uExtraC", label: "BRILHO MOLHADO",lo: 0.0,  hi: 1.2,  step: 0.02, default: 0.72 },
+    ],
+    frag: `${GLSL_PREAMBLE}
+float resinH63(vec2 uv, float sc, float spd) {
+  float l = luma(sampleSrc(uv));
+  float t = uTime * max(0.0, spd);
+  float w = sin(uv.x * 16.0 * sc + t * 1.15) * cos(uv.y * 14.0 * sc - t * 0.85) * 0.085;
+  return l + w;
+}
+void main() {
+  float sc = max(0.4, uScale);
+  vec2 e = (3.2 / sc) / uResolution;
+  float hC = resinH63(vUv, sc, uSpeed);
+  float hL = resinH63(vUv - vec2(e.x, 0.0), sc, uSpeed);
+  float hR = resinH63(vUv + vec2(e.x, 0.0), sc, uSpeed);
+  float hD = resinH63(vUv - vec2(0.0, e.y), sc, uSpeed);
+  float hU = resinH63(vUv + vec2(0.0, e.y), sc, uSpeed);
+
+  vec2 grad = vec2(hR - hL, hU - hD);
+  float lap = (hL + hR + hD + hU - 4.0 * hC);
+  float caustic = pow(clamp(-lap * 7.5 * uAmount + 0.14, 0.0, 1.8), 2.1);
+
+  vec2 refr = grad * (clamp(uAccentSize, 0.005, 0.12) * uAmount);
+  float disp = 0.009 * clamp(uParam, 0.0, 1.0) * uAmount;
+  vec3 subCol = vec3(
+    sampleSrc(vUv + refr + vec2(disp, 0.0)).r,
+    sampleSrc(vUv + refr).g,
+    sampleSrc(vUv + refr - vec2(disp, 0.0)).b
+  );
+  float subL = luma(subCol);
+  vec3 deepCol = mix(uColorBg * 0.9, mix(uColorFg * 0.65, uColorAccent * 0.8, subL), 0.25 + subL * 0.75);
+  deepCol = mix(deepCol, subCol * 1.15, clamp(uExtraA, 0.0, 1.0));
+
+  vec3 N = normalize(vec3(-grad.x * 5.0 * uAmount, -grad.y * 5.0 * uAmount, 0.45));
+  vec3 L = normalize(vec3(uExtraB * 0.85, 0.65, 0.7));
+  float spec = pow(max(dot(N, normalize(L + vec3(0.0, 0.0, 1.0))), 0.0), 42.0);
+
+  vec3 cRgb = vec3(
+    caustic * (1.0 + uParam * 0.35),
+    caustic * 0.95,
+    caustic * (0.85 + uParam * 0.45)
+  );
+  vec3 col = deepCol * (0.55 + max(dot(N, L), 0.0) * 0.55)
+           + mix(uColorFg, uColorAccent, 0.35) * cRgb * clamp(uAccentAmt, 0.0, 1.5)
+           + vec3(1.0, 0.98, 0.94) * spec * clamp(uExtraC, 0.0, 1.4);
+  gl_FragColor = finishFx(col / (1.0 + col * 0.22));
+}`,
+  },
 ]
 
 export const CURATED_POSTFX_IDS = CURATED_POSTFX_SPECS.map(s => s.id)
