@@ -54,9 +54,16 @@ export const HYDRA_MODULATE_MODES = [
 const VALID_BLENDS = new Set(LAYER_TREE_BLEND_MODES.map(b => b.id))
 const VALID_MODS = new Set(HYDRA_MODULATE_MODES.map(m => m.id))
 
+let _nodeIdSeq = 0
+
 function clampNum(v, def, lo, hi) {
   const n = Number(v)
   return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : def
+}
+
+function normalizeHexColor(v, fallback = "#dfb06a") {
+  const s = String(v || "").trim()
+  return /^#[0-9a-fA-F]{6}$/.test(s) ? s.toLowerCase() : fallback
 }
 
 function deepClone(obj) {
@@ -64,7 +71,22 @@ function deepClone(obj) {
 }
 
 export function makeNodeId(prefix = "node") {
-  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+  _nodeIdSeq = (_nodeIdSeq + 1) % 1_000_000_000
+  return `${prefix}-${Date.now().toString(36)}-${_nodeIdSeq.toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+}
+
+export function hasActiveColorGrading(node) {
+  if (!node) return false
+  return (
+    Math.abs((Number(node.brightness) || 1) - 1) > 0.01 ||
+    Math.abs((Number(node.contrast) || 1) - 1) > 0.01 ||
+    Math.abs((Number(node.saturation) || 1) - 1) > 0.01 ||
+    Math.abs(Number(node.hue) || 0) > 0.5 ||
+    (Number(node.blur) || 0) > 0.05 ||
+    (Number(node.sepia) || 0) > 0.01 ||
+    (Number(node.invert) || 0) > 0.01 ||
+    (Number(node.tintAmt) || 0) > 0.01
+  )
 }
 
 export function isGenerativeKind(kind) {
@@ -102,6 +124,16 @@ export function normalizeLayerNode(raw = {}, idx = 0) {
     rotation: clampNum(raw.rotation, 0, -180, 180),
     flipX: Boolean(raw.flipX),
     flipY: Boolean(raw.flipY),
+    // Per-layer / per-group GPU Color Grading (100% neutral by default, 0 extra FBOs!)
+    brightness: clampNum(raw.brightness, 1.0, 0.0, 2.5),
+    contrast: clampNum(raw.contrast, 1.0, 0.0, 3.0),
+    saturation: clampNum(raw.saturation, 1.0, 0.0, 3.0),
+    hue: clampNum(raw.hue, 0, -180, 180),
+    blur: clampNum(raw.blur, 0, 0, 20),
+    sepia: clampNum(raw.sepia, 0, 0, 1),
+    invert: clampNum(raw.invert, 0, 0, 1),
+    tintColor: normalizeHexColor(raw.tintColor, "#dfb06a"),
+    tintAmt: clampNum(raw.tintAmt, 0, 0, 1),
     // Per-node Post-FX stack (lazy FBO allocated only when non-empty or colorFilter !== "off")
     fxStack,
     fxParams: raw.fxParams && typeof raw.fxParams === "object" ? deepClone(raw.fxParams) : {},
@@ -157,9 +189,29 @@ export function normalizeLayerNode(raw = {}, idx = 0) {
   }
 }
 
+/**
+ * Garante invariante absoluta de IDs únicos em toda a árvore (recursivamente).
+ * Impede o bug clássico de dois nós dividirem o mesmo ID (o que faria
+ * `findNodeById` editar/ocultar sempre o primeiro e travar o segundo!).
+ */
+export function dedupeTreeIds(list, seen = new Set()) {
+  if (!Array.isArray(list)) return []
+  for (const n of list) {
+    if (!n || typeof n !== "object") continue
+    if (!n.id || seen.has(n.id)) {
+      n.id = makeNodeId(n.kind === "group" ? "grp" : "lyr")
+    }
+    seen.add(n.id)
+    if (n.kind === "group" && Array.isArray(n.children)) {
+      dedupeTreeIds(n.children, seen)
+    }
+  }
+  return list
+}
+
 export function normalizeLayerTree(rawList) {
   if (!Array.isArray(rawList)) return []
-  return rawList.map((n, i) => normalizeLayerNode(n, i))
+  return dedupeTreeIds(rawList.map((n, i) => normalizeLayerNode(n, i)))
 }
 
 /**
@@ -269,7 +321,10 @@ export function removeNodeFromTree(tree, id) {
 }
 
 export function insertNodeInTree(tree, rawNode, targetParentId = null, targetIndex = null) {
+  const existingIds = new Set(collectAllNodes(tree).map(n => n.id))
   const node = normalizeLayerNode(rawNode, tree.length)
+  // Guarantee fresh unique IDs for the inserted node and any nested children
+  dedupeTreeIds([node], existingIds)
   let destList = tree
   if (targetParentId) {
     const hit = findNodeById(tree, targetParentId)
@@ -299,12 +354,14 @@ export function moveNodeInTree(tree, nodeId, targetParentId = null, targetIndex 
   if (!hit) return false
   // Guard against dropping a group inside itself or its own descendant!
   if (targetParentId && containsNodeId(hit.node, targetParentId)) return false
-  const [removed] = hit.list.splice(hit.index, 1)
-  let destList = tree
+  let destListBefore = tree
   if (targetParentId) {
-    const pHit = findNodeById(tree, targetParentId)
-    if (pHit && pHit.node.kind === "group") destList = pHit.node.children
+    const pHitBefore = findNodeById(tree, targetParentId)
+    if (!pHitBefore || pHitBefore.node.kind !== "group") return false
+    destListBefore = pHitBefore.node.children
   }
+  const [removed] = hit.list.splice(hit.index, 1)
+  const destList = destListBefore
   const idx = typeof targetIndex === "number"
     ? Math.max(0, Math.min(destList.length, targetIndex))
     : destList.length
@@ -312,22 +369,100 @@ export function moveNodeInTree(tree, nodeId, targetParentId = null, targetIndex 
   return true
 }
 
+/**
+ * Move baseado em âncora visual (100% imune a erro de off-by-one no Drag & Drop!):
+ * Remove `nodeId` PRIMEIRO e depois resolve a posição real de `anchorId`.
+ *   - position === "before": visualmente ACIMA na lista top-down (= índice maior no array!)
+ *   - position === "after":  visualmente ABAIXO na lista top-down (= índice menor no array!)
+ *   - position === "inside": dentro do grupo `anchorId` (topo do grupo)
+ */
+export function moveNodeRelative(tree, nodeId, anchorId, position = "before") {
+  if (!nodeId || !anchorId || nodeId === anchorId) return false
+  const src = findNodeById(tree, nodeId)
+  if (!src) return false
+  // Prevent dropping a group onto or inside its own descendant
+  if (containsNodeId(src.node, anchorId)) return false
+  const [removed] = src.list.splice(src.index, 1)
+  const anchor = findNodeById(tree, anchorId)
+  if (!anchor) {
+    // Fallback safety: never lose the node!
+    src.list.splice(Math.min(src.index, src.list.length), 0, removed)
+    return false
+  }
+  if (position === "inside" && anchor.node.kind === "group") {
+    anchor.node.children.push(removed)
+    return true
+  }
+  const insertIdx = position === "before" ? anchor.index + 1 : anchor.index
+  anchor.list.splice(Math.max(0, Math.min(anchor.list.length, insertIdx)), 0, removed)
+  return true
+}
+
+/**
+ * Move um nó 1 passo para cima (+1 = frente/topo) ou para baixo (-1 = fundo)
+ * dentro da sua própria lista pai (usado pelos botões ↑ e ↓).
+ */
+export function moveNodeByDelta(tree, nodeId, delta = 0) {
+  const hit = findNodeById(tree, nodeId)
+  if (!hit || !delta) return false
+  const nextIdx = Math.max(0, Math.min(hit.list.length - 1, hit.index + delta))
+  if (nextIdx === hit.index) return false
+  const [removed] = hit.list.splice(hit.index, 1)
+  hit.list.splice(nextIdx, 0, removed)
+  return true
+}
+
 export function wrapNodesInGroup(tree, nodeIds = [], groupName = "Novo Grupo") {
-  const idSet = new Set(Array.isArray(nodeIds) ? nodeIds : [nodeIds])
-  const children = []
+  const rawIds = Array.isArray(nodeIds) ? nodeIds : [nodeIds]
+  const idSet = new Set(rawIds.filter(Boolean))
+  if (idSet.size === 0) {
+    return insertNodeInTree(tree, { kind: "group", name: groupName, children: [] })
+  }
+  // Find first matching node so we insert the group in its parent list (works inside nested groups too!)
+  let targetList = tree
   let insertAt = tree.length
-  for (let i = tree.length - 1; i >= 0; i--) {
-    if (idSet.has(tree[i].id)) {
-      insertAt = Math.min(insertAt, i)
-      children.unshift(tree.splice(i, 1)[0])
+  for (const id of idSet) {
+    const hit = findNodeById(tree, id)
+    if (hit) {
+      targetList = hit.list
+      insertAt = hit.index
+      break
     }
   }
+  // Do not wrap a descendant if its ancestor is already being wrapped
+  const topIds = Array.from(idSet).filter(id => {
+    for (const other of idSet) {
+      if (other === id) continue
+      const oHit = findNodeById(tree, other)
+      if (oHit && containsNodeId(oHit.node, id)) return false
+    }
+    return true
+  })
+  // Collect nodes in compositing order (bottom -> top)
+  const ordered = []
+  function collectOrdered(list) {
+    for (const n of list || []) {
+      if (topIds.includes(n.id)) ordered.push(n.id)
+      else if (n.kind === "group" && Array.isArray(n.children)) collectOrdered(n.children)
+    }
+  }
+  collectOrdered(tree)
+
+  const children = []
+  for (const id of ordered) {
+    const h = findNodeById(tree, id)
+    if (!h) continue
+    if (h.list === targetList && h.index < insertAt) insertAt--
+    children.push(h.list.splice(h.index, 1)[0])
+  }
+  const existingIds = new Set(collectAllNodes(tree).map(n => n.id))
   const grp = normalizeLayerNode({
     kind: "group",
     name: groupName,
     children,
-  }, insertAt)
-  tree.splice(Math.min(insertAt, tree.length), 0, grp)
+  }, Math.max(0, insertAt))
+  dedupeTreeIds([grp], existingIds)
+  targetList.splice(Math.max(0, Math.min(insertAt, targetList.length)), 0, grp)
   return grp
 }
 
@@ -366,6 +501,38 @@ export function countGenerativeNodes(tree, onlyVisible = false) {
   return count
 }
 
+/**
+ * Retorna true apenas se existir algum nó com `solo: true` que esteja
+ * EFETIVAMENTE visível (nenhum grupo ancestral oculto ou opacidade 0!).
+ */
 export function hasAnySoloInTree(tree) {
-  return collectAllNodes(tree).some(n => Boolean(n.solo) && n.visible !== false)
+  function walk(list, parentVisible) {
+    for (const n of list || []) {
+      const vis = parentVisible && n.visible !== false && (n.opacity ?? 1) > 0.001
+      if (!vis) continue
+      if (n.solo) return true
+      if (n.kind === "group" && walk(n.children, vis)) return true
+    }
+    return false
+  }
+  return walk(tree, true)
+}
+
+export function subtreeHasActiveSolo(node) {
+  if (!node || node.visible === false || (node.opacity ?? 1) <= 0.001) return false
+  if (node.solo) return true
+  if (node.kind === "group" && Array.isArray(node.children)) {
+    return node.children.some(ch => subtreeHasActiveSolo(ch))
+  }
+  return false
+}
+
+export function groupHasVisibleRenderableContent(node, soloMode = false) {
+  if (!node || node.visible === false || (node.opacity ?? 1) <= 0.001) return false
+  if (node.kind !== "group") return !soloMode || Boolean(node.solo)
+  const childSolo = soloMode && !node.solo
+  for (const ch of node.children || []) {
+    if (groupHasVisibleRenderableContent(ch, childSolo)) return true
+  }
+  return false
 }

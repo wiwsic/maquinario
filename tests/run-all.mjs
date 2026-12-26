@@ -427,4 +427,116 @@ await test("Layer-First Engine v2 (Fase 1+2): Árvore, Grupos, 8 Modulates Hydra
   lt.dispose()
 })
 
+await test("Stress de Árvore de Camadas (IDs Únicos, Move/Drag, Solo em Grupo Oculto, Nested Wrap & Cor GPU)", async () => {
+  const {
+    createLayerTreeEngine,
+    dedupeTreeIds,
+    hasActiveColorGrading,
+    hasAnySoloInTree,
+    subtreeHasActiveSolo,
+    groupHasVisibleRenderableContent,
+  } = await import("../apps/web/public/stage/maquinario-engine.js")
+
+  const lt = createLayerTreeEngine({ halfFloat: false })
+
+  // 1. Corrupted duplicate IDs auto-healed by setTree/dedupeTreeIds
+  lt.setTree([
+    { id: "dup-id", kind: "image", name: "Img 1", src: "/a.png" },
+    { id: "dup-id", kind: "image", name: "Img 2", src: "/b.png" },
+    {
+      id: "grp-1",
+      kind: "group",
+      name: "G1",
+      children: [
+        { id: "dup-id", kind: "text", name: "Txt 1", text: "A" },
+        { id: "dup-id", kind: "text", name: "Txt 2", text: "B" },
+      ],
+    },
+  ])
+  const collectIds = list => {
+    const out = []
+    for (const n of list || []) {
+      out.push(n.id)
+      if (n.kind === "group") out.push(...collectIds(n.children))
+    }
+    return out
+  }
+  const healedIds = collectIds(lt.tree)
+  assert.equal(healedIds.length, 5)
+  assert.equal(new Set(healedIds).size, 5, "dedupeTreeIds deve eliminar 100% das colisões de ID")
+
+  // 2. Rapid burst duplication (including nested group duplication) -> zero ID collisions
+  const grpNode = lt.tree.find(n => n.kind === "group")
+  for (let i = 0; i < 15; i++) {
+    const d = lt.duplicateNode(grpNode.id)
+    assert.ok(d && d.id !== grpNode.id)
+  }
+  const burstIds = collectIds(lt.tree)
+  assert.equal(new Set(burstIds).size, burstIds.length, "15 duplicações de grupo aninhado devem gerar 100% IDs únicos")
+
+  // 3. Anchor-based Drag & Drop (moveRelative) + Delta buttons (moveByDelta) — ZERO off-by-one!
+  lt.setTree([
+    { id: "n0", kind: "text", name: "Base 0", text: "0" },
+    { id: "n1", kind: "text", name: "Meio 1", text: "1" },
+    { id: "n2", kind: "text", name: "Topo 2", text: "2" },
+  ])
+  // Drag n0 (bottom) AFTER (visually below) n2 (top): should land between n1 and n2 -> [n1, n0, n2]
+  assert.equal(lt.moveRelative("n0", "n2", "after"), true)
+  assert.deepEqual(lt.tree.map(n => n.id), ["n1", "n0", "n2"])
+  // Drag n0 BEFORE (visually above) n2: should land on top -> [n1, n2, n0]
+  assert.equal(lt.moveRelative("n0", "n2", "before"), true)
+  assert.deepEqual(lt.tree.map(n => n.id), ["n1", "n2", "n0"])
+  // Drag n0 AFTER n1 (visually below bottom): should land at bottom -> [n0, n1, n2]
+  assert.equal(lt.moveRelative("n0", "n1", "after"), true)
+  assert.deepEqual(lt.tree.map(n => n.id), ["n0", "n1", "n2"])
+  // Delta up (+1) & down (-1)
+  assert.equal(lt.moveByDelta("n0", 1), true)
+  assert.deepEqual(lt.tree.map(n => n.id), ["n1", "n0", "n2"])
+  assert.equal(lt.moveByDelta("n2", 1), false, "Não pode subir além do topo")
+  assert.equal(lt.moveByDelta("n1", -1), false, "Não pode descer além da base")
+
+  // 4. Nested wrapping + move into/out of groups + cycle rejection
+  const gA = lt.wrapInGroup(["n1", "n0"], "Grupo A")
+  assert.equal(gA.children.length, 2)
+  // Wrap nested child inside gA -> creates subgroup inside gA (not empty group at root!)
+  const gSub = lt.wrapInGroup(["n1"], "Subgrupo")
+  assert.equal(gSub.children.length, 1)
+  assert.equal(gSub.children[0].id, "n1")
+  assert.ok(gA.children.some(c => c.id === gSub.id), "wrapInGroup deve funcionar em nós aninhados")
+  // Cycle prevention: dropping gA inside its own child gSub MUST fail safely without losing gA
+  assert.equal(lt.moveRelative(gA.id, gSub.id, "inside"), false)
+  assert.ok(lt.tree.some(n => n.id === gA.id), "Rejeição de ciclo nunca pode perder o grupo")
+  // Move nested child n0 OUT of gA back to root before n2
+  assert.equal(lt.moveRelative("n0", "n2", "before"), true)
+  assert.ok(lt.tree.some(n => n.id === "n0"))
+
+  // 5. Hidden group with solo child MUST NOT activate global solo!
+  lt.updateNode("n1", { solo: true })
+  assert.equal(hasAnySoloInTree(lt.tree), true)
+  assert.equal(subtreeHasActiveSolo(gA), true)
+  lt.updateNode(gA.id, { visible: false })
+  assert.equal(hasAnySoloInTree(lt.tree), false, "Solo dentro de grupo oculto não pode silenciar camadas visíveis!")
+  const gAUpdated = lt.tree.find(n => n.id === gA.id)
+  assert.equal(groupHasVisibleRenderableContent(gAUpdated, false), false)
+  lt.updateNode(gA.id, { visible: true })
+  lt.updateNode("n1", { solo: false })
+
+  // 6. Per-layer GPU Color Grading defaults, normalization & dirty detection
+  assert.equal(hasActiveColorGrading(lt.tree[0]), false, "Camada nova deve iniciar com cor neutra")
+  lt.updateNode("n2", { brightness: 1.4, contrast: 1.8, saturation: 0, hue: 90, blur: 4, sepia: 0.5, invert: 1, tintColor: "#D9624C", tintAmt: 0.75 })
+  const n2 = lt.tree.find(n => n.id === "n2")
+  assert.equal(n2.brightness, 1.4)
+  assert.equal(n2.contrast, 1.8)
+  assert.equal(n2.saturation, 0)
+  assert.equal(n2.hue, 90)
+  assert.equal(n2.blur, 4)
+  assert.equal(n2.sepia, 0.5)
+  assert.equal(n2.invert, 1)
+  assert.equal(n2.tintColor, "#d9624c")
+  assert.equal(n2.tintAmt, 0.75)
+  assert.equal(hasActiveColorGrading(n2), true)
+
+  lt.dispose()
+})
+
 console.log(`[maquinario/test] ${passed}/${passed} testes passaram!`)

@@ -290,6 +290,9 @@ export function createLayerCompositor({
           uKeyThresh:   { value: 0.18 },
           uOffsetScale: { value: new THREE.Vector4(0, 0, 1, 0) },
           uFlip:        { value: new THREE.Vector2(0, 0) },
+          uColorGrade1: { value: new THREE.Vector4(1, 1, 1, 0) },
+          uColorGrade2: { value: new THREE.Vector4(0, 0, 0, 0) },
+          uTintColor:   { value: new THREE.Vector3(0.87, 0.69, 0.42) },
         },
       })
       compScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), compMat))
@@ -623,6 +626,7 @@ export function createLayerCompositor({
   function pruneUnusedRuntimes() {
     const alive = new Set([...sceneLayers.map(l => l.id), ...globalLayers.map(l => l.id)])
     for (const [id, rt] of runtimes.entries()) {
+      if (rt._ownedByLayerTree) continue
       if (!alive.has(id)) {
         disposeRuntime(rt)
         runtimes.delete(id)
@@ -1168,6 +1172,13 @@ export function createLayerCompositor({
     })
   }
 
+  function pauseNodeRuntime(id) {
+    const rt = runtimes.get(id)
+    if (rt && rt.videoEl && !rt.videoEl.paused) {
+      try { rt.videoEl.pause() } catch {}
+    }
+  }
+
   function disposeNodeRuntime(id) {
     const rt = runtimes.get(id)
     if (rt) {
@@ -1203,7 +1214,12 @@ export function createLayerCompositor({
     textFonts: LAYER_TEXT_FONTS,
     hasVisibleLayers,
     composeStage,
-    renderLayerToTexture,
+    renderLayerToTexture: (layer, w, h, dtMs) => {
+      const rt = ensureRuntime(layer)
+      if (rt) rt._ownedByLayerTree = true
+      return renderLayerToTexture(layer, w, h, dtMs)
+    },
+    pauseNodeRuntime,
     disposeNodeRuntime,
     advanceClock,
     setSceneLayers,

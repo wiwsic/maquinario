@@ -17,16 +17,22 @@ export {
   HYDRA_MODULATE_MODES,
   normalizeLayerNode,
   normalizeLayerTree,
+  dedupeTreeIds,
+  hasActiveColorGrading,
   migrateLegacySceneToLayerTree,
   findNodeById,
   updateNodeInTree,
   removeNodeFromTree,
   insertNodeInTree,
   moveNodeInTree,
+  moveNodeRelative,
+  moveNodeByDelta,
   wrapNodesInGroup,
   ungroupNode,
   countGenerativeNodes,
   hasAnySoloInTree,
+  subtreeHasActiveSolo,
+  groupHasVisibleRenderableContent,
 } from "./core/layer-tree-schema.js"
 
 export { createSceneStore, CURATED_SHOW_COLLECTIONS } from "./core/scene-store.js"

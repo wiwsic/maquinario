@@ -1449,7 +1449,6 @@ export async function mountMaquinarioStage({
       case "ltAddNode": {
         const isMaster = payload?.scope === "master"
         const lt = isMaster ? stage.masterLayerTree : dk.layerTree
-        if (!isMaster && lt.tree.length === 0) dk.migrateActiveToLayerTree()
         const created = lt.addNode(payload?.node || payload, payload?.parentId || null, payload?.index ?? null)
         if (created) toast(`+ CAMADA ${isMaster ? "★ MASTER" : `DECK ${dk.id}`}: ${created.name}`, "purple")
         emitState(true)
@@ -1460,7 +1459,6 @@ export async function mountMaquinarioStage({
         if (!sc) break
         const isMaster = payload?.scope === "master"
         const lt = isMaster ? stage.masterLayerTree : dk.layerTree
-        if (!isMaster && lt.tree.length === 0) dk.migrateActiveToLayerTree()
         const engType = String(sc.engine?.type || "hydra").toLowerCase()
         const p = sc.engine?.payload || {}
         const created = lt.addNode({
@@ -1485,7 +1483,6 @@ export async function mountMaquinarioStage({
       case "ltUpdateNode": {
         const isMaster = payload?.scope === "master"
         const lt = isMaster ? stage.masterLayerTree : dk.layerTree
-        if (!isMaster && lt.tree.length === 0) dk.migrateActiveToLayerTree()
         if (payload?.id) lt.updateNode(payload.id, payload.patch || {})
         emitState(true)
         break
@@ -1507,14 +1504,21 @@ export async function mountMaquinarioStage({
       case "ltMoveNode": {
         const isMaster = payload?.scope === "master"
         const lt = isMaster ? stage.masterLayerTree : dk.layerTree
-        if (payload?.id) lt.moveNode(payload.id, payload.targetParentId || null, payload.targetIndex ?? null)
+        if (payload?.id) {
+          if (payload.anchorId) {
+            lt.moveRelative(payload.id, payload.anchorId, payload.position || "before")
+          } else if (typeof payload.delta === "number" && payload.delta !== 0) {
+            lt.moveByDelta(payload.id, payload.delta)
+          } else {
+            lt.moveNode(payload.id, payload.targetParentId || null, payload.targetIndex ?? null)
+          }
+        }
         emitState(true)
         break
       }
       case "ltWrapGroup": {
         const isMaster = payload?.scope === "master"
         const lt = isMaster ? stage.masterLayerTree : dk.layerTree
-        if (!isMaster && lt.tree.length === 0) dk.migrateActiveToLayerTree()
         lt.wrapInGroup(payload?.nodeIds || [], payload?.name || "Novo Grupo")
         toast(`📁 GRUPO CRIADO`, "blue")
         emitState(true)
@@ -1604,11 +1608,27 @@ export async function mountMaquinarioStage({
         break
       }
       case "ltPromoteToMaster": {
-        const hit = dk.layerTree.tree.find(n => n.id === payload?.id)
+        function findRec(list, id) {
+          for (const n of list || []) {
+            if (n.id === id) return n
+            if (n.kind === "group" && Array.isArray(n.children)) {
+              const h = findRec(n.children, id)
+              if (h) return h
+            }
+          }
+          return null
+        }
+        function stripIds(node) {
+          const c = deepClone(node)
+          delete c.id
+          if (c.kind === "group" && Array.isArray(c.children)) {
+            c.children = c.children.map(stripIds)
+          }
+          return c
+        }
+        const hit = findRec(dk.layerTree.tree, payload?.id)
         if (hit) {
-          const copy = deepClone(hit)
-          delete copy.id
-          stage.masterLayerTree.addNode(copy)
+          stage.masterLayerTree.addNode(stripIds(hit))
           toast(`★ CAMADA PROMOVIDA PARA MASTER: ${hit.name}`, "purple")
           emitState(true)
         }
@@ -2181,14 +2201,20 @@ export {
   HYDRA_MODULATE_MODES,
   normalizeLayerNode,
   normalizeLayerTree,
+  dedupeTreeIds,
+  hasActiveColorGrading,
   migrateLegacySceneToLayerTree,
   findNodeById,
   updateNodeInTree,
   removeNodeFromTree,
   insertNodeInTree,
   moveNodeInTree,
+  moveNodeRelative,
+  moveNodeByDelta,
   wrapNodesInGroup,
   ungroupNode,
   countGenerativeNodes,
   hasAnySoloInTree,
+  subtreeHasActiveSolo,
+  groupHasVisibleRenderableContent,
 } from "./core/layer-tree-schema.js"

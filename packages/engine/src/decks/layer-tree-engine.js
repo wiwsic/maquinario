@@ -29,11 +29,15 @@ import {
   removeNodeFromTree,
   insertNodeInTree,
   moveNodeInTree,
+  moveNodeRelative,
+  moveNodeByDelta,
   wrapNodesInGroup,
   ungroupNode,
   collectAllNodes,
   countGenerativeNodes,
   hasAnySoloInTree,
+  subtreeHasActiveSolo,
+  groupHasVisibleRenderableContent,
 } from "../core/layer-tree-schema.js"
 import { compileP5SketchSource } from "../sources/p5-adapter.js"
 import { compileThreeSketchSource } from "../sources/three-adapter.js"
@@ -91,6 +95,9 @@ export function createLayerTreeEngine({
       uKeyThresh:   { value: 0.18 },
       uOffsetScale: { value: new THREE.Vector4(0, 0, 1, 0) },
       uFlip:        { value: new THREE.Vector2(0, 0) },
+      uColorGrade1: { value: new THREE.Vector4(1, 1, 1, 0) },
+      uColorGrade2: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uTintColor:   { value: new THREE.Vector3(0.87, 0.69, 0.42) },
     },
     depthTest: false,
     depthWrite: false,
@@ -160,6 +167,7 @@ export function createLayerTreeEngine({
   // ─── Isolated Generative Runtime Pool (Unlimited per Deck!) ───────────────
   function disposeGenRuntime(rt) {
     if (!rt) return
+    rt.disposed = true
     try {
       if (rt.physarum) rt.physarum.dispose()
       if (rt.threeState && typeof rt.threeState.dispose === "function") rt.threeState.dispose()
@@ -245,6 +253,7 @@ export function createLayerTreeEngine({
         if (!window.HYDRA_SCRIPTS && typeof loadScriptOnce === "function") {
           await loadScriptOnce("/presets/hydra/scripts.js").catch(() => {})
         }
+        if (rt.disposed || genRuntimes.get(node.id) !== rt) return
         if (typeof window.Hydra !== "function") throw new Error("Hydra não carregado")
 
         let codeStr = src.code || ""
@@ -252,6 +261,7 @@ export function createLayerTreeEngine({
           const url = /^https?:\/\/|^\//.test(src.scriptPath) ? src.scriptPath : `/presets/${src.scriptPath.replace(/^\/+/, "")}`
           const r = await fetch(url, { cache: "no-store" })
           if (r.ok) codeStr = await r.text()
+          if (rt.disposed || genRuntimes.get(node.id) !== rt) return
         }
         const hydraMap = (typeof window !== "undefined" && (window.HYDRA_SCRIPTS || window.VJ_HYDRA_SCRIPTS)) || {}
         if (!codeStr && src.sketch && hydraMap[src.sketch]) {
@@ -347,6 +357,7 @@ export function createLayerTreeEngine({
         if (!window.P5_SKETCHES && typeof loadScriptOnce === "function") {
           await loadScriptOnce("/presets/p5/scripts.js").catch(() => {})
         }
+        if (rt.disposed || genRuntimes.get(node.id) !== rt) return
         const p5Map = (typeof window !== "undefined" && (window.P5_SKETCHES || window.VJ_P5_SCRIPTS)) || {}
         let sketchOrCode = src.code || (src.sketch && p5Map[src.sketch]) || (src.sourceName && p5Map[src.sourceName]) || null
         if (sketchOrCode && typeof sketchOrCode === "object" && typeof sketchOrCode.create === "function") {
@@ -400,6 +411,7 @@ export function createLayerTreeEngine({
         if (typeof window !== "undefined" && !window.THREE_SKETCHES && typeof loadScriptOnce === "function") {
           await loadScriptOnce("/presets/three/scripts.js").catch(() => {})
         }
+        if (rt.disposed || genRuntimes.get(node.id) !== rt) return
         const threeMap = (typeof window !== "undefined" && (window.THREE_SKETCHES || window.VJ_THREE_SCRIPTS)) || {}
         const rawDef = src.code || (src.sketch && threeMap[src.sketch]) || (src.sourceName && threeMap[src.sourceName]) || null
         let createFn = typeof rawDef === "function" ? rawDef : (rawDef && typeof rawDef.create === "function" ? rawDef.create : null)
@@ -544,10 +556,31 @@ export function createLayerTreeEngine({
     return { ...node, scale: effScale, rotation: effRot, mlP1, mlP2, mlP3 }
   }
 
+  function parseHexRgb(hexStr) {
+    const h = String(hexStr || "#dfb06a").replace("#", "")
+    if (!/^[0-9a-fA-F]{6}$/.test(h)) return [0.875, 0.69, 0.416]
+    return [
+      parseInt(h.slice(0, 2), 16) / 255,
+      parseInt(h.slice(2, 4), 16) / 255,
+      parseInt(h.slice(4, 6), 16) / 255,
+    ]
+  }
+
   function compositeOnto(baseTex, layerTex, node, w, h, dstRT, applyUvTransform = true) {
     const bus = getNodeBus(node.id)
     const effOpacity = bus.getModulatedValue(`lt:${node.id}:opacity`, node.opacity, 0, 1)
     const effModAmt = bus.getModulatedValue(`lt:${node.id}:modAmt`, node.modulateAmt, 0, 2)
+    // Per-layer / per-group GPU Color Grading (Click-to-Modulate enabled!)
+    const effBright = bus.getModulatedValue(`lt:${node.id}:brightness`, node.brightness ?? 1, 0, 2.5)
+    const effContr  = bus.getModulatedValue(`lt:${node.id}:contrast`,   node.contrast ?? 1,   0, 3.0)
+    const effSat    = bus.getModulatedValue(`lt:${node.id}:saturation`, node.saturation ?? 1, 0, 3.0)
+    const effHueDeg = bus.getModulatedValue(`lt:${node.id}:hue`,        node.hue ?? 0,        -180, 180)
+    const effBlur   = bus.getModulatedValue(`lt:${node.id}:blur`,       node.blur ?? 0,       0, 20)
+    const effSepia  = bus.getModulatedValue(`lt:${node.id}:sepia`,      node.sepia ?? 0,      0, 1)
+    const effInvert = bus.getModulatedValue(`lt:${node.id}:invert`,     node.invert ?? 0,     0, 1)
+    const effTint   = bus.getModulatedValue(`lt:${node.id}:tintAmt`,    node.tintAmt ?? 0,    0, 1)
+    const [tr, tg, tb] = parseHexRgb(node.tintColor)
+
     compMat.uniforms.uBase.value = baseTex || blackTex
     compMat.uniforms.uLayer.value = layerTex
     compMat.uniforms.uTexel.value.set(1 / Math.max(1, w), 1 / Math.max(1, h))
@@ -557,6 +590,9 @@ export function createLayerTreeEngine({
     compMat.uniforms.uModAmt.value = effModAmt
     compMat.uniforms.uModOnly.value = node.modulateOnly ? 1.0 : 0.0
     compMat.uniforms.uKeyThresh.value = node.keyThreshold
+    compMat.uniforms.uColorGrade1.value.set(effBright, effContr, effSat, (effHueDeg * Math.PI) / 180)
+    compMat.uniforms.uColorGrade2.value.set(effSepia, effInvert, effBlur, effTint)
+    compMat.uniforms.uTintColor.value.set(tr, tg, tb)
     if (applyUvTransform) {
       const effScale = bus.getModulatedValue(`lt:${node.id}:scale`, node.scale || 1.0, 0.05, 5.0)
       const effRot = bus.getModulatedValue(`lt:${node.id}:rotation`, node.rotation || 0, -180, 180)
@@ -579,9 +615,9 @@ export function createLayerTreeEngine({
   /**
    * Compõe recursivamente uma lista de nós (Camadas e Grupos) num RenderTarget.
    * Qualquer camada ou grupo oculto (visible=false ou opacity=0 ou silenciado por solo)
-   * é pulado 100% (0% custo de GPU!).
+   * é pulado 100% (0% custo de GPU!), e vídeos ocultos são pausados automaticamente.
    */
-  function renderNodeList(nodes, w, h, dtMs, timeSec, dstRT, initialBaseTex = null, soloMode = false) {
+  function renderNodeList(nodes, w, h, dtMs, timeSec, dstRT, initialBaseTex = null, soloMode = false, isGroupPass = false) {
     const prevClearCol = new THREE.Color()
     renderer.getClearColor(prevClearCol)
     const prevClearAlpha = renderer.getClearAlpha()
@@ -595,14 +631,27 @@ export function createLayerTreeEngine({
       renderer.render(copyScene, fsCam)
     } else {
       renderer.setRenderTarget(accRT)
-      renderer.setClearColor(0x000000, 0)
+      // Root deck starts opaque black (a=1) so bottom-layer opacity blends cleanly to black;
+      // Groups start transparent (a=0) so PNG/GIF/Text/ML preserve alpha over lower layers!
+      renderer.setClearColor(0x000000, isGroupPass ? 0 : 1)
       renderer.clear()
     }
 
     for (const node of nodes || []) {
       // Auto-pause (0% GPU) when hidden or zero opacity
-      if (node.visible === false || node.opacity <= 0.001) continue
-      if (soloMode && node.kind !== "group" && !node.solo) continue
+      if (node.visible === false || (node.opacity ?? 1) <= 0.001) {
+        if (node.kind === "video" && mediaCompositor?.pauseNodeRuntime) mediaCompositor.pauseNodeRuntime(node.id)
+        continue
+      }
+      if (soloMode && node.kind !== "group" && !node.solo) {
+        if (node.kind === "video" && mediaCompositor?.pauseNodeRuntime) mediaCompositor.pauseNodeRuntime(node.id)
+        continue
+      }
+      if (node.kind === "group") {
+        // Skip empty, all-hidden, or non-solo groups completely (zero ghost FBO or Group Post-FX bleed!)
+        if (soloMode && !node.solo && !subtreeHasActiveSolo(node)) continue
+        if (!groupHasVisibleRenderableContent(node, soloMode)) continue
+      }
 
       let layerTex = null
       let tempSrcRT = null
@@ -610,10 +659,9 @@ export function createLayerTreeEngine({
       let applyUvXform = true
 
       if (node.kind === "group") {
-        // Check if group has any visible children (respecting solo)
         const grpSolo = soloMode && !node.solo
         const grpRT = fboPool.acquire(w, h, { depthBuffer: false })
-        renderNodeList(node.children || [], w, h, dtMs, timeSec, grpRT, null, grpSolo)
+        renderNodeList(node.children || [], w, h, dtMs, timeSec, grpRT, null, grpSolo, true)
         layerTex = grpRT.texture
         tempSrcRT = grpRT
       } else if (isGenerativeKind(node.kind)) {
@@ -621,10 +669,21 @@ export function createLayerTreeEngine({
         layerTex = res.tex
         tempSrcRT = res.acquiredRT
       } else if (mediaCompositor && typeof mediaCompositor.renderLayerToTexture === "function") {
-        // Media/Camera/Text already bakes 2D transform + VisionML onto its canvas texture
+        // Media/Camera/Text bakes 2D transform + VisionML onto its canvas texture,
+        // while Color Grading (brightness/contrast/saturation/hue/blur/sepia/invert/tint)
+        // runs 100% on GPU in compositeOnto() — zero CPU ctx.filter overhead and zero double-filter!
         knownMediaIds.add(node.id)
         const liveNode = resolveMediaNodeForFrame(node)
-        layerTex = mediaCompositor.renderLayerToTexture(liveNode, w, h, dtMs)
+        layerTex = mediaCompositor.renderLayerToTexture({
+          ...liveNode,
+          brightness: 1,
+          contrast: 1,
+          saturation: 1,
+          hue: 0,
+          blur: 0,
+          sepia: 0,
+          invert: 0,
+        }, w, h, dtMs)
         applyUvXform = false
       }
 
@@ -649,7 +708,7 @@ export function createLayerTreeEngine({
     // Copy final accumulated result into dstRT
     copyMat.uniforms.uSrc.value = accRT.texture
     renderer.setRenderTarget(dstRT)
-    renderer.setClearColor(0x000000, initialBaseTex ? 1 : 0)
+    renderer.setClearColor(0x000000, isGroupPass ? 0 : 1)
     renderer.clear()
     renderer.render(copyScene, fsCam)
 
@@ -735,6 +794,14 @@ export function createLayerTreeEngine({
 
   function moveNode(id, targetParentId = null, targetIndex = null) {
     return moveNodeInTree(tree, id, targetParentId, targetIndex)
+  }
+
+  function moveRelative(id, anchorId, position = "before") {
+    return moveNodeRelative(tree, id, anchorId, position)
+  }
+
+  function moveByDelta(id, delta = 0) {
+    return moveNodeByDelta(tree, id, delta)
   }
 
   function wrapInGroup(nodeIds, name = "Novo Grupo") {
@@ -957,6 +1024,8 @@ export function createLayerTreeEngine({
     removeNode,
     duplicateNode,
     moveNode,
+    moveRelative,
+    moveByDelta,
     wrapInGroup,
     ungroup,
     setNodeSourceParam,

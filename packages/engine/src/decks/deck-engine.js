@@ -653,8 +653,10 @@ export function createDeckEngine({
         }
       }
     }
-    if (Array.isArray(layerList)) {
+    if (Array.isArray(layerList) && (!Array.isArray(treeNodes) || treeNodes.length === 0)) {
       layers.setSceneLayers(layerList)
+    } else if (Array.isArray(treeNodes) && treeNodes.length > 0) {
+      layers.setSceneLayers([])
     }
     const nextTree = Array.isArray(treeNodes) ? treeNodes : (Array.isArray(render?.layerTree) ? render.layerTree : null)
     if (nextTree && nextTree.length > 0) {
@@ -738,35 +740,12 @@ export function createDeckEngine({
     signalBus.tick(dtMs)
     layers.advanceClock(dtMs)
 
-    // Layer-First Tree Mode (Maquinário v1.0): when layerTree has nodes,
-    // the entire scene is composed from the unified multi-source Layer Tree!
-    if (layerTree.tree.length > 0) {
-      let curTex = layerTree.render(width, height, dtMs, timeSec, sourceRT, null)
-      curTex = postFx.renderStack(curTex, postFxRT, renderer, width, height, dtMs, signalBus)
-      blitMat.uniforms.uSrc.value = curTex
-      renderer.setRenderTarget(outputRT)
-      renderer.render(blitScene, fsCam)
-      return outputRT.texture
-    }
-
-    // Legacy v1 single-engine pipeline (100% preserved!)
-    // 1. Base visual source -> sourceRT (16-bit)
-    let curTex = renderSource(dtMs, timeSec)
-
-    // 2. Scene Pré-FX GPU layers
-    const hasSceneLayers = layers.sceneLayers.some(l => l.visible && l.opacity > 0.001)
-    if (hasSceneLayers) {
-      curTex = layers.composeStage(curTex, "pre", width, height, dtMs, false)
-    }
-
-    // 3. Scene Post-FX Stack (16-bit ping-pong) -> postFxRT
+    // 100% Unified Layer-First Pipeline (Maquinário v1.1+):
+    // EVERY scene renders through layerTree. When layerTree is emptied (0 layers)
+    // or all layers are hidden, it outputs clean black — NEVER resurrecting a ghost
+    // legacy engine or hidden legacy media layer!
+    let curTex = layerTree.render(width, height, dtMs, timeSec, sourceRT, null)
     curTex = postFx.renderStack(curTex, postFxRT, renderer, width, height, dtMs, signalBus)
-
-    // 4. Scene Pós-FX GPU layers -> outputRT
-    if (hasSceneLayers) {
-      curTex = layers.composeStage(curTex, "post", width, height, dtMs, false)
-    }
-
     blitMat.uniforms.uSrc.value = curTex
     renderer.setRenderTarget(outputRT)
     renderer.render(blitScene, fsCam)

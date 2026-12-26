@@ -28,9 +28,23 @@
   let tree = $derived<any[]>(ltSnap?.tree || []);
   let selectedId = $derived<string>(ltSnap?.selectedNodeId || 'root');
   let telemetry = $derived(ltSnap?.telemetry || { totalNodes: 0, generativeTotal: 0, generativeActive: 0, fboVramMb: 0 });
-  let isLegacySceneMode = $derived(scope === 'scene' && tree.length === 0);
-  let legacySceneLayers = $derived<any[]>(scope === 'scene' ? (activeDeck?.layers?.sceneLayers || activeDeck?.layers?.scene || []) : []);
-  let legacyGlobalLayers = $derived<any[]>(scope === 'master' ? (st?.master?.layers?.globalLayers || st?.master?.layers?.global || []) : []);
+  let isLegacySceneMode = $derived(false);
+  let legacySceneLayers = $derived<any[]>([]);
+  let legacyGlobalLayers = $derived<any[]>([]);
+
+  function hasColorGrade(n: any): boolean {
+    if (!n) return false;
+    return (
+      Math.abs((Number(n.brightness) || 1) - 1) > 0.01 ||
+      Math.abs((Number(n.contrast) || 1) - 1) > 0.01 ||
+      Math.abs((Number(n.saturation) || 1) - 1) > 0.01 ||
+      Math.abs(Number(n.hue) || 0) > 0.5 ||
+      (Number(n.blur) || 0) > 0.05 ||
+      (Number(n.sepia) || 0) > 0.01 ||
+      (Number(n.invert) || 0) > 0.01 ||
+      (Number(n.tintAmt) || 0) > 0.01
+    );
+  }
 
   // Local UI state
   let addOpen = $state(false);
@@ -225,11 +239,20 @@
     }
   }
 
+  // Prune stale checkedIds whenever nodes are deleted/changed
+  $effect(() => {
+    const alive = new Set(flatRows.map((r) => r.node.id));
+    if (checkedIds.some((id) => !alive.has(id))) {
+      checkedIds = checkedIds.filter((id) => alive.has(id));
+    }
+  });
+
   function moveRow(row: FlatRow, visualDelta: -1 | 1) {
     // Visual UP (-1) means HIGHER index in compositing array (+1)!
-    const nextIdx = row.indexInParent - visualDelta;
+    const delta = -visualDelta;
+    const nextIdx = row.indexInParent + delta;
     if (nextIdx < 0 || nextIdx >= row.siblingsCount) return;
-    send('ltMoveNode', { scope, id: row.node.id, targetParentId: row.parentId, targetIndex: nextIdx });
+    send('ltMoveNode', { scope, id: row.node.id, delta });
   }
 
   function startRename(node: any, ev: MouseEvent) {
@@ -275,13 +298,11 @@
       dragNodeId = null; dropTargetId = null; dropMode = null;
       return;
     }
-    if (dropMode === 'inside' && row.node.kind === 'group') {
-      send('ltMoveNode', { scope, id: dragNodeId, targetParentId: row.node.id, targetIndex: (row.node.children || []).length });
-    } else {
-      // Visual "before" (above) = higher array index; visual "after" (below) = lower array index
-      const targetIdx = dropMode === 'before' ? row.indexInParent + 1 : row.indexInParent;
-      send('ltMoveNode', { scope, id: dragNodeId, targetParentId: row.parentId, targetIndex: targetIdx });
-    }
+    const pos = dropMode === 'inside' && row.node.kind === 'group'
+      ? 'inside'
+      : (dropMode === 'after' ? 'after' : 'before');
+    // Anchor-based move (removes dragged node first, then resolves anchor's real index -> zero off-by-one!)
+    send('ltMoveNode', { scope, id: dragNodeId, anchorId: row.node.id, position: pos });
     dragNodeId = null;
     dropTargetId = null;
     dropMode = null;
@@ -566,6 +587,9 @@
               {/if}
               {#if fxCount > 0}
                 <span class="lt-badge fx">FX·{fxCount}</span>
+              {/if}
+              {#if hasColorGrade(n)}
+                <span class="lt-badge fx">◐ COR</span>
               {/if}
               {#if n.mlEffect && n.mlEffect !== 'none'}
                 <span class="lt-badge ml">🧠 ML</span>

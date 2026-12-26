@@ -1,6 +1,6 @@
 {
   "name": "maquinario",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Maquinário v1.0 — Estação Visual Modular Layer-First open-source (Dual-Engine A/B · 16-bit HDR GPU · Camadas & Grupos Multi-Fonte · Hydra · p5.js · Three.js · Physarum · 43 Post-FX · Spout2 DX11 · Electron + Rust)",
   "private": true,
   "type": "module",
@@ -20,6 +20,7 @@
     "dev:web": "node apps/web/server.mjs",
     "dev:desktop": "npm --workspace=@maquinario/desktop run dev",
     "test": "node tests/run-all.mjs",
+    "test:layers": "node tests/e2e-layers-stress.mjs",
     "test:e2e": "node tests/e2e-dual-deck.mjs",
     "test:deep-ab": "node tests/e2e-deck-ab-deep.mjs",
     "test:audit": "node tests/e2e-full-audit.mjs",

@@ -167,6 +167,13 @@ export function createDualStage({
     keyPrefix: "mlt",
   })
 
+  // Auto-migrate any legacy localStorage globalLayers directly into masterLayerTree
+  // so old hidden global layers can NEVER ghost-render outside the LayerTree UI!
+  if (masterLayers.globalEnabled && Array.isArray(masterLayers.globalLayers) && masterLayers.globalLayers.length > 0) {
+    masterLayerTree.setTree(masterLayers.globalLayers)
+    masterLayers.setGlobalLayers([], false)
+  }
+
   let mixedRT = createPipelineRenderTarget(pgmWidth, pgmHeight, { halfFloat })
   let masterTreeRT = createPipelineRenderTarget(pgmWidth, pgmHeight, { halfFloat })
   let masterFxRT = createPipelineRenderTarget(pgmWidth, pgmHeight, { halfFloat })

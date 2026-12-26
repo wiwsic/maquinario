@@ -70,12 +70,52 @@
   let isLegacyBase = $derived(scope === 'scene' && tree.length === 0 && selectedId === '__legacy_base__');
 
   // Sub-tabs state
-  let subTab = $state<'controls' | 'blend' | 'fx' | 'ml' | 'code'>('controls');
+  let subTab = $state<'controls' | 'blend' | 'color' | 'fx' | 'ml' | 'code'>('controls');
   let fxCategory = $state('all');
   let fxAppendMode = $state(false);
   let palCategory = $state('all');
   let liveCodeDraft = $state('');
   let lastCodeKey = '';
+
+  const LAYER_COLOR_PRESETS = [
+    { id: 'orig',  label: 'Original',    patch: { brightness: 1, contrast: 1, saturation: 1, hue: 0, blur: 0, sepia: 0, invert: 0, tintAmt: 0 } },
+    { id: 'bw',    label: 'P&B',         patch: { brightness: 1, contrast: 1.35, saturation: 0, hue: 0, blur: 0, sepia: 0, invert: 0, tintAmt: 0 } },
+    { id: 'hi',    label: 'Alto Contr.', patch: { brightness: 1.05, contrast: 1.9, saturation: 1.25, hue: 0, blur: 0, sepia: 0, invert: 0, tintAmt: 0 } },
+    { id: 'neg',   label: 'Negativo',    patch: { brightness: 1, contrast: 1.15, saturation: 0.3, hue: 0, blur: 0, sepia: 0, invert: 1, tintAmt: 0 } },
+    { id: 'sepia', label: 'Sépia',       patch: { brightness: 0.96, contrast: 1.15, saturation: 0.8, hue: 0, blur: 0, sepia: 0.88, invert: 0, tintAmt: 0 } },
+    { id: 'dream', label: 'Suave',       patch: { brightness: 1.1, contrast: 0.9, saturation: 0.78, hue: 0, blur: 3.5, sepia: 0.12, invert: 0, tintAmt: 0 } },
+    { id: 'amber', label: 'Âmbar Tint',  patch: { brightness: 1.04, contrast: 1.25, saturation: 0.2, hue: 0, blur: 0, sepia: 0, invert: 0, tintColor: '#dfb06a', tintAmt: 0.8 } },
+  ];
+
+  const TINT_SWATCHES = [
+    { label: 'Ouro',    hex: '#dfb06a' },
+    { label: 'Carmim',  hex: '#d9624c' },
+    { label: 'Cobalto', hex: '#789cf5' },
+    { label: 'Violeta', hex: '#b08af7' },
+    { label: 'Ciano',   hex: '#4dc9e6' },
+    { label: 'Papel',   hex: '#ede7dc' },
+  ];
+
+  const LAYER_FIT_OPTIONS = [
+    { id: 'cover',   label: 'Preencher (Cover)' },
+    { id: 'contain', label: 'Inteiro (Contain)' },
+    { id: 'stretch', label: 'Esticar (Stretch)' },
+  ];
+
+  let nodeHasColorGrade = $derived.by(() => {
+    const n = selectedNode;
+    if (!n) return false;
+    return (
+      Math.abs((Number(n.brightness) || 1) - 1) > 0.01 ||
+      Math.abs((Number(n.contrast) || 1) - 1) > 0.01 ||
+      Math.abs((Number(n.saturation) || 1) - 1) > 0.01 ||
+      Math.abs(Number(n.hue) || 0) > 0.5 ||
+      (Number(n.blur) || 0) > 0.05 ||
+      (Number(n.sepia) || 0) > 0.01 ||
+      (Number(n.invert) || 0) > 0.01 ||
+      (Number(n.tintAmt) || 0) > 0.01
+    );
+  });
 
   // Auto-select sensible sub-tab when switching node types
   let lastSelId = '';
@@ -516,6 +556,126 @@
   {/if}
 {/snippet}
 
+{#snippet renderColorGrading()}
+  {#if selectedNode}
+    {@const nodeMods = selectedInfo?.paramMods || {}}
+    {@const brKey = `lt:${selectedNode.id}:brightness`}
+    {@const coKey = `lt:${selectedNode.id}:contrast`}
+    {@const saKey = `lt:${selectedNode.id}:saturation`}
+    {@const huKey = `lt:${selectedNode.id}:hue`}
+    {@const blKey = `lt:${selectedNode.id}:blur`}
+    {@const spKey = `lt:${selectedNode.id}:sepia`}
+    {@const ivKey = `lt:${selectedNode.id}:invert`}
+    {@const tiKey = `lt:${selectedNode.id}:tintAmt`}
+    <div class="insp-box">
+      <div class="mq-row" style="justify-content:space-between;">
+        <span class="insp-sec-lbl" style="margin:0; color:var(--gold);">◐ COR &amp; IMAGEM DA CAMADA (100% GPU)</span>
+        <button
+          type="button"
+          class="mq-btn mini"
+          onclick={() => patchNode({ brightness: 1, contrast: 1, saturation: 1, hue: 0, blur: 0, sepia: 0, invert: 0, tintAmt: 0 })}
+        >↺ Resetar</button>
+      </div>
+      <div class="mq-row" style="gap:3px; flex-wrap:wrap;">
+        {#each LAYER_COLOR_PRESETS as fp (fp.id)}
+          <button
+            type="button"
+            class="mq-btn mini"
+            onclick={() => patchNode(fp.patch)}
+          >{fp.label}</button>
+        {/each}
+      </div>
+
+      <div class="st-muted" style="font-size:10px;">Clique no nome para modular com Som / BPM / LFO / ML · Duplo clique no slider reseta</div>
+
+      <div class="mq-param-row" style="grid-template-columns:88px 1fr 44px;">
+        <button type="button" class="mq-param-lbl {nodeMods[brKey] ? 'is-mod' : ''}" onclick={(e) => onOpenMod?.(e, brKey, `${selectedNode.name} · Brilho`, selectedNode.id, scope, { min: 0, max: 2.5, step: 0.02, value: selectedNode.brightness ?? 1 })}>
+          {nodeMods[brKey] ? '⚡ BRILHO' : 'BRILHO'}
+        </button>
+        <input type="range" class="st-range" min="0" max="2.5" step="0.02" value={selectedNode.brightness ?? 1} oninput={(e) => patchNode({ brightness: Number((e.currentTarget as HTMLInputElement).value) })} ondblclick={() => patchNode({ brightness: 1 })} />
+        <span class="st-mono" style="text-align:right;">{Math.round((selectedNode.brightness ?? 1) * 100)}%</span>
+      </div>
+
+      <div class="mq-param-row" style="grid-template-columns:88px 1fr 44px;">
+        <button type="button" class="mq-param-lbl {nodeMods[coKey] ? 'is-mod' : ''}" onclick={(e) => onOpenMod?.(e, coKey, `${selectedNode.name} · Contraste`, selectedNode.id, scope, { min: 0, max: 3, step: 0.02, value: selectedNode.contrast ?? 1 })}>
+          {nodeMods[coKey] ? '⚡ CONTRASTE' : 'CONTRASTE'}
+        </button>
+        <input type="range" class="st-range" min="0" max="3" step="0.02" value={selectedNode.contrast ?? 1} oninput={(e) => patchNode({ contrast: Number((e.currentTarget as HTMLInputElement).value) })} ondblclick={() => patchNode({ contrast: 1 })} />
+        <span class="st-mono" style="text-align:right;">{Math.round((selectedNode.contrast ?? 1) * 100)}%</span>
+      </div>
+
+      <div class="mq-param-row" style="grid-template-columns:88px 1fr 44px;">
+        <button type="button" class="mq-param-lbl {nodeMods[saKey] ? 'is-mod' : ''}" onclick={(e) => onOpenMod?.(e, saKey, `${selectedNode.name} · Saturação`, selectedNode.id, scope, { min: 0, max: 3, step: 0.02, value: selectedNode.saturation ?? 1 })}>
+          {nodeMods[saKey] ? '⚡ SATURAÇÃO' : 'SATURAÇÃO'}
+        </button>
+        <input type="range" class="st-range" min="0" max="3" step="0.02" value={selectedNode.saturation ?? 1} oninput={(e) => patchNode({ saturation: Number((e.currentTarget as HTMLInputElement).value) })} ondblclick={() => patchNode({ saturation: 1 })} />
+        <span class="st-mono" style="text-align:right;">{Math.round((selectedNode.saturation ?? 1) * 100)}%</span>
+      </div>
+
+      <div class="mq-param-row" style="grid-template-columns:88px 1fr 44px;">
+        <button type="button" class="mq-param-lbl {nodeMods[huKey] ? 'is-mod' : ''}" onclick={(e) => onOpenMod?.(e, huKey, `${selectedNode.name} · Matiz (Hue)`, selectedNode.id, scope, { min: -180, max: 180, step: 1, value: selectedNode.hue ?? 0 })}>
+          {nodeMods[huKey] ? '⚡ MATIZ' : 'MATIZ'}
+        </button>
+        <input type="range" class="st-range" min="-180" max="180" step="1" value={selectedNode.hue ?? 0} oninput={(e) => patchNode({ hue: Number((e.currentTarget as HTMLInputElement).value) })} ondblclick={() => patchNode({ hue: 0 })} />
+        <span class="st-mono" style="text-align:right;">{Math.round(selectedNode.hue ?? 0)}°</span>
+      </div>
+
+      <div class="mq-param-row" style="grid-template-columns:88px 1fr 44px;">
+        <button type="button" class="mq-param-lbl {nodeMods[blKey] ? 'is-mod' : ''}" onclick={(e) => onOpenMod?.(e, blKey, `${selectedNode.name} · Blur GPU`, selectedNode.id, scope, { min: 0, max: 20, step: 0.2, value: selectedNode.blur ?? 0 })}>
+          {nodeMods[blKey] ? '⚡ BLUR' : 'BLUR'}
+        </button>
+        <input type="range" class="st-range" min="0" max="20" step="0.2" value={selectedNode.blur ?? 0} oninput={(e) => patchNode({ blur: Number((e.currentTarget as HTMLInputElement).value) })} ondblclick={() => patchNode({ blur: 0 })} />
+        <span class="st-mono" style="text-align:right;">{Number(selectedNode.blur ?? 0).toFixed(1)}px</span>
+      </div>
+
+      <div class="mq-param-row" style="grid-template-columns:88px 1fr 44px;">
+        <button type="button" class="mq-param-lbl {nodeMods[spKey] ? 'is-mod' : ''}" onclick={(e) => onOpenMod?.(e, spKey, `${selectedNode.name} · Sépia`, selectedNode.id, scope, { min: 0, max: 1, step: 0.02, value: selectedNode.sepia ?? 0 })}>
+          {nodeMods[spKey] ? '⚡ SÉPIA' : 'SÉPIA'}
+        </button>
+        <input type="range" class="st-range" min="0" max="1" step="0.02" value={selectedNode.sepia ?? 0} oninput={(e) => patchNode({ sepia: Number((e.currentTarget as HTMLInputElement).value) })} ondblclick={() => patchNode({ sepia: 0 })} />
+        <span class="st-mono" style="text-align:right;">{Math.round((selectedNode.sepia ?? 0) * 100)}%</span>
+      </div>
+
+      <div class="mq-param-row" style="grid-template-columns:88px 1fr 44px;">
+        <button type="button" class="mq-param-lbl {nodeMods[ivKey] ? 'is-mod' : ''}" onclick={(e) => onOpenMod?.(e, ivKey, `${selectedNode.name} · Inverter`, selectedNode.id, scope, { min: 0, max: 1, step: 0.02, value: selectedNode.invert ?? 0 })}>
+          {nodeMods[ivKey] ? '⚡ INVERTER' : 'INVERTER'}
+        </button>
+        <input type="range" class="st-range" min="0" max="1" step="0.02" value={selectedNode.invert ?? 0} oninput={(e) => patchNode({ invert: Number((e.currentTarget as HTMLInputElement).value) })} ondblclick={() => patchNode({ invert: 0 })} />
+        <span class="st-mono" style="text-align:right;">{Math.round((selectedNode.invert ?? 0) * 100)}%</span>
+      </div>
+    </div>
+
+    <div class="insp-box">
+      <div class="mq-row" style="justify-content:space-between;">
+        <span class="insp-sec-lbl" style="margin:0;">TINGIR COR (TINT) · ÓTIMO P/ GIFS P&amp;B E SILHUETAS</span>
+        <label class="mq-color-chip" style="padding:2px 6px;">
+          <input type="color" value={selectedNode.tintColor || '#dfb06a'} oninput={(e) => patchNode({ tintColor: (e.currentTarget as HTMLInputElement).value, tintAmt: (selectedNode.tintAmt ?? 0) > 0.01 ? selectedNode.tintAmt : 0.75 })} />
+          <span>{selectedNode.tintColor || '#dfb06a'}</span>
+        </label>
+      </div>
+      <div class="mq-row" style="gap:3px; flex-wrap:wrap;">
+        {#each TINT_SWATCHES as sw (sw.hex)}
+          <button
+            type="button"
+            class="mq-btn mini {(selectedNode.tintColor || '').toLowerCase() === sw.hex && (selectedNode.tintAmt ?? 0) > 0.01 ? 'gold-active' : ''}"
+            onclick={() => patchNode({ tintColor: sw.hex, tintAmt: (selectedNode.tintAmt ?? 0) > 0.01 ? selectedNode.tintAmt : 0.75 })}
+          >
+            <i style="display:inline-block; width:7px; height:7px; border-radius:50%; background:{sw.hex}; margin-right:3px; vertical-align:middle;"></i>
+            {sw.label}
+          </button>
+        {/each}
+      </div>
+      <div class="mq-param-row" style="grid-template-columns:88px 1fr 44px;">
+        <button type="button" class="mq-param-lbl {nodeMods[tiKey] ? 'is-mod' : ''}" onclick={(e) => onOpenMod?.(e, tiKey, `${selectedNode.name} · Tint`, selectedNode.id, scope, { min: 0, max: 1, step: 0.02, value: selectedNode.tintAmt ?? 0 })}>
+          {nodeMods[tiKey] ? '⚡ FORÇA TINT' : 'FORÇA TINT'}
+        </button>
+        <input type="range" class="st-range" min="0" max="1" step="0.02" value={selectedNode.tintAmt ?? 0} oninput={(e) => patchNode({ tintAmt: Number((e.currentTarget as HTMLInputElement).value) })} ondblclick={() => patchNode({ tintAmt: 0 })} />
+        <span class="st-mono" style="text-align:right;">{Math.round((selectedNode.tintAmt ?? 0) * 100)}%</span>
+      </div>
+    </div>
+  {/if}
+{/snippet}
+
 <div class="insp-wrap">
   {#if selectedNode}
     <!-- ═══ SELECTED NODE HEADER + CONTEXTUAL SUB-TABS ═════════════════════ -->
@@ -533,13 +693,16 @@
       {#if isGenerative}
         <button type="button" class="insp-tab {subTab === 'controls' ? 'active' : ''}" onclick={() => (subTab = 'controls')}>🎛 Controles</button>
         <button type="button" class="insp-tab {subTab === 'blend' ? 'active' : ''}" onclick={() => (subTab = 'blend')}>◈ Blend &amp; Mod</button>
+        <button type="button" class="insp-tab {subTab === 'color' ? 'active' : ''}" onclick={() => (subTab = 'color')}>◐ Cor{nodeHasColorGrade ? ' ●' : ''}</button>
         <button type="button" class="insp-tab {subTab === 'fx' ? 'active' : ''}" onclick={() => (subTab = 'fx')}>✦ Post-FX</button>
         <button type="button" class="insp-tab {subTab === 'code' ? 'active' : ''}" onclick={() => (subTab = 'code')}>&lt;&gt; Código</button>
       {:else if isGroup}
-        <button type="button" class="insp-tab {subTab === 'blend' ? 'active' : ''}" onclick={() => (subTab = 'blend')}>◈ Blend &amp; Modulate</button>
-        <button type="button" class="insp-tab {subTab === 'fx' ? 'active' : ''}" onclick={() => (subTab = 'fx')}>✦ Post-FX do Grupo</button>
+        <button type="button" class="insp-tab {subTab === 'blend' ? 'active' : ''}" onclick={() => (subTab = 'blend')}>◈ Blend &amp; Mod</button>
+        <button type="button" class="insp-tab {subTab === 'color' ? 'active' : ''}" onclick={() => (subTab = 'color')}>◐ Cor{nodeHasColorGrade ? ' ●' : ''}</button>
+        <button type="button" class="insp-tab {subTab === 'fx' ? 'active' : ''}" onclick={() => (subTab = 'fx')}>✦ Post-FX Grupo</button>
       {:else if isMediaNode}
         <button type="button" class="insp-tab {subTab === 'blend' ? 'active' : ''}" onclick={() => (subTab = 'blend')}>◈ Fonte &amp; Blend</button>
+        <button type="button" class="insp-tab {subTab === 'color' ? 'active' : ''}" onclick={() => (subTab = 'color')}>◐ Cor{nodeHasColorGrade ? ' ●' : ''}</button>
         <button type="button" class="insp-tab {subTab === 'fx' ? 'active' : ''}" onclick={() => (subTab = 'fx')}>✦ Post-FX</button>
         <button type="button" class="insp-tab {subTab === 'ml' ? 'active' : ''}" onclick={() => (subTab = 'ml')}>🧠 ML (18)</button>
       {/if}
@@ -677,7 +840,27 @@
           </div>
         {/if}
 
+        {#if ['video', 'gif', 'image', 'camera'].includes(selectedNode.kind)}
+          <div class="insp-box">
+            <div class="mq-row" style="justify-content:space-between; gap:4px;">
+              <span class="insp-sec-lbl" style="margin:0;">ENQUADRAMENTO (FIT)</span>
+              <div class="mq-row" style="gap:3px;">
+                {#each LAYER_FIT_OPTIONS as fOpt (fOpt.id)}
+                  <button
+                    type="button"
+                    class="mq-btn mini {(selectedNode.fit || (selectedNode.kind === 'gif' ? 'contain' : 'cover')) === fOpt.id ? 'gold-active' : ''}"
+                    onclick={() => patchNode({ fit: fOpt.id })}
+                  >{fOpt.label.split(' ')[0]}</button>
+                {/each}
+              </div>
+            </div>
+          </div>
+        {/if}
+
         {@render renderBlendAndModulate()}
+
+      {:else if subTab === 'color'}
+        {@render renderColorGrading()}
 
       {:else if subTab === 'fx'}
         {@render renderPostFxEditor()}

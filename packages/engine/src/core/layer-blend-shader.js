@@ -36,6 +36,13 @@ uniform float uKeyThresh;
 // Optional 2D layer transform: uOffsetScale = (tx, ty, scale, rotRad), uFlip = (flipX, flipY)
 uniform vec4 uOffsetScale;
 uniform vec2 uFlip;
+// Per-layer GPU Color Grading (works on EVERY layer & group, 0 extra FBOs!):
+//   uColorGrade1 = (brightness, contrast, saturation, hueRad)
+//   uColorGrade2 = (sepia, invert, blurPx, tintAmt)
+//   uTintColor   = rgb tint color (0..1)
+uniform vec4 uColorGrade1;
+uniform vec4 uColorGrade2;
+uniform vec3 uTintColor;
 varying vec2 vUv;
 
 const float PI = 3.14159265359;
@@ -43,6 +50,12 @@ const float TAU = 6.28318530718;
 
 float luma(vec3 c) {
   return dot(c, vec3(0.299, 0.587, 0.114));
+}
+
+vec3 hueShift(vec3 col, float angle) {
+  const vec3 k = vec3(0.57735, 0.57735, 0.57735);
+  float c = cos(angle);
+  return col * c + cross(k, col) * sin(angle) + k * dot(k, col) * (1.0 - c);
 }
 
 vec2 transformLayerUv(vec2 uv) {
@@ -59,18 +72,75 @@ vec2 transformLayerUv(vec2 uv) {
   return p + 0.5;
 }
 
-vec4 sampleLayerSafe(vec2 uv) {
-  vec2 tuv = transformLayerUv(uv);
+vec4 sampleRawTex(vec2 tuv) {
   if (tuv.x < 0.0 || tuv.x > 1.0 || tuv.y < 0.0 || tuv.y > 1.0) {
     return vec4(0.0);
   }
   return texture2D(uLayer, tuv);
 }
 
-vec3 hueShift(vec3 col, float angle) {
-  const vec3 k = vec3(0.57735, 0.57735, 0.57735);
-  float c = cos(angle);
-  return col * c + cross(k, col) * sin(angle) + k * dot(k, col) * (1.0 - c);
+vec3 applyLayerColorGrade(vec3 col) {
+  float br = uColorGrade1.x;
+  float co = uColorGrade1.y;
+  float sa = uColorGrade1.z;
+  float hu = uColorGrade1.w;
+  float sp = uColorGrade2.x;
+  float iv = uColorGrade2.y;
+  float ta = uColorGrade2.w;
+
+  // Fast neutral skip (0 extra GPU ALU when layer has default color settings)
+  float delta = abs(br - 1.0) + abs(co - 1.0) + abs(sa - 1.0) + abs(hu) + sp + iv + ta;
+  if (delta < 0.001) return col;
+
+  vec3 c = col * br;
+  c = (c - 0.5) * co + 0.5;
+  float l = luma(c);
+  c = mix(vec3(l), c, sa);
+  if (abs(hu) > 0.001) {
+    c = hueShift(c, hu);
+  }
+  if (sp > 0.001) {
+    vec3 sep = vec3(
+      dot(c, vec3(0.393, 0.769, 0.189)),
+      dot(c, vec3(0.349, 0.686, 0.168)),
+      dot(c, vec3(0.272, 0.534, 0.131))
+    );
+    c = mix(c, sep, clamp(sp, 0.0, 1.0));
+  }
+  if (iv > 0.001) {
+    c = mix(c, vec3(1.0) - clamp(c, 0.0, 1.0), clamp(iv, 0.0, 1.0));
+  }
+  if (ta > 0.001) {
+    float tl = luma(clamp(c, 0.0, 1.0));
+    vec3 tinted = mix(c * uTintColor * 1.45, uTintColor * (0.18 + tl * 0.95), 0.55);
+    c = mix(c, tinted, clamp(ta, 0.0, 1.0));
+  }
+  return clamp(c, 0.0, 4.0);
+}
+
+vec4 sampleLayerSafe(vec2 uv) {
+  vec2 tuv = transformLayerUv(uv);
+  float blurPx = uColorGrade2.z;
+  vec4 s;
+  if (blurPx > 0.05) {
+    // Fast 9-tap radial GPU blur (no extra FBO needed)
+    vec2 r = uTexel * blurPx * 1.2;
+    s  = sampleRawTex(tuv) * 0.24;
+    s += sampleRawTex(tuv + vec2( r.x,  0.0)) * 0.11;
+    s += sampleRawTex(tuv + vec2(-r.x,  0.0)) * 0.11;
+    s += sampleRawTex(tuv + vec2( 0.0,  r.y)) * 0.11;
+    s += sampleRawTex(tuv + vec2( 0.0, -r.y)) * 0.11;
+    s += sampleRawTex(tuv + vec2( r.x,  r.y) * 0.75) * 0.08;
+    s += sampleRawTex(tuv + vec2(-r.x,  r.y) * 0.75) * 0.08;
+    s += sampleRawTex(tuv + vec2( r.x, -r.y) * 0.75) * 0.08;
+    s += sampleRawTex(tuv + vec2(-r.x, -r.y) * 0.75) * 0.08;
+  } else {
+    s = sampleRawTex(tuv);
+  }
+  if (s.a > 0.0005) {
+    s.rgb = applyLayerColorGrade(s.rgb);
+  }
+  return s;
 }
 
 vec3 blendColor(vec3 b, vec3 f, int mode) {
@@ -167,7 +237,7 @@ void main() {
 
   // "Só Modular" mode: output the modulated base WITHOUT compositing the modulating layer visually!
   if (isHydraMod && uModOnly > 0.5) {
-    gl_FragColor = vec4(mix(origBase.rgb, base.rgb, clamp(uOpacity, 0.0, 1.0)), 1.0);
+    gl_FragColor = vec4(mix(origBase.rgb, base.rgb, clamp(uOpacity, 0.0, 1.0)), max(origBase.a, base.a));
     return;
   }
 
@@ -175,8 +245,8 @@ void main() {
   if (uModMode == 2) {
     float soft = max(0.02, uModAmt * 0.45);
     float m = smoothstep(uKeyThresh - soft, uKeyThresh + soft, lyrLum) * lyr.a;
-    vec3 masked = base.rgb * mix(1.0, m, clamp(uOpacity, 0.0, 1.0));
-    gl_FragColor = vec4(masked, 1.0);
+    float maskFactor = mix(1.0, m, clamp(uOpacity, 0.0, 1.0));
+    gl_FragColor = vec4(base.rgb * maskFactor, base.a * maskFactor);
     return;
   }
 
@@ -195,7 +265,13 @@ void main() {
     return;
   }
 
-  vec3 blended = blendColor(base.rgb, lyr.rgb, uBlendMode);
-  gl_FragColor = vec4(mix(base.rgb, blended, a), 1.0);
+  // Exact Porter-Duff "over" composition (preserves transparent PNG/GIF/Text/ML inside Groups
+  // and collapses identically to mix(base.rgb, blended, a) when base.a == 1.0!)
+  float outA = clamp(a + base.a * (1.0 - a), 0.0, 1.0);
+  vec3 blended = base.a < 0.001 ? lyr.rgb : blendColor(base.rgb, lyr.rgb, uBlendMode);
+  vec3 outRgb = outA > 0.0005
+    ? (blended * a + base.rgb * base.a * (1.0 - a)) / outA
+    : vec3(0.0);
+  gl_FragColor = vec4(outRgb, outA);
 }
 `
