@@ -21,6 +21,7 @@
     workspace,
     PANEL_DEFS,
     DESK_DEFS,
+    CREATE_PRESET_DEFS,
     GRID_COLS,
     GRID_ROW_H,
     GRID_GAP,
@@ -40,6 +41,8 @@
   import VirtualMidiPad from '$lib/station/VirtualMidiPad.svelte';
 
   let pgmCanvas: HTMLCanvasElement;
+  let pgmStageHost: HTMLElement;
+  let createPreviewHost = $state<HTMLElement | null>(null);
   let deckACanvas: HTMLCanvasElement;
   let pvwCanvas: HTMLCanvasElement;
   let gridHostEl = $state<HTMLElement | null>(null);
@@ -50,14 +53,62 @@
   let runtime: any = null;
   let bootError = $state('');
 
-  // Main Sub-Tabs & Modals (Maquinário Layer-First · 5 abas diretas!)
-  type MainTab = 'controls' | 'deckA' | 'deckB' | 'master' | 'audio';
+  // Main Sub-Tabs & Modals (Maquinário v1.2 · Modo Criação 1-Preview + Palco A↔B!)
+  type MainTab = 'create' | 'controls' | 'deckA' | 'deckB' | 'master' | 'audio';
   let activeTab = $state<MainTab>('controls');
   let showAllMode = $state(false);
   let saveModalOpen = $state(false);
   let saveModalInitialAction = $state<'overwrite' | 'copy'>('overwrite');
   let expandedModalOpen = $state(false);
   let expandedModalFocus = $state<'all' | 'catalog' | 'backups'>('all');
+  let newSceneModalOpen = $state(false);
+  let newSceneAddToSet = $state(true);
+  let createSafeGrid = $state(false);
+
+  // Canvas Resolution & Aspect Ratio Presets (for Creation Mode & Projection!)
+  const CANVAS_RES_PRESETS = [
+    { id: 'hd',    label: '1280×720 · 16:9 HD',         w: 1280, h: 720 },
+    { id: 'fhd',   label: '1920×1080 · 16:9 Full HD',   w: 1920, h: 1080 },
+    { id: 'sq',    label: '1080×1080 · 1:1 Quadrado',   w: 1080, h: 1080 },
+    { id: 'vert',  label: '1080×1920 · 9:16 Vertical',  w: 1080, h: 1920 },
+    { id: 'ultra', label: '2560×1080 · 21:9 Ultrawide', w: 2560, h: 1080 },
+    { id: 'uhd',   label: '3840×2160 · 4K UHD',         w: 3840, h: 2160 },
+    { id: 'custom', label: 'Personalizado (W×H)…',      w: 1280, h: 720 },
+  ];
+  let canvasPresetId = $state<string>('hd');
+  let customCanvasW = $state<number>(1280);
+  let customCanvasH = $state<number>(720);
+  let canvasRenderScale = $state<number>(1.0);
+
+  let canvasBaseDims = $derived.by(() => {
+    if (canvasPresetId === 'custom') {
+      return {
+        w: Math.max(160, Math.min(4096, Math.round(Number(customCanvasW) || 1280))),
+        h: Math.max(160, Math.min(4096, Math.round(Number(customCanvasH) || 720))),
+      };
+    }
+    const found = CANVAS_RES_PRESETS.find((p) => p.id === canvasPresetId) || CANVAS_RES_PRESETS[0];
+    return { w: found.w, h: found.h };
+  });
+
+  function applyCanvasResolution(nextPresetId = canvasPresetId, nextScale = canvasRenderScale) {
+    canvasPresetId = nextPresetId;
+    canvasRenderScale = nextScale;
+    let bw = 1280;
+    let bh = 720;
+    if (nextPresetId === 'custom') {
+      bw = Math.max(160, Math.min(4096, Math.round(Number(customCanvasW) || 1280)));
+      bh = Math.max(160, Math.min(4096, Math.round(Number(customCanvasH) || 720)));
+    } else {
+      const p = CANVAS_RES_PRESETS.find((x) => x.id === nextPresetId) || CANVAS_RES_PRESETS[0];
+      bw = p.w;
+      bh = p.h;
+    }
+    const effW = Math.max(160, Math.round((bw * nextScale) / 2) * 2);
+    const effH = Math.max(160, Math.round((bh * nextScale) / 2) * 2);
+    send('setResolution', { width: effW, height: effH });
+    stageBridge.notify(`CANVAS: ${effW}×${effH} (${Math.round(nextScale * 100)}%)`, 'blue');
+  }
 
   let setFilter = $state('');
 
@@ -150,6 +201,31 @@
     send('setEditTarget', deck);
   }
 
+  function enterCreateMode() {
+    showAllMode = false;
+    activeTab = 'create';
+    send('setEditTarget', 'A');
+    if (mixVal > 0.01) send('setMix', 0);
+  }
+
+  let isCreateMode = $derived(!showAllMode && activeTab === 'create');
+
+  // Zero-copy reparenting of the live WebGL2 `pgmCanvas` between Palco PGM strip
+  // and Criação Hero Preview box — NEVER resets WebGL2, Projector HDMI or Spout2!
+  $effect(() => {
+    const wantCreate = isCreateMode && !workspace.isHidden('create_preview');
+    const targetHost = wantCreate && createPreviewHost ? createPreviewHost : pgmStageHost;
+    if (pgmCanvas && targetHost && pgmCanvas.parentElement !== targetHost) {
+      targetHost.appendChild(pgmCanvas);
+    }
+  });
+
+  function createSceneFromTemplate(tpl: 'media' | 'hydra' | 'physarum' | 'p5' | 'three' | 'camera') {
+    send('setEditTarget', 'A');
+    send('sceneCreate', { engineType: tpl, addToSet: newSceneAddToSet });
+    newSceneModalOpen = false;
+  }
+
   let currentTabKey = $derived<TabKey>(
     showAllMode ? 'all' : activeTab
   );
@@ -198,12 +274,14 @@
     return () => ro.disconnect();
   });
 
-  let deckStripMode = $derived<'dual' | 'focus-a' | 'focus-b'>(
-    !showAllMode && activeTab === 'deckA'
-      ? 'focus-a'
-      : !showAllMode && activeTab === 'deckB'
-        ? 'focus-b'
-        : 'dual'
+  let deckStripMode = $derived<'create' | 'dual' | 'focus-a' | 'focus-b'>(
+    isCreateMode
+      ? 'create'
+      : !showAllMode && activeTab === 'deckA'
+        ? 'focus-a'
+        : !showAllMode && activeTab === 'deckB'
+          ? 'focus-b'
+          : 'dual'
   );
 
   let masterTreeCount = $derived<number>(st?.master?.layerTree?.telemetry?.totalNodes || 0);
@@ -548,7 +626,112 @@
 <svelte:window onkeydown={handleGlobalKeydown} />
 
 {#snippet renderPanelContent(panelId: string)}
-  {#if panelId === 'setlist'}
+  {#if panelId === 'create_preview'}
+    <!-- Hero 1-Preview Bar: Canvas Resolution / Aspect Ratio / Render Scale / Grid / Gizmo / Projection / Spout2 -->
+    <div class="mq-create-bar">
+      <div class="mq-row" style="gap:5px;">
+        <span class="st-mono" style="font-size:9.5px; color:var(--gold); font-weight:700;">CANVAS</span>
+        <select
+          class="mq-select"
+          style="font-size:10.5px; padding:2px 6px;"
+          aria-label="Tamanho e proporção do canvas"
+          value={canvasPresetId}
+          onchange={(e) => applyCanvasResolution((e.currentTarget as HTMLSelectElement).value, canvasRenderScale)}
+        >
+          {#each CANVAS_RES_PRESETS as rp (rp.id)}
+            <option value={rp.id}>{rp.label}</option>
+          {/each}
+        </select>
+        {#if canvasPresetId === 'custom'}
+          <input
+            type="number"
+            class="mq-input"
+            style="width:62px; font-size:10.5px; padding:2px 5px;"
+            min="160"
+            max="4096"
+            step="2"
+            bind:value={customCanvasW}
+            aria-label="Largura customizada"
+          />
+          <span class="st-mono" style="font-size:10px; color:var(--muted);">×</span>
+          <input
+            type="number"
+            class="mq-input"
+            style="width:62px; font-size:10.5px; padding:2px 5px;"
+            min="160"
+            max="4096"
+            step="2"
+            bind:value={customCanvasH}
+            aria-label="Altura customizada"
+          />
+          <button type="button" class="mq-btn mini primary" onclick={() => applyCanvasResolution('custom', canvasRenderScale)}>OK</button>
+        {/if}
+        <select
+          class="mq-select"
+          style="font-size:10.5px; padding:2px 6px;"
+          aria-label="Escala interna de render GPU"
+          value={canvasRenderScale}
+          onchange={(e) => applyCanvasResolution(canvasPresetId, Number((e.currentTarget as HTMLSelectElement).value))}
+        >
+          <option value={1.0}>Render 100%</option>
+          <option value={0.85}>Render 85%</option>
+          <option value={0.75}>Render 75%</option>
+          <option value={0.5}>Render 50%</option>
+        </select>
+      </div>
+
+      <div class="mq-row" style="gap:4px;">
+        <button
+          type="button"
+          class="mq-btn mini {createSafeGrid ? 'gold-active' : ''}"
+          onclick={() => (createSafeGrid = !createSafeGrid)}
+          title="Mostrar grade 3×3 e área segura sobre o preview"
+        >⊞ Grade</button>
+        <button
+          type="button"
+          class="mq-btn mini {transformMode ? 'gold-active' : ''}"
+          onclick={() => {
+            const selId = activeDeck?.layerTree?.selectedNodeId;
+            if (selId && selId !== 'root') toggleTransformForNode(selId, 'scene');
+            else transformMode = !transformMode;
+          }}
+          title="Arrastar/escalar/girar a camada selecionada direto sobre o preview"
+        >✥ Gizmo 2D</button>
+        <button
+          type="button"
+          class="mq-btn mini {projectorOpen ? 'gold-active' : 'pgm-active'}"
+          onclick={() => (projectorOpen ? closeProjector() : openProjector())}
+          title="Abrir ou fechar a janela de Projeção HDMI / 2ª tela ao vivo"
+        >{projectorOpen ? '■ Projeção ON' : '↗ Projetar'}</button>
+        <button
+          type="button"
+          class="mq-btn mini {spoutState?.enabled ? 'pvw-active' : ''}"
+          onclick={() => (spoutPopoverOpen = !spoutPopoverOpen)}
+          title="Saída Spout2 Zero-Copy (OBS / Resolume / TouchDesigner)"
+        >📡 Spout{spoutState?.enabled ? ' ON' : ''}</button>
+      </div>
+    </div>
+
+    <!-- Centered Live Hero WebGL2 Canvas Frame (exact chosen Aspect Ratio!) -->
+    <div class="mq-create-stage">
+      <div class="mq-create-frame" style="aspect-ratio:{canvasBaseDims.w} / {canvasBaseDims.h}; --ar:{(canvasBaseDims.w / Math.max(1, canvasBaseDims.h)).toFixed(5)};">
+        <div class="mq-create-canvas-host" bind:this={createPreviewHost}></div>
+        {#if createSafeGrid}
+          <div class="mq-create-safe-grid" aria-hidden="true"></div>
+        {/if}
+        {#if transformMode && selectedTreeNodeObj}
+          <MediaTransformOverlay layer={selectedTreeNodeObj} scope={transformScope} isLayerTree={true} onClose={() => (transformMode = false)} />
+        {/if}
+        {#if projectorOpen}
+          <span class="mq-proj-badge">● NO PROJETOR {projectorFps !== null ? `· ${projectorFps} FPS` : ''}</span>
+        {/if}
+        <div class="mq-stage-tag">
+          {st?.width || canvasBaseDims.w}×{st?.height || canvasBaseDims.h} · {st?.precision || '16-bit'} · {st?.fps ?? 0} FPS · {st?.deckA?.name || 'Cena'}{st?.deckA?.fx && st.deckA.fx !== 'none' ? ` · FX: ${st.deckA.fx}` : ''}
+        </div>
+      </div>
+    </div>
+
+  {:else if panelId === 'setlist'}
     <div class="mq-row" style="justify-content:space-between;">
       <input class="mq-input" style="flex:1;" placeholder="Filtrar cenas no set…" bind:value={setFilter} />
       <button type="button" class="mq-btn mini" onclick={() => { expandedModalFocus = 'all'; expandedModalOpen = true; }} title="Expandir Setlist, Catálogo e Backups">⤢</button>
@@ -1009,7 +1192,7 @@
     <div class="mq-row">
       <div class="mq-brand">
         <h1>Maquinário</h1>
-        <span>v1.0 · Layer-First · 16-bit</span>
+        <span>v1.2 · Layer-First · 16-bit</span>
       </div>
       <!-- 3 Mesas Rápidas + Meus Layouts Salvos + Travar + Painéis Ocultos -->
       <div class="mq-row" style="gap:3px; margin-left:4px;">
@@ -1196,11 +1379,19 @@
     </div>
   </header>
 
-  <!-- ═══ SUB-TABS BAR (5 ABAS LIMPAS · LAYER-FIRST v1.0) ═════════════════ -->
+  <!-- ═══ SUB-TABS BAR (MODO CRIAÇÃO 1-PREVIEW + PALCO A↔B · v1.2) ════════ -->
   <nav class="mq-subtabs" aria-label="Abas do Cockpit">
     <div class="mq-row">
+      <button
+        type="button"
+        class="mq-tab-btn create {activeTab === 'create' && !showAllMode ? 'active' : ''}"
+        onclick={enterCreateMode}
+        title="Modo Criação focado em criar cenas do zero: 1 Preview Hero + 3 layouts modulares + Resolução + Projeção"
+      >
+        ✦ Criação
+      </button>
       <button type="button" class="mq-tab-btn {activeTab === 'controls' && !showAllMode ? 'active' : ''}" onclick={() => { showAllMode = false; activeTab = 'controls'; }}>
-        🎛 Palco &amp; Cenas
+        🎛 Palco A↔B
       </button>
       <button type="button" class="mq-tab-btn deck-a {activeTab === 'deckA' && !showAllMode ? 'active' : ''}" onclick={() => openDeckTab('A')} title="Aba exclusiva do Deck A: preview focado + árvore de camadas + inspetor">
         ● Deck A <span class="mq-tab-badge">{Math.round((1 - mixVal) * 100)}%</span>
@@ -1217,26 +1408,44 @@
     </div>
 
     <div class="mq-row">
-      {#if deckStripMode === 'dual'}
-        <button type="button" class="mq-btn mini {editTarget === 'A' ? 'pgm-active' : ''}" onclick={() => send('setEditTarget', 'A')}>
-          ● Editando A
-        </button>
-        <button type="button" class="mq-btn mini {editTarget === 'B' ? 'pvw-active' : ''}" onclick={() => send('setEditTarget', 'B')}>
-          ◎ Editando B
-        </button>
+      {#if isCreateMode}
+        <!-- 3 Presets Modulares do Modo Criação + Começar Cena do Zero! -->
+        {#each CREATE_PRESET_DEFS as cp (cp.id)}
+          <button
+            type="button"
+            class="mq-btn mini {workspace.createPreset === cp.id ? 'gold-active' : ''}"
+            onclick={() => workspace.applyCreatePreset(cp.id)}
+            title={cp.label}
+          >{cp.shortLabel}</button>
+        {/each}
         <button
           type="button"
-          class="mq-btn mini {workspace.pgmPreviewHidden ? 'gold-active' : ''}"
-          onclick={() => workspace.togglePgmPreviewHidden()}
-          title="Ocultar ou mostrar a tela de preview do meio (PGM) — o Mixer A↔B e a Projeção continuam ativos!"
-        >{workspace.pgmPreviewHidden ? '👁‍🗨 PGM Oculto' : '👁 PGM'}</button>
+          class="mq-btn mini primary"
+          onclick={() => (newSceneModalOpen = true)}
+          title="Criar uma nova cena limpa do zero (Tela Limpa, Hydra, Physarum, p5.js, 3D ou Câmera+ML)"
+        >+ Nova do Zero</button>
+      {:else}
+        {#if deckStripMode === 'dual'}
+          <button type="button" class="mq-btn mini {editTarget === 'A' ? 'pgm-active' : ''}" onclick={() => send('setEditTarget', 'A')}>
+            ● Editando A
+          </button>
+          <button type="button" class="mq-btn mini {editTarget === 'B' ? 'pvw-active' : ''}" onclick={() => send('setEditTarget', 'B')}>
+            ◎ Editando B
+          </button>
+          <button
+            type="button"
+            class="mq-btn mini {workspace.pgmPreviewHidden ? 'gold-active' : ''}"
+            onclick={() => workspace.togglePgmPreviewHidden()}
+            title="Ocultar ou mostrar a tela de preview do meio (PGM) — o Mixer A↔B e a Projeção continuam ativos!"
+          >{workspace.pgmPreviewHidden ? '👁‍🗨 PGM Oculto' : '👁 PGM'}</button>
+        {/if}
+        <button type="button" class="mq-btn mini" onclick={() => workspace.cycleDecksScale()} title="Alterar tamanho dos monitores (P/M/G)">
+          ⇕ Monitores: {workspace.decksScale.toUpperCase()}
+        </button>
+        <button type="button" class="mq-btn mini" onclick={() => workspace.toggleDecksCollapsed()} title="Mostrar ou recolher barra de monitores">
+          {workspace.decksCollapsed ? '▼ Monitores' : '▲ Recolher'}
+        </button>
       {/if}
-      <button type="button" class="mq-btn mini" onclick={() => workspace.cycleDecksScale()} title="Alterar tamanho dos monitores (P/M/G)">
-        ⇕ Monitores: {workspace.decksScale.toUpperCase()}
-      </button>
-      <button type="button" class="mq-btn mini" onclick={() => workspace.toggleDecksCollapsed()} title="Mostrar ou recolher barra de monitores">
-        {workspace.decksCollapsed ? '▼ Monitores' : '▲ Recolher'}
-      </button>
       <button type="button" class="mq-btn mini {showAllMode ? 'gold-active' : ''}" onclick={() => (showAllMode = !showAllMode)}>
         ⊞ {showAllMode ? 'Abas' : 'Ver tudo'}
       </button>
@@ -1303,7 +1512,9 @@
       </div>
 
       <div class="mq-pgm-mini-stage">
-        <canvas bind:this={pgmCanvas} width="1280" height="720"></canvas>
+        <div bind:this={pgmStageHost} style="width:100%; height:100%; display:flex; align-items:center; justify-content:center;">
+          <canvas bind:this={pgmCanvas} width="1280" height="720"></canvas>
+        </div>
         <div class="mq-stage-tag">
           PGM · A {Math.round((1 - mixVal) * 100)}% / B {Math.round(mixVal * 100)}%{st?.master?.fxEnabled ? ' · ★ MFX' : ''}{masterGlobalCount > 0 ? ` · ★ ${masterGlobalCount} cam` : ''}
         </div>
@@ -1384,7 +1595,7 @@
           <div class="grid2d-ghost" style={ghostStyle} aria-hidden="true"></div>
         {/if}
         {#each visiblePanels as p (p.id)}
-          <PanelShell id={p.id} idx={p.idx} label={p.label} tab={currentTabKey} containerWidth={gridWidth}>
+          <PanelShell id={p.id} idx={p.idx} label={p.label} tab={currentTabKey} containerWidth={gridWidth} keepMounted={p.id === 'create_preview'}>
             {@render renderPanelContent(p.id)}
           </PanelShell>
         {/each}
@@ -1415,6 +1626,54 @@
     mod={activePopoverMod}
     onClose={() => (modPopover = { ...modPopover, open: false })}
   />
+{/if}
+
+{#if newSceneModalOpen}
+  <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+  <div class="mq-newscene-backdrop" onclick={(e) => { if (e.target === e.currentTarget) newSceneModalOpen = false; }}>
+    <div class="mq-newscene-card" role="dialog" aria-label="Criar Nova Cena do Zero">
+      <div class="mq-row" style="justify-content:space-between;">
+        <div>
+          <span class="st-mono" style="font-size:10px; color:var(--gold); letter-spacing:0.08em;">MODO CRIAÇÃO</span>
+          <h2 style="font-family:var(--serif); font-size:22px; font-weight:400; margin:2px 0 0;">Começar Nova Cena do Zero</h2>
+        </div>
+        <button type="button" class="mq-btn mini" onclick={() => (newSceneModalOpen = false)}>✕</button>
+      </div>
+      <div class="st-muted" style="font-size:11.5px; line-height:1.45;">
+        Escolha o ponto de partida — todas abrem em <strong>Árvore de Camadas Unificada</strong> prontas para empilhar qualquer motor, mídia, cor GPU, Post-FX e ML:
+      </div>
+      <div class="mq-newscene-grid">
+        <button type="button" class="mq-newscene-tpl" onclick={() => createSceneFromTemplate('media')}>
+          <strong>◻ Tela Limpa (Só Camadas)</strong>
+          <span>Começa vazia para empilhar GIFs, vídeos, imagens, texto ou motores do zero.</span>
+        </button>
+        <button type="button" class="mq-newscene-tpl" onclick={() => createSceneFromTemplate('hydra')}>
+          <strong>⚡ Base Hydra</strong>
+          <span>Abre com uma camada Hydra viva + parâmetros e Live Code prontos.</span>
+        </button>
+        <button type="button" class="mq-newscene-tpl" onclick={() => createSceneFromTemplate('physarum')}>
+          <strong>🧬 Base Physarum-v2</strong>
+          <span>Simulação orgânica de agentes GPU pronta para blend modes e shaders 3D.</span>
+        </button>
+        <button type="button" class="mq-newscene-tpl" onclick={() => createSceneFromTemplate('p5')}>
+          <strong>🎨 Base p5.js</strong>
+          <span>Canvas generativo p5.js modular com hot-reload ao vivo.</span>
+        </button>
+        <button type="button" class="mq-newscene-tpl" onclick={() => createSceneFromTemplate('three')}>
+          <strong>🧊 Base Three.js 3D / TD</strong>
+          <span>Cena 3D em WebGL2 pronta para nuvens de pontos e câmeras orbitais.</span>
+        </button>
+        <button type="button" class="mq-newscene-tpl" onclick={() => createSceneFromTemplate('camera')}>
+          <strong>📷 Base Câmera + ML</strong>
+          <span>Webcam UVC ao vivo espelhada pronta para os 18 efeitos MediaPipe.</span>
+        </button>
+      </div>
+      <label class="mq-row" style="font-size:11px; color:var(--muted); cursor:pointer;">
+        <input type="checkbox" bind:checked={newSceneAddToSet} />
+        Adicionar automaticamente ao Set atual ({st?.showName || 'Set'})
+      </label>
+    </div>
+  </div>
 {/if}
 
 {#if stageBridge.toastMsg}

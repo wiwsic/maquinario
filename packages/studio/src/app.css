@@ -213,6 +213,7 @@ input[type="range"].st-range::-moz-range-thumb { width: 6px; height: 15px; borde
 }
 .mq-tab-btn:hover { background: var(--card); color: var(--ink); }
 .mq-tab-btn.active { background: var(--card-hi); color: var(--ink); border-color: var(--line-strong); }
+.mq-tab-btn.create.active { background: var(--gold-bg); color: var(--gold); border-color: var(--gold); }
 .mq-tab-btn.deck-a.active { background: var(--red-bg); color: var(--red); border-color: var(--red); }
 .mq-tab-btn.deck-b.active { background: var(--blue-bg); color: var(--blue); border-color: var(--blue); }
 .mq-tab-btn.master.active { background: var(--gold-bg); color: var(--gold); border-color: var(--gold); }
@@ -235,6 +236,139 @@ input[type="range"].st-range::-moz-range-thumb { width: 6px; height: 15px; borde
 .mq-decks-strip.scale-md .mq-monitor-stage { max-height: 152px; }
 .mq-decks-strip.scale-lg .mq-monitor-stage { max-height: 215px; }
 .mq-decks-strip.is-collapsed { display: none; }
+.mq-decks-strip.mode-create { display: none; }
+
+/* Creation Mode Hero 1-Preview Box */
+.mq-create-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: var(--void);
+  border: 1px solid var(--line);
+  flex-shrink: 0;
+}
+.mq-create-stage {
+  flex: 1 1 auto;
+  min-height: 200px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background:
+    radial-gradient(circle at 50% 45%, rgba(223, 176, 106, 0.05), transparent 68%),
+    repeating-linear-gradient(45deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 14px);
+  overflow: hidden;
+  position: relative;
+  container-type: size;
+}
+.mq-create-frame {
+  position: relative;
+  width: min(calc(100cqw - 16px), calc((100cqh - 16px) * var(--ar, 1.7777)));
+  max-width: 100%;
+  max-height: 100%;
+  background: #000;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid rgba(223, 176, 106, 0.48);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.mq-create-canvas-host {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.mq-create-canvas-host canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+.mq-create-safe-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(237, 231, 220, 0.16) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(237, 231, 220, 0.16) 1px, transparent 1px);
+  background-size: 33.333% 33.333%;
+}
+.mq-create-safe-grid::after {
+  content: '';
+  position: absolute;
+  inset: 6%;
+  border: 1px dashed rgba(223, 176, 106, 0.42);
+  border-radius: 3px;
+}
+.mq-proj-badge {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  background: rgba(217, 98, 76, 0.92);
+  color: #fff;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+/* "+ Nova do Zero" Template Modal */
+.mq-newscene-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 7000;
+  background: rgba(9, 8, 7, 0.78);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.mq-newscene-card {
+  background: var(--panel);
+  border: 1px solid var(--gold);
+  border-radius: 12px;
+  width: min(540px, 95vw);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.85);
+}
+.mq-newscene-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.mq-newscene-tpl {
+  appearance: none;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 11px;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: all 120ms ease;
+}
+.mq-newscene-tpl:hover { border-color: var(--gold); background: var(--card-hi); }
+.mq-newscene-tpl strong { font-size: 12px; color: var(--ink); }
+.mq-newscene-tpl span { font-size: 10.5px; color: var(--muted); line-height: 1.38; }
 
 /* Hide PGM video screen while keeping <canvas bind:this={pgmCanvas}> alive for WebGL2 & Projector! */
 .mq-decks-strip.pgm-hidden {

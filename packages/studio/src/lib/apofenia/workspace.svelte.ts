@@ -11,9 +11,16 @@
 //   - 3 Mesas rápidas (1·Padrão, 2·Ensaio, 3·Palco) + Layouts Salvos com Nome!
 // ═══════════════════════════════════════════════════════════════════════════
 
-export type TabKey = 'controls' | 'deckA' | 'deckB' | 'master' | 'audio' | 'all';
+export type TabKey = 'create' | 'controls' | 'deckA' | 'deckB' | 'master' | 'audio' | 'all';
 export type DeskId = 0 | 1 | 2;
 export type CtrlMode = 'c1' | 'c3';
+export type CreateLayoutPreset = 'studio3' | 'bentoTop' | 'split';
+
+export const CREATE_PRESET_DEFS: { id: CreateLayoutPreset; shortLabel: string; label: string }[] = [
+  { id: 'studio3',  shortLabel: '1 · Estúdio 3-Col',  label: 'Layout 1: Camadas + Preview Hero + Inspetor + Bento abaixo' },
+  { id: 'bentoTop', shortLabel: '2 · Bento Topo',     label: 'Layout 2: Preview Gigante no Topo + Grade Bento Livre abaixo' },
+  { id: 'split',    shortLabel: '3 · Split Criativo', label: 'Layout 3: Esquerda Visual (Preview + Camadas) + Direita Ferramentas' },
+];
 
 export const GRID_COLS = 24;
 export const GRID_ROW_H = 30;
@@ -31,12 +38,13 @@ export interface PanelMeta {
   idx: string;
   label: string;
   shortLabel: string;
-  tab: 'controls' | 'master' | 'audio';
+  tab: 'create' | 'controls' | 'master' | 'audio';
   minW: number;
   minH: number;
   defaultW: number;
   defaultH: number;
   showInDeckTab?: boolean;
+  showInCreateTab?: boolean;
 }
 
 export const DESK_DEFS: { id: DeskId; shortLabel: string; label: string }[] = [
@@ -46,35 +54,38 @@ export const DESK_DEFS: { id: DeskId; shortLabel: string; label: string }[] = [
 ];
 
 export const PANEL_DEFS: PanelMeta[] = [
-  // Palco & Cenas (Layer-First v1.0!)
-  { id: 'setlist',          idx: '01', label: 'Setlist · Cenas & Decks',             shortLabel: 'Setlist',       tab: 'controls', minW: 4, minH: 6, defaultW: 5,  defaultH: 15, showInDeckTab: true },
-  { id: 'layer_tree',       idx: '02', label: 'Árvore de Camadas & Grupos',          shortLabel: 'Camadas',       tab: 'controls', minW: 5, minH: 6, defaultW: 7,  defaultH: 15, showInDeckTab: true },
-  { id: 'inspector',        idx: '03', label: 'Inspetor · Controles, Blend & FX',    shortLabel: 'Inspetor',      tab: 'controls', minW: 7, minH: 6, defaultW: 12, defaultH: 15, showInDeckTab: true },
-  { id: 'cues',             idx: '04', label: 'Modos / Cues da Cena',                shortLabel: 'Cues',          tab: 'controls', minW: 4, minH: 4, defaultW: 6,  defaultH: 9,  showInDeckTab: true },
-  { id: 'vmidi',            idx: '05', label: 'Virtual MIDI · XY Morph Pad',         shortLabel: 'Virtual MIDI',  tab: 'controls', minW: 6, minH: 6, defaultW: 12, defaultH: 9,  showInDeckTab: true },
-  { id: 'camera',           idx: '06', label: 'Câmeras UVC & Sinais 🧠 ML',          shortLabel: 'Câmeras & ML',  tab: 'controls', minW: 4, minH: 5, defaultW: 6,  defaultH: 9,  showInDeckTab: false },
+  // Modo Criação · Hero 1-Preview Box (arrastável, redimensionável, expansível ⤢!)
+  { id: 'create_preview',   idx: '00', label: 'Preview Único · Canvas & Projeção',   shortLabel: 'Preview',       tab: 'create',   minW: 8, minH: 8, defaultW: 11, defaultH: 17, showInCreateTab: true },
+  // Palco & Cenas (Layer-First v1.2!)
+  { id: 'setlist',          idx: '01', label: 'Setlist · Cenas & Decks',             shortLabel: 'Setlist',       tab: 'controls', minW: 4, minH: 6, defaultW: 5,  defaultH: 15, showInDeckTab: true, showInCreateTab: false },
+  { id: 'layer_tree',       idx: '02', label: 'Árvore de Camadas & Grupos',          shortLabel: 'Camadas',       tab: 'controls', minW: 5, minH: 6, defaultW: 7,  defaultH: 15, showInDeckTab: true, showInCreateTab: true },
+  { id: 'inspector',        idx: '03', label: 'Inspetor · Controles, Blend & FX',    shortLabel: 'Inspetor',      tab: 'controls', minW: 7, minH: 6, defaultW: 12, defaultH: 15, showInDeckTab: true, showInCreateTab: true },
+  { id: 'cues',             idx: '04', label: 'Modos / Cues da Cena',                shortLabel: 'Cues',          tab: 'controls', minW: 4, minH: 4, defaultW: 6,  defaultH: 9,  showInDeckTab: true, showInCreateTab: true },
+  { id: 'vmidi',            idx: '05', label: 'Virtual MIDI · XY Morph Pad',         shortLabel: 'Virtual MIDI',  tab: 'controls', minW: 6, minH: 6, defaultW: 12, defaultH: 9,  showInDeckTab: true, showInCreateTab: true },
+  { id: 'camera',           idx: '06', label: 'Câmeras UVC & Sinais 🧠 ML',          shortLabel: 'Câmeras & ML',  tab: 'controls', minW: 4, minH: 5, defaultW: 6,  defaultH: 9,  showInDeckTab: false, showInCreateTab: true },
   // ★ Master (Mesma Arquitetura Layer-First!)
   { id: 'master_tpl',       idx: '★1', label: '★ Master Templates & Dimmer',         shortLabel: 'Master Tpl',    tab: 'master',   minW: 4, minH: 6, defaultW: 5,  defaultH: 18 },
   { id: 'master_tree',      idx: '★2', label: '★ Árvore de Camadas & Grupos Master', shortLabel: 'Master Cam.',   tab: 'master',   minW: 5, minH: 6, defaultW: 7,  defaultH: 18 },
   { id: 'master_inspector', idx: '★3', label: '★ Inspetor Master · FX & Camadas',    shortLabel: 'Master Insp.',  tab: 'master',   minW: 7, minH: 6, defaultW: 12, defaultH: 18 },
-  // Áudio · MIDI · Sinais
-  { id: 'audio',            idx: '07', label: 'Áudio In · Mesa & 5 Bandas',          shortLabel: 'Áudio In',      tab: 'audio',    minW: 6, minH: 6, defaultW: 8,  defaultH: 12 },
-  { id: 'signals',          idx: '08', label: 'Matriz de Sinais (Áudio + ML)',       shortLabel: 'Sinais',        tab: 'audio',    minW: 6, minH: 6, defaultW: 8,  defaultH: 12 },
-  { id: 'bpm',              idx: '09', label: 'BPM Clock · Rust OSC/Link',           shortLabel: 'BPM',           tab: 'audio',    minW: 5, minH: 5, defaultW: 8,  defaultH: 12 },
-  { id: 'midi',             idx: '10', label: 'Hardware MIDI Learn Global',          shortLabel: 'MIDI Global',   tab: 'audio',    minW: 6, minH: 5, defaultW: 24, defaultH: 10 },
+  // Áudio · MIDI · Sinais (também disponíveis no Modo Criação!)
+  { id: 'audio',            idx: '07', label: 'Áudio In · Mesa & 5 Bandas',          shortLabel: 'Áudio In',      tab: 'audio',    minW: 6, minH: 6, defaultW: 8,  defaultH: 12, showInCreateTab: true },
+  { id: 'signals',          idx: '08', label: 'Matriz de Sinais (Áudio + ML)',       shortLabel: 'Sinais',        tab: 'audio',    minW: 6, minH: 6, defaultW: 8,  defaultH: 12, showInCreateTab: true },
+  { id: 'bpm',              idx: '09', label: 'BPM Clock · Rust OSC/Link',           shortLabel: 'BPM',           tab: 'audio',    minW: 5, minH: 5, defaultW: 8,  defaultH: 12, showInCreateTab: true },
+  { id: 'midi',             idx: '10', label: 'Hardware MIDI Learn Global',          shortLabel: 'MIDI Global',   tab: 'audio',    minW: 6, minH: 5, defaultW: 24, defaultH: 10, showInCreateTab: true },
 ];
 
 const PANEL_DEF_MAP = new Map(PANEL_DEFS.map(p => [p.id, p]));
 const VALID_IDS = new Set(PANEL_DEFS.map(p => p.id));
 const STORAGE_KEY = 'maquinario:workspace:v5-layerfirst';
 
-const ALL_TABS: TabKey[] = ['controls', 'deckA', 'deckB', 'master', 'audio', 'all'];
+const ALL_TABS: TabKey[] = ['create', 'controls', 'deckA', 'deckB', 'master', 'audio', 'all'];
 
 export interface LayoutData {
   compact: boolean;
   decksCollapsed: boolean;
   pgmPreviewHidden: boolean;
   decksScale: 'sm' | 'md' | 'lg';
+  createPreset: CreateLayoutPreset;
   minimized: string[];
   hidden: string[];
   tabLayouts: Record<TabKey, Record<string, GridRect>>;
@@ -97,13 +108,64 @@ interface StoredWorkspace {
 }
 
 export function getPanelsForTab(tab: TabKey): PanelMeta[] {
-  if (tab === 'all') return PANEL_DEFS;
+  if (tab === 'all') return PANEL_DEFS.filter(p => p.id !== 'create_preview');
+  if (tab === 'create') return PANEL_DEFS.filter(p => p.showInCreateTab);
   if (tab === 'deckA' || tab === 'deckB') return PANEL_DEFS.filter(p => p.showInDeckTab);
   return PANEL_DEFS.filter(p => p.tab === tab);
 }
 
-// ─── Seamless Zero-Gap Factory Layouts (24 columns · Layer-First v1.0!) ─────
-function makeFactoryTabLayout(tab: TabKey): Record<string, GridRect> {
+// ─── 3 Built-In Creation Mode Layouts (24 columns · Zero-Gap Modular Bento) ──
+export function makeCreatePresetLayout(preset: CreateLayoutPreset): Record<string, GridRect> {
+  if (preset === 'bentoTop') {
+    // Exemplo 2: Preview Gigante no Topo + Grade Bento Livre abaixo
+    return {
+      create_preview: { x: 0,  y: 0,  w: 24, h: 15 },
+      layer_tree:     { x: 0,  y: 15, w: 7,  h: 15 },
+      inspector:      { x: 7,  y: 15, w: 17, h: 15 },
+      cues:           { x: 0,  y: 30, w: 6,  h: 9 },
+      vmidi:          { x: 6,  y: 30, w: 12, h: 9 },
+      camera:         { x: 18, y: 30, w: 6,  h: 9 },
+      audio:          { x: 0,  y: 39, w: 8,  h: 10 },
+      signals:        { x: 8,  y: 39, w: 8,  h: 10 },
+      bpm:            { x: 16, y: 39, w: 8,  h: 10 },
+      midi:           { x: 0,  y: 49, w: 24, h: 8 },
+    };
+  }
+  if (preset === 'split') {
+    // Exemplo 3: Esquerda Visual (Preview + Camadas + Cues) + Direita Ferramentas
+    return {
+      create_preview: { x: 0,  y: 0,  w: 13, h: 15 },
+      inspector:      { x: 13, y: 0,  w: 11, h: 17 },
+      layer_tree:     { x: 0,  y: 15, w: 13, h: 12 },
+      vmidi:          { x: 13, y: 17, w: 11, h: 10 },
+      cues:           { x: 0,  y: 27, w: 13, h: 9 },
+      camera:         { x: 13, y: 27, w: 11, h: 9 },
+      audio:          { x: 0,  y: 36, w: 13, h: 10 },
+      signals:        { x: 13, y: 36, w: 11, h: 10 },
+      bpm:            { x: 0,  y: 46, w: 12, h: 9 },
+      midi:           { x: 12, y: 46, w: 12, h: 9 },
+    };
+  }
+  // Exemplo 1 ('studio3' — Padrão): Estúdio 3-Colunas + Bento Modular Inferior
+  return {
+    layer_tree:     { x: 0,  y: 0,  w: 6,  h: 17 },
+    create_preview: { x: 6,  y: 0,  w: 10, h: 17 },
+    inspector:      { x: 16, y: 0,  w: 8,  h: 17 },
+    cues:           { x: 0,  y: 17, w: 6,  h: 9 },
+    vmidi:          { x: 6,  y: 17, w: 12, h: 9 },
+    camera:         { x: 18, y: 17, w: 6,  h: 9 },
+    audio:          { x: 0,  y: 26, w: 8,  h: 10 },
+    signals:        { x: 8,  y: 26, w: 8,  h: 10 },
+    bpm:            { x: 16, y: 26, w: 8,  h: 10 },
+    midi:           { x: 0,  y: 36, w: 24, h: 8 },
+  };
+}
+
+// ─── Seamless Zero-Gap Factory Layouts (24 columns · Layer-First v1.2!) ─────
+function makeFactoryTabLayout(tab: TabKey, createPreset: CreateLayoutPreset = 'studio3'): Record<string, GridRect> {
+  if (tab === 'create') {
+    return makeCreatePresetLayout(createPreset);
+  }
   if (tab === 'controls') {
     // Perfect zero-gap 24-col × 24-row Layer-First Bento Mosaic!
     return {
@@ -159,12 +221,13 @@ function makeFactoryTabLayout(tab: TabKey): Record<string, GridRect> {
 
 function makeFactoryDesk(deskId: DeskId): LayoutData {
   const tabLayouts = {} as Record<TabKey, Record<string, GridRect>>;
-  for (const t of ALL_TABS) tabLayouts[t] = makeFactoryTabLayout(t);
+  for (const t of ALL_TABS) tabLayouts[t] = makeFactoryTabLayout(t, 'studio3');
   const base: LayoutData = {
     compact: false,
     decksCollapsed: false,
     pgmPreviewHidden: false,
     decksScale: 'md',
+    createPreset: 'studio3',
     minimized: [],
     hidden: [],
     tabLayouts,
@@ -436,7 +499,10 @@ function normalizeLayout(raw: any, deskId: DeskId): LayoutData {
     }
   }
 
-  return { compact, decksCollapsed, pgmPreviewHidden, decksScale, minimized, hidden, tabLayouts, ctrlModes };
+  const createPreset: CreateLayoutPreset =
+    raw.createPreset === 'bentoTop' || raw.createPreset === 'split' ? raw.createPreset : 'studio3';
+
+  return { compact, decksCollapsed, pgmPreviewHidden, decksScale, createPreset, minimized, hidden, tabLayouts, ctrlModes };
 }
 
 function loadInitialWorkspace(): StoredWorkspace {
@@ -555,6 +621,18 @@ function createWorkspaceStore() {
     get decksCollapsed() { return current().decksCollapsed; },
     get pgmPreviewHidden() { return current().pgmPreviewHidden; },
     get decksScale() { return current().decksScale; },
+    get createPreset(): CreateLayoutPreset { return current().createPreset || 'studio3'; },
+    applyCreatePreset(preset: CreateLayoutPreset) {
+      current().createPreset = preset;
+      // Ensure core creation boxes are visible when switching creation presets
+      const mustShow = new Set(['create_preview', 'layer_tree', 'inspector']);
+      current().hidden = current().hidden.filter(id => !mustShow.has(id));
+      current().tabLayouts = {
+        ...current().tabLayouts,
+        create: makeCreatePresetLayout(preset),
+      };
+      persist();
+    },
     get minimized() { return current().minimized; },
     get hidden() { return current().hidden; },
     get popoverOpen() { return popoverOpen; },
@@ -598,7 +676,7 @@ function createWorkspaceStore() {
     },
 
     resetPanelSize(tab: TabKey, id: string) {
-      const factory = makeFactoryTabLayout(tab)[id];
+      const factory = makeFactoryTabLayout(tab, current().createPreset || 'studio3')[id];
       const def = PANEL_DEF_MAP.get(id);
       const cur = current().tabLayouts[tab]?.[id];
       if (!cur || (!factory && !def)) return;
