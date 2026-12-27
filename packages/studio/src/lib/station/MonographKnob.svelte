@@ -37,7 +37,7 @@
     size?: number;
     onchange: (val: number) => void;
     onToggleMidi?: () => void;
-    onClickLabel?: () => void;
+    onClickLabel?: (ev: MouseEvent) => void;
   } = $props();
 
   const R = 20;

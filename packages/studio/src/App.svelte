@@ -193,6 +193,97 @@
     return findTreeNode(list, transformNodeId);
   });
 
+  // ── Live Mouse / Touch Interaction for DERIVA Layers on Preview Canvas ──
+  const DERIVA_MOUSE_LABELS = ['↗ Empurrar', '✎ Carimbar', '🧲 Retorno', '✕ Apagar'];
+  let derivaPtrDown = $state(false);
+  let derivaLastUv = { x: 0.5, y: 0.5 };
+
+  function findDerivaTarget(deckHint?: 'A' | 'B'): { scope: 'scene' | 'master'; deck?: 'A' | 'B'; id: string; mouseMode: number } | null {
+    const scope: 'scene' | 'master' = (!deckHint && activeTab === 'master') ? 'master' : 'scene';
+    const deckKey: 'A' | 'B' = deckHint || (isCreateMode ? 'A' : editTarget);
+    const lt = scope === 'master'
+      ? st?.master?.layerTree
+      : (deckKey === 'B' ? st?.deckB?.layerTree : st?.deckA?.layerTree);
+    const tree = lt?.tree || [];
+    const selId = lt?.selectedNodeId;
+    if (selId && selId !== 'root') {
+      const hit = findTreeNode(tree, selId);
+      if (hit && hit.kind === 'deriva' && hit.visible !== false) {
+        const mm = Number(lt?.selectedInfo?.derivaConfig?.mouseMode ?? hit.source?.derivaConfig?.mouseMode ?? 0);
+        return { scope, deck: deckKey, id: hit.id, mouseMode: mm };
+      }
+    }
+    // Fallback: topmost visible DERIVA layer in this tree
+    function findTopDeriva(list: any[]): any {
+      for (let i = (list?.length || 0) - 1; i >= 0; i--) {
+        const n = list[i];
+        if (!n || n.visible === false) continue;
+        if (n.kind === 'deriva') return n;
+        if (n.kind === 'group' && Array.isArray(n.children)) {
+          const hit = findTopDeriva(n.children);
+          if (hit) return hit;
+        }
+      }
+      return null;
+    }
+    const top = findTopDeriva(tree);
+    if (!top) return null;
+    return {
+      scope,
+      deck: deckKey,
+      id: top.id,
+      mouseMode: Number(top.source?.derivaConfig?.mouseMode ?? 0),
+    };
+  }
+
+  let activeCreateDeriva = $derived(findDerivaTarget('A'));
+
+  function handleDerivaPointer(ev: PointerEvent, phase: 'down' | 'move' | 'up' | 'leave', deckHint?: 'A' | 'B') {
+    if (transformMode) return;
+    const tgt = findDerivaTarget(deckHint);
+    if (!tgt) return;
+    const el = ev.currentTarget as HTMLElement;
+    const canvasEl = el.querySelector('canvas') || el;
+    const r = canvasEl.getBoundingClientRect();
+    if (r.width <= 1 || r.height <= 1) return;
+    const nx = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
+    const ny = Math.max(0, Math.min(1, 1 - (ev.clientY - r.top) / r.height));
+
+    if (phase === 'down') {
+      ev.stopPropagation();
+      derivaPtrDown = true;
+      derivaLastUv = { x: nx, y: ny };
+      try { el.setPointerCapture(ev.pointerId); } catch {}
+      send('ltDerivaAction', {
+        scope: tgt.scope,
+        deck: tgt.deck,
+        id: tgt.id,
+        action: 'pointer',
+        data: { x: nx, y: ny, vx: 0, vy: 0, down: true, active: true },
+      });
+    } else if (phase === 'move') {
+      const vx = derivaPtrDown ? (nx - derivaLastUv.x) * 2.4 : 0;
+      const vy = derivaPtrDown ? (ny - derivaLastUv.y) * 2.4 : 0;
+      derivaLastUv = { x: nx, y: ny };
+      send('ltDerivaAction', {
+        scope: tgt.scope,
+        deck: tgt.deck,
+        id: tgt.id,
+        action: 'pointer',
+        data: { x: nx, y: ny, vx, vy, down: derivaPtrDown, active: true },
+      });
+    } else if (phase === 'up' || phase === 'leave') {
+      derivaPtrDown = false;
+      send('ltDerivaAction', {
+        scope: tgt.scope,
+        deck: tgt.deck,
+        id: tgt.id,
+        action: 'pointer',
+        data: { x: nx, y: ny, vx: 0, vy: 0, down: false, active: phase === 'up' },
+      });
+    }
+  }
+
   const PANEL_BY_ID = new Map<string, PanelMeta>(PANEL_DEFS.map((p) => [p.id, p]));
 
   function openDeckTab(deck: 'A' | 'B') {
@@ -715,7 +806,20 @@
     <!-- Centered Live Hero WebGL2 Canvas Frame (exact chosen Aspect Ratio!) -->
     <div class="mq-create-stage">
       <div class="mq-create-frame" style="aspect-ratio:{canvasBaseDims.w} / {canvasBaseDims.h}; --ar:{(canvasBaseDims.w / Math.max(1, canvasBaseDims.h)).toFixed(5)};">
-        <div class="mq-create-canvas-host" bind:this={createPreviewHost}></div>
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div
+          class="mq-create-canvas-host"
+          style={activeCreateDeriva && !transformMode ? 'cursor:crosshair; touch-action:none;' : ''}
+          bind:this={createPreviewHost}
+          onpointerdown={(e) => handleDerivaPointer(e, 'down', 'A')}
+          onpointermove={(e) => handleDerivaPointer(e, 'move', 'A')}
+          onpointerup={(e) => handleDerivaPointer(e, 'up', 'A')}
+          onpointerleave={(e) => handleDerivaPointer(e, 'leave', 'A')}
+          onpointercancel={(e) => handleDerivaPointer(e, 'leave', 'A')}
+        ></div>
+        {#if activeCreateDeriva && !transformMode}
+          <span class="mq-deriva-ptr-badge">🖱 DERIVA · {DERIVA_MOUSE_LABELS[activeCreateDeriva.mouseMode] || '↗ Empurrar'}</span>
+        {/if}
         {#if createSafeGrid}
           <div class="mq-create-safe-grid" aria-hidden="true"></div>
         {/if}
@@ -1192,7 +1296,7 @@
     <div class="mq-row">
       <div class="mq-brand">
         <h1>Maquinário</h1>
-        <span>v1.3 · Layer-First · 16-bit</span>
+        <span>v1.3.1 · Layer-First · 16-bit</span>
       </div>
       <!-- 3 Mesas Rápidas + Meus Layouts Salvos + Travar + Painéis Ocultos -->
       <div class="mq-row" style="gap:3px; margin-left:4px;">
@@ -1470,7 +1574,16 @@
         </span>
         <span class="mq-pill">{(st?.deckA?.engineType || '—').toUpperCase()}</span>
       </div>
-      <div class="mq-monitor-stage">
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div
+        class="mq-monitor-stage"
+        style={findDerivaTarget('A') && !transformMode ? 'cursor:crosshair; touch-action:none;' : ''}
+        onpointerdown={(e) => handleDerivaPointer(e, 'down', 'A')}
+        onpointermove={(e) => handleDerivaPointer(e, 'move', 'A')}
+        onpointerup={(e) => handleDerivaPointer(e, 'up', 'A')}
+        onpointerleave={(e) => handleDerivaPointer(e, 'leave', 'A')}
+        onpointercancel={(e) => handleDerivaPointer(e, 'leave', 'A')}
+      >
         <canvas bind:this={deckACanvas} width="320" height="180"></canvas>
         <div class="mq-stage-tag">
           A · FX: {st?.deckA?.fx || 'none'}{(st?.deckA?.layerTree?.telemetry?.totalNodes || st?.deckA?.layers?.scene?.length || 0) > 0 ? ` · ${st?.deckA?.layerTree?.telemetry?.totalNodes || st?.deckA?.layers?.scene?.length} cam` : ''}
@@ -1571,7 +1684,16 @@
         </span>
         <span class="mq-pill">{(st?.deckB?.engineType || '—').toUpperCase()}</span>
       </div>
-      <div class="mq-monitor-stage">
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div
+        class="mq-monitor-stage"
+        style={findDerivaTarget('B') && !transformMode ? 'cursor:crosshair; touch-action:none;' : ''}
+        onpointerdown={(e) => handleDerivaPointer(e, 'down', 'B')}
+        onpointermove={(e) => handleDerivaPointer(e, 'move', 'B')}
+        onpointerup={(e) => handleDerivaPointer(e, 'up', 'B')}
+        onpointerleave={(e) => handleDerivaPointer(e, 'leave', 'B')}
+        onpointercancel={(e) => handleDerivaPointer(e, 'leave', 'B')}
+      >
         <canvas bind:this={pvwCanvas} width="320" height="180"></canvas>
         <div class="mq-stage-tag">
           B · FX: {st?.deckB?.fx || 'none'}{(st?.deckB?.layerTree?.telemetry?.totalNodes || st?.deckB?.layers?.scene?.length || 0) > 0 ? ` · ${st?.deckB?.layerTree?.telemetry?.totalNodes || st?.deckB?.layers?.scene?.length} cam` : ''}

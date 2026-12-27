@@ -885,7 +885,17 @@ export function createLayerTreeEngine({
         width: Math.min(960, lastWidth),
         height: Math.min(540, lastHeight),
       })
+      const cfg = normalizeDerivaConfig(hit.node.source.derivaConfig || {})
+      if (cfg.preset && (!hit.node.sourceParams || Object.keys(hit.node.sourceParams).length === 0)) {
+        rt.deriva.applyPreset(cfg.preset)
+      }
+      rt.deriva.applyConfig(cfg)
+      applySavedSourceParams(rt, hit.node)
       rt.ready = true
+    }
+    if (action === "pointer" && payload && typeof payload === "object") {
+      rt.deriva.setPointer(payload)
+      return true
     }
     if (action === "clear") {
       rt.deriva.clear()

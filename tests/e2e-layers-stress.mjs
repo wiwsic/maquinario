@@ -363,8 +363,8 @@ try {
   console.log("  [7] DERIVA seed='below' (Camadas Abaixo):", derivaBelowStats)
   assert.ok(derivaBelowStats.mean > 20, `DERIVA sobre Camadas Abaixo deveria renderizar vivo (obteve ${derivaBelowStats.mean.toFixed(1)})`)
 
-  // Mudar para Modo Criação e capturar screenshot de QA com DERIVA ativo!
-  await page.evaluate(() => {
+  // Mudar para Modo Criação, testar Cor RGB da Derivação + Pincel Mouse + Views Blocos/Knobs!
+  const derivaTintId = await page.evaluate(() => {
     const mq = window.__MAQUINARIO__
     mq.dispatch("ltClearTree", { scope: "scene" })
     mq.dispatch("ltAddNode", {
@@ -373,15 +373,55 @@ try {
         kind: "deriva",
         name: "DERIVA · 5 Portais",
         source: {
-          derivaConfig: { preset: "chaos-5layers", seed: "chaos", maskType: 2, mode: 3, wrapMode: 0, showMask: false, frozen: false },
+          derivaConfig: {
+            preset: "chaos-5layers",
+            seed: "chaos",
+            maskType: 2,
+            mode: 3,
+            wrapMode: 0,
+            showMask: false,
+            frozen: false,
+            mouseMode: 1,
+            tintMode: 1,
+            tintColor: "#ff2030",
+          },
         },
       },
     })
+    const id = mq.getState().deckA.layerTree.tree[0].id
+    mq.dispatch("ltSetNodeSourceParam", { scope: "scene", id, key: "scene:tintAmt", value: 1.0 })
+    mq.dispatch("ltSetNodeSourceParam", { scope: "scene", id, key: "scene:speed", value: 2.2 })
+    // Simular pincelada de mouse no centro do canvas
+    mq.dispatch("ltDerivaAction", { scope: "scene", id, action: "pointer", data: { x: 0.5, y: 0.5, vx: 0.04, vy: -0.02, down: true, active: true } })
     const btn = Array.from(document.querySelectorAll("button.mq-tab-btn")).find(b => b.textContent?.includes("Criação"))
     if (btn) btn.click()
+    return id
   })
   await waitFrames(1800)
-  await page.screenshot({ path: `${ART}/qa-v130-deriva.png` })
+  const derivaTintStats = await readDeckStats("A")
+  console.log("  [7] DERIVA Cor RGB (#ff2030) + Mouse:", derivaTintStats)
+  assert.ok(derivaTintStats.r > derivaTintStats.g * 1.4 && derivaTintStats.r > derivaTintStats.b * 1.3, `Cor RGB #ff2030 deveria dominar R (R=${derivaTintStats.r.toFixed(1)} G=${derivaTintStats.g.toFixed(1)} B=${derivaTintStats.b.toFixed(1)})`)
+
+  // Voltar p/ cor Ouro elegante + capturar screenshot em Modo Blocos e Modo Knobs!
+  await page.evaluate(id => {
+    const mq = window.__MAQUINARIO__
+    mq.dispatch("ltDerivaAction", { scope: "scene", id, action: "setConfig", data: { tintMode: 3, tintColor: "#dfb06a", mouseMode: 0, frozen: true } })
+    mq.dispatch("ltDerivaAction", { scope: "scene", id, action: "pointer", data: { x: 0.5, y: 0.5, vx: 0, vy: 0, down: false, active: false } })
+    const inspBody = document.querySelector(".insp-body")
+    if (inspBody) inspBody.scrollTop = 360
+  }, derivaTintId)
+  await waitFrames(400)
+  await page.screenshot({ path: `${ART}/qa-v131-deriva-blocks.png`, animations: "disabled" })
+
+  // Alternar para visualização "🎛 Knobs" e capturar QA screenshot!
+  await page.evaluate(() => {
+    const kBtn = Array.from(document.querySelectorAll("button.pcd-mode-btn")).find(b => b.textContent?.includes("Knobs"))
+    if (kBtn) kBtn.click()
+    const inspBody = document.querySelector(".insp-body")
+    if (inspBody) inspBody.scrollTop = 520
+  })
+  await waitFrames(300)
+  await page.screenshot({ path: `${ART}/qa-v131-deriva-knobs.png`, animations: "disabled" })
 
   assert.equal(pageErrors.length, 0, `Page errors encontrados: ${pageErrors.join(" | ")}`)
   assert.equal(consoleErrors.length, 0, `Console errors encontrados: ${consoleErrors.join(" | ")}`)

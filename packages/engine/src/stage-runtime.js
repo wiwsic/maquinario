@@ -1575,11 +1575,13 @@ export async function mountMaquinarioStage({
         break
       }
       case "ltDerivaAction": {
-        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
+        const lt = payload?.scope === "master"
+          ? stage.masterLayerTree
+          : (payload?.deck ? stage.getDeck(payload.deck).layerTree : dk.layerTree)
         if (payload?.id && payload?.action && typeof lt.derivaAction === "function") {
           lt.derivaAction(payload.id, payload.action, payload.data ?? payload.payload ?? null)
         }
-        emitState(true)
+        if (payload?.action !== "pointer") emitState(true)
         break
       }
       case "ltSetNodeLiveCode": {
@@ -2210,6 +2212,8 @@ export {
   DERIVA_MASKS,
   DERIVA_SEEDS,
   DERIVA_WRAP_MODES,
+  DERIVA_MOUSE_MODES,
+  DERIVA_TINT_MODES,
   DERIVA_PRESETS,
   DEFAULT_DERIVA_CONFIG,
   DERIVA_PARAM_DEFS,
