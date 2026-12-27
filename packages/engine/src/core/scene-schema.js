@@ -163,6 +163,10 @@ export function normalizeLegacyTrackToScene(track, index = 0) {
       presetState: track._json || null,
       autoAgents: track.autoAgents || null,
     }
+  } else if (type === "deriva") {
+    payload = {
+      derivaConfig: track.derivaConfig ? deepClone(track.derivaConfig) : undefined,
+    }
   } else if (type === "camera") {
     payload = { style: track.style || "pelicula-bw", deviceId: track.deviceId || "" }
   } else if (type === "media") {
@@ -224,6 +228,8 @@ export function sceneToSetTrackEntry(scene, overrides = null) {
     if (s.engine.payload.presetRef) entry.preset = s.engine.payload.presetRef
     if (s.engine.payload.presetState) entry._json = deepClone(s.engine.payload.presetState)
     if (s.engine.payload.autoAgents) entry.autoAgents = deepClone(s.engine.payload.autoAgents)
+  } else if (type === "deriva") {
+    if (s.engine.payload.derivaConfig) entry.derivaConfig = deepClone(s.engine.payload.derivaConfig)
   } else if (type === "camera") {
     entry.style = s.engine.payload.style || "pelicula-bw"
     if (s.engine.payload.deviceId) entry.deviceId = s.engine.payload.deviceId

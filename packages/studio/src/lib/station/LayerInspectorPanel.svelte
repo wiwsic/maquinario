@@ -64,8 +64,54 @@
   let selectedNode = $derived<any>(
     selectedId && selectedId !== 'root' && selectedId !== '__legacy_base__' ? findNode(tree, selectedId) : null
   );
-  let isGenerative = $derived(selectedNode && ['hydra', 'physarum', 'p5', 'three'].includes(selectedNode.kind));
+  let isGenerative = $derived(selectedNode && ['hydra', 'physarum', 'p5', 'three', 'deriva'].includes(selectedNode.kind));
+  let isDeriva = $derived(selectedNode?.kind === 'deriva');
   let isGroup = $derived(selectedNode?.kind === 'group');
+
+  const DERIVA_PRESET_BTNS = [
+    { id: 'chaos-portal',  label: 'Portal CHAOS + Sort' },
+    { id: 'below-portal',  label: '⬇ Abaixo → Sort' },
+    { id: 'chaos-5layers', label: '5 Portais + Espiral' },
+    { id: 'slit-monogrid', label: 'Fenda + Monogrid' },
+    { id: 'islands-melt',  label: 'Ilhas + Melt' },
+    { id: 'portal-curl',   label: 'Portal + Curl' },
+    { id: 'asendorf-full', label: 'Asendorf Cheio' },
+  ];
+  const DERIVA_MASK_BTNS = [
+    { id: 1, label: '◎ Portal' },
+    { id: 2, label: '✦ 5 Portais' },
+    { id: 3, label: '║ Fenda' },
+    { id: 4, label: '❖ Ilhas' },
+    { id: 0, label: '◻ Cheia' },
+    { id: 5, label: '◌ Pausa' },
+  ];
+  const DERIVA_MODE_BTNS = [
+    { id: 0, label: 'ASDF Sort' },
+    { id: 1, label: 'Melt' },
+    { id: 2, label: 'Monogrid' },
+    { id: 3, label: 'CHAOS' },
+    { id: 4, label: 'Areia' },
+    { id: 5, label: 'Curl' },
+  ];
+  const DERIVA_SEED_BTNS = [
+    { id: 'below',     label: '⬇ Abaixo' },
+    { id: 'chaos',     label: '⚡ CHAOS' },
+    { id: 'editorial', label: '◈ Editorial' },
+    { id: 'brutalist', label: '▦ Brutal' },
+    { id: 'typo',      label: 'T Tipo' },
+    { id: 'rings',     label: '◎ Anéis' },
+    { id: 'camera',    label: '📷 Câm' },
+  ];
+  const DERIVA_WRAP_BTNS = [
+    { id: 0, label: '∞ Wrap' },
+    { id: 1, label: '⇄ Espelho' },
+    { id: 2, label: '⇥ Preto' },
+  ];
+
+  function derivaCmd(action: string, data?: any) {
+    if (!selectedNode) return;
+    send('ltDerivaAction', { scope, id: selectedNode.id, action, data });
+  }
   let isMediaNode = $derived(selectedNode && ['video', 'image', 'gif', 'camera', 'text'].includes(selectedNode.kind));
   let isLegacyBase = $derived(scope === 'scene' && tree.length === 0 && selectedId === '__legacy_base__');
 
@@ -695,7 +741,9 @@
         <button type="button" class="insp-tab {subTab === 'blend' ? 'active' : ''}" onclick={() => (subTab = 'blend')}>◈ Blend &amp; Mod</button>
         <button type="button" class="insp-tab {subTab === 'color' ? 'active' : ''}" onclick={() => (subTab = 'color')}>◐ Cor{nodeHasColorGrade ? ' ●' : ''}</button>
         <button type="button" class="insp-tab {subTab === 'fx' ? 'active' : ''}" onclick={() => (subTab = 'fx')}>✦ Post-FX</button>
-        <button type="button" class="insp-tab {subTab === 'code' ? 'active' : ''}" onclick={() => (subTab = 'code')}>&lt;&gt; Código</button>
+        {#if !isDeriva}
+          <button type="button" class="insp-tab {subTab === 'code' ? 'active' : ''}" onclick={() => (subTab = 'code')}>&lt;&gt; Código</button>
+        {/if}
       {:else if isGroup}
         <button type="button" class="insp-tab {subTab === 'blend' ? 'active' : ''}" onclick={() => (subTab = 'blend')}>◈ Blend &amp; Mod</button>
         <button type="button" class="insp-tab {subTab === 'color' ? 'active' : ''}" onclick={() => (subTab = 'color')}>◐ Cor{nodeHasColorGrade ? ' ●' : ''}</button>
@@ -712,6 +760,76 @@
       {#if subTab === 'controls' && isGenerative}
         {@const sParams = selectedInfo?.sceneParams || []}
         {@const sCCs = selectedInfo?.scriptCCs || []}
+        {#if isDeriva}
+          {@const dCfg = selectedInfo?.derivaConfig || selectedNode.source?.derivaConfig || { seed: 'chaos', maskType: 1, mode: 0, wrapMode: 0, showMask: false, frozen: false, preset: 'chaos-portal' }}
+          <div class="insp-box" style="border-color:rgba(223,176,106,0.34);">
+            <div class="mq-row" style="justify-content:space-between; gap:4px;">
+              <span class="insp-sec-lbl" style="margin:0; color:var(--gold);">🌊 DERIVA · PING-PONG GPU</span>
+              <div class="mq-row" style="gap:3px;">
+                <button type="button" class="mq-btn mini primary" onclick={() => derivaCmd('clear')} title="Limpar para preto e deixar a máscara popular o canvas do zero">⬛ Popular</button>
+                <button type="button" class="mq-btn mini" onclick={() => derivaCmd('stampFull')} title="Carimbar a fonte inteira no canvas agora">🖼 Cheio</button>
+                <button type="button" class="mq-btn mini {dCfg.frozen ? 'danger' : ''}" onclick={() => derivaCmd('setConfig', { frozen: !dCfg.frozen })}>{dCfg.frozen ? '▶' : '⏸'}</button>
+                <button type="button" class="mq-btn mini {dCfg.showMask ? 'gold-active' : ''}" onclick={() => derivaCmd('setConfig', { showMask: !dCfg.showMask })} title="Mostrar contorno da máscara CHAOS">👁</button>
+              </div>
+            </div>
+
+            <div class="insp-sec-lbl" style="margin:2px 0 0;">PRESETS RÁPIDOS</div>
+            <div class="mq-row" style="gap:3px; flex-wrap:wrap;">
+              {#each DERIVA_PRESET_BTNS as pr (pr.id)}
+                <button
+                  type="button"
+                  class="mq-btn mini {dCfg.preset === pr.id ? 'gold-active' : ''}"
+                  onclick={() => derivaCmd('applyPreset', pr.id)}
+                >{pr.label}</button>
+              {/each}
+            </div>
+
+            <div class="insp-sec-lbl" style="margin:2px 0 0; color:var(--gold);">1 · MÁSCARA DE POPULAÇÃO (DNA CHAOS)</div>
+            <div class="mq-row" style="gap:3px; flex-wrap:wrap;">
+              {#each DERIVA_MASK_BTNS as mk (mk.id)}
+                <button
+                  type="button"
+                  class="mq-btn mini {Number(dCfg.maskType) === mk.id ? 'gold-active' : ''}"
+                  onclick={() => derivaCmd('setConfig', { maskType: mk.id })}
+                >{mk.label}</button>
+              {/each}
+            </div>
+
+            <div class="insp-sec-lbl" style="margin:2px 0 0; color:var(--blue);">2 · ALGORITMO DE DESLOCAMENTO (ASENDORF)</div>
+            <div class="mq-row" style="gap:3px; flex-wrap:wrap;">
+              {#each DERIVA_MODE_BTNS as md (md.id)}
+                <button
+                  type="button"
+                  class="mq-btn mini {Number(dCfg.mode) === md.id ? 'pvw-active' : ''}"
+                  onclick={() => derivaCmd('setConfig', { mode: md.id })}
+                >{md.label}</button>
+              {/each}
+            </div>
+
+            <div class="insp-sec-lbl" style="margin:2px 0 0;">3 · FONTE (SEED) &amp; BORDA</div>
+            <div class="mq-row" style="gap:3px; flex-wrap:wrap;">
+              {#each DERIVA_SEED_BTNS as sd (sd.id)}
+                <button
+                  type="button"
+                  class="mq-btn mini {dCfg.seed === sd.id ? 'gold-active' : ''}"
+                  onclick={() => derivaCmd('setConfig', { seed: sd.id })}
+                >{sd.label}</button>
+              {/each}
+            </div>
+            <div class="mq-row" style="justify-content:space-between; gap:4px; margin-top:2px;">
+              <span class="st-mono" style="font-size:9.5px; color:var(--dim);">BORDA:</span>
+              <div class="mq-row" style="gap:3px;">
+                {#each DERIVA_WRAP_BTNS as wp (wp.id)}
+                  <button
+                    type="button"
+                    class="mq-btn mini {Number(dCfg.wrapMode) === wp.id ? 'gold-active' : ''}"
+                    onclick={() => derivaCmd('setConfig', { wrapMode: wp.id })}
+                  >{wp.label}</button>
+                {/each}
+              </div>
+            </div>
+          </div>
+        {/if}
         <div class="mq-row" style="justify-content:space-between;">
           <span class="st-mono" style="font-size:10px; color:var(--gold);">{sParams.length + sCCs.length} CONTROLES DA CAMADA</span>
           {#if sCCs.length > 0}

@@ -66,6 +66,7 @@
     physarum: { icon: '🧬', badge: 'PHYSARUM', color: 'var(--red)' },
     p5:       { icon: '🎨', badge: 'P5.JS',    color: 'var(--purple)' },
     three:    { icon: '🧊', badge: '3D / TD',  color: 'var(--blue)' },
+    deriva:   { icon: '🌊', badge: 'DERIVA',   color: 'var(--gold)' },
     camera:   { icon: '📷', badge: 'CÂMERA',   color: 'var(--red)' },
     video:    { icon: '🎬', badge: 'VÍDEO',    color: 'var(--gold)' },
     gif:      { icon: '✦',  badge: 'GIF',      color: 'var(--purple)' },
@@ -91,7 +92,7 @@
     const lib: any[] = st?.library || [];
     const q = catalogSearch.trim().toLowerCase();
     return lib.filter((sc) => {
-      if (!['hydra', 'physarum', 'p5', 'three'].includes(sc.engineType)) return false;
+      if (!['hydra', 'physarum', 'p5', 'three', 'deriva'].includes(sc.engineType)) return false;
       if (catalogEngine !== 'all' && sc.engineType !== catalogEngine) return false;
       if (q && !`${sc.name} ${sc.id} ${(sc.tags || []).join(' ')}`.toLowerCase().includes(q)) return false;
       return true;
@@ -179,6 +180,22 @@
         name: 'TD Point Cloud 3D',
         blendMode: hasExisting ? 'add' : 'normal',
         source: { sketch: 'TD_01_LIDAR_VALLEY' },
+      },
+      deriva: {
+        kind: 'deriva',
+        name: hasExisting ? 'DERIVA (Camadas Abaixo)' : 'DERIVA · Portal CHAOS',
+        blendMode: 'normal',
+        source: {
+          derivaConfig: {
+            preset: hasExisting ? 'below-portal' : 'chaos-portal',
+            seed: hasExisting ? 'below' : 'chaos',
+            maskType: 1,
+            mode: 0,
+            wrapMode: 0,
+            showMask: false,
+            frozen: false,
+          },
+        },
       },
       camera: {
         kind: 'camera',
@@ -420,6 +437,7 @@
           <button type="button" class="lt-eng-btn" onclick={() => quickAddEngine('physarum')}><span>🧬</span><strong>Physarum</strong><small>Agentes GPU</small></button>
           <button type="button" class="lt-eng-btn" onclick={() => quickAddEngine('p5')}><span>🎨</span><strong>p5.js</strong><small>Sketch 2D</small></button>
           <button type="button" class="lt-eng-btn" onclick={() => quickAddEngine('three')}><span>🧊</span><strong>Three.js 3D</strong><small>TD Point Cloud</small></button>
+          <button type="button" class="lt-eng-btn gold" onclick={() => quickAddEngine('deriva')}><span>🌊</span><strong>DERIVA</strong><small>Pixels + Máscara</small></button>
           <button type="button" class="lt-eng-btn" onclick={() => quickAddEngine('camera')}><span>📷</span><strong>Câmera + ML</strong><small>UVC · 18 ML</small></button>
           <button type="button" class="lt-eng-btn" onclick={() => quickAddEngine('text')}><span>✎</span><strong>Texto</strong><small>23 Fontes</small></button>
           <button type="button" class="lt-eng-btn gold" onclick={() => quickAddEngine('group')}><span>📁</span><strong>Novo Grupo</strong><small>Pasta c/ FX</small></button>
@@ -427,7 +445,7 @@
       {:else if addTab === 'catalog'}
         <div class="mq-row" style="gap:4px;">
           <input class="mq-input" style="flex:1;" placeholder="Buscar script no catálogo…" bind:value={catalogSearch} />
-          {#each ['all', 'hydra', 'physarum', 'p5', 'three'] as f}
+          {#each ['all', 'hydra', 'physarum', 'p5', 'three', 'deriva'] as f}
             <button type="button" class="mq-btn mini {catalogEngine === f ? 'gold-active' : ''}" onclick={() => (catalogEngine = f)}>
               {f === 'all' ? 'Todos' : f === 'three' ? '3D' : f.toUpperCase()}
             </button>

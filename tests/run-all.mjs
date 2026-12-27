@@ -539,4 +539,58 @@ await test("Stress de Árvore de Camadas (IDs Únicos, Move/Drag, Solo em Grupo 
   lt.dispose()
 })
 
+await test("Motor DERIVA v1.3: Schema, Presets, 17 SignalBus Params, Actions e Duplicação", async () => {
+  const {
+    createScene,
+    migrateLegacySceneToLayerTree,
+    createLayerTreeEngine,
+    GENERATIVE_LAYER_KINDS,
+    DERIVA_MODES,
+    DERIVA_MASKS,
+    DERIVA_SEEDS,
+    DERIVA_PRESETS,
+    DERIVA_PARAM_DEFS,
+  } = await import("../apps/web/public/stage/maquinario-engine.js")
+
+  assert.ok(GENERATIVE_LAYER_KINDS.includes("deriva"), "deriva deve constar em GENERATIVE_LAYER_KINDS")
+  assert.equal(DERIVA_MODES.length, 6)
+  assert.equal(DERIVA_MASKS.length, 6)
+  assert.equal(DERIVA_SEEDS.length, 7)
+  assert.ok(DERIVA_SEEDS.some(s => s.id === "below"), "Seed 'below' (Camadas Abaixo) obrigatório")
+  assert.ok(DERIVA_SEEDS.some(s => s.id === "camera"), "Seed 'camera' obrigatório")
+  assert.equal(DERIVA_PRESETS.length, 7)
+  assert.equal(DERIVA_PARAM_DEFS.length, 17)
+
+  const sc = createScene({ name: "DERIVA TESTE", engine: { type: "deriva" } })
+  assert.equal(sc.engine.type, "deriva")
+  const migrated = migrateLegacySceneToLayerTree(sc)
+  assert.equal(migrated.length, 1)
+  assert.equal(migrated[0].kind, "deriva")
+  assert.equal(migrated[0].source.derivaConfig.maskType, 1)
+  assert.equal(migrated[0].source.derivaConfig.mode, 0)
+
+  const lt = createLayerTreeEngine({})
+  const node = lt.addNode({ kind: "deriva", name: "DERIVA Layer" })
+  assert.equal(node.kind, "deriva")
+
+  assert.equal(lt.derivaAction(node.id, "applyPreset", "slit-monogrid"), true)
+  let info = lt.getNodeRuntimeInfo(node.id)
+  assert.equal(info.derivaConfig.preset, "slit-monogrid")
+  assert.equal(info.derivaConfig.maskType, 3)
+  assert.equal(info.derivaConfig.mode, 2)
+  assert.equal(info.sceneParams.length, 17, "DERIVA deve registrar todos os 17 parâmetros no SignalBus")
+
+  assert.equal(lt.derivaAction(node.id, "setConfig", { seed: "below", showMask: true, frozen: true }), true)
+  info = lt.getNodeRuntimeInfo(node.id)
+  assert.equal(info.derivaConfig.seed, "below")
+  assert.equal(info.derivaConfig.showMask, true)
+  assert.equal(info.derivaConfig.frozen, true)
+
+  const dup = lt.duplicateNode(node.id)
+  assert.notEqual(dup.id, node.id)
+  assert.equal(dup.kind, "deriva")
+  assert.equal(dup.source.derivaConfig.seed, "below")
+  lt.dispose()
+})
+
 console.log(`[maquinario/test] ${passed}/${passed} testes passaram!`)

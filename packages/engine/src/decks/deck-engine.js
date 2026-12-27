@@ -69,6 +69,7 @@ export function createDeckEngine({
     halfFloat,
     audioHub,
     bpmClock,
+    cameraAdapter,
     visionML,
     mediaCompositor: layers,
     loadScriptOnce,

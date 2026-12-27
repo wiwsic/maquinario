@@ -1574,6 +1574,14 @@ export async function mountMaquinarioStage({
         emitState()
         break
       }
+      case "ltDerivaAction": {
+        const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
+        if (payload?.id && payload?.action && typeof lt.derivaAction === "function") {
+          lt.derivaAction(payload.id, payload.action, payload.data ?? payload.payload ?? null)
+        }
+        emitState(true)
+        break
+      }
       case "ltSetNodeLiveCode": {
         const lt = payload?.scope === "master" ? stage.masterLayerTree : dk.layerTree
         if (payload?.id) {
@@ -1902,6 +1910,7 @@ export async function mountMaquinarioStage({
           physarum: "PHYSARUM",
           p5: "P5.JS",
           three: "3D",
+          deriva: "DERIVA",
           camera: "CÂMERA",
           media: "CAMADAS",
         }
@@ -2196,7 +2205,19 @@ export { createPostFxRunner, ALL_POSTFX_OPTIONS, COLOR_FILTER_OPTIONS } from "./
 export { createFboPool } from "./decks/fbo-pool.js"
 export { createLayerTreeEngine } from "./decks/layer-tree-engine.js"
 export {
+  createDerivaRunner,
+  DERIVA_MODES,
+  DERIVA_MASKS,
+  DERIVA_SEEDS,
+  DERIVA_WRAP_MODES,
+  DERIVA_PRESETS,
+  DEFAULT_DERIVA_CONFIG,
+  DERIVA_PARAM_DEFS,
+  normalizeDerivaConfig,
+} from "./decks/deriva-runner.js"
+export {
   LAYER_TREE_SCHEMA_VERSION,
+  GENERATIVE_LAYER_KINDS,
   LAYER_TREE_BLEND_MODES,
   HYDRA_MODULATE_MODES,
   normalizeLayerNode,
@@ -2218,3 +2239,4 @@ export {
   subtreeHasActiveSolo,
   groupHasVisibleRenderableContent,
 } from "./core/layer-tree-schema.js"
+export { createScene } from "./core/scene-schema.js"

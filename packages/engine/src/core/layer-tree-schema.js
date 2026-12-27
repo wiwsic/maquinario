@@ -14,10 +14,11 @@
 //   - Migrador automático 100% retrocompatível v1 → v2 para cenas/sets salvos!
 // ═══════════════════════════════════════════════════════════════════════════
 import { normalizeUnifiedLayer } from "./layer-compositor.js"
+import { normalizeDerivaConfig } from "../decks/deriva-runner.js"
 
 export const LAYER_TREE_SCHEMA_VERSION = 2
 
-export const GENERATIVE_LAYER_KINDS = ["hydra", "physarum", "p5", "three"]
+export const GENERATIVE_LAYER_KINDS = ["hydra", "physarum", "p5", "three", "deriva"]
 export const MEDIA_LAYER_KINDS = ["video", "image", "gif", "camera", "text"]
 export const ALL_LAYER_NODE_KINDS = ["group", ...GENERATIVE_LAYER_KINDS, ...MEDIA_LAYER_KINDS]
 
@@ -160,6 +161,9 @@ export function normalizeLayerNode(raw = {}, idx = 0) {
     else if (kind === "physarum") defaultName = srcIn.sourceName || srcIn.autoAgents || "Physarum"
     else if (kind === "p5") defaultName = srcIn.sourceName || srcIn.sketch || "p5.js"
     else if (kind === "three") defaultName = srcIn.sourceName || srcIn.sketch || "Three.js 3D"
+    else if (kind === "deriva") defaultName = srcIn.sourceName || "DERIVA"
+
+    const rawDerivaCfg = srcIn.derivaConfig || raw.derivaConfig || null
 
     return {
       ...common,
@@ -171,6 +175,7 @@ export function normalizeLayerNode(raw = {}, idx = 0) {
         autoAgents: typeof srcIn.autoAgents === "string" ? srcIn.autoAgents : (typeof raw.autoAgents === "string" ? raw.autoAgents : ""),
         scriptPath: typeof srcIn.scriptPath === "string" ? srcIn.scriptPath : (typeof raw.scriptPath === "string" ? raw.scriptPath : ""),
         sourceName: String(srcIn.sourceName || raw.sourceName || defaultName),
+        ...(kind === "deriva" ? { derivaConfig: normalizeDerivaConfig(rawDerivaCfg || {}) } : {}),
       },
       sourceParams: raw.sourceParams && typeof raw.sourceParams === "object" ? deepClone(raw.sourceParams) : {},
       mlEffect: typeof raw.mlEffect === "string" ? raw.mlEffect : "none",
@@ -248,6 +253,7 @@ export function migrateLegacySceneToLayerTree(scene = {}) {
         autoAgents: typeof payload.autoAgents === "string" ? payload.autoAgents : (typeof scene.autoAgents === "string" ? scene.autoAgents : ""),
         scriptPath: typeof payload.scriptPath === "string" ? payload.scriptPath : (typeof scene.scriptPath === "string" ? scene.scriptPath : ""),
         sourceName: scene.name || engType.toUpperCase(),
+        ...(engType === "deriva" ? { derivaConfig: normalizeDerivaConfig(payload.derivaConfig || scene.derivaConfig || {}) } : {}),
       },
       sourceParams: scene?.render?.sceneParams ? deepClone(scene.render.sceneParams) : {},
     }, 0))

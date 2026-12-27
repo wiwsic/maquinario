@@ -220,7 +220,7 @@
     }
   });
 
-  function createSceneFromTemplate(tpl: 'media' | 'hydra' | 'physarum' | 'p5' | 'three' | 'camera') {
+  function createSceneFromTemplate(tpl: 'media' | 'hydra' | 'physarum' | 'p5' | 'three' | 'deriva' | 'camera') {
     send('setEditTarget', 'A');
     send('sceneCreate', { engineType: tpl, addToSet: newSceneAddToSet });
     newSceneModalOpen = false;
@@ -772,12 +772,12 @@
           { id: 'physarum', label: '+ PHYSARUM', tip: 'Criar cena Physarum GPU' },
           { id: 'p5',       label: '+ P5.JS',    tip: 'Criar cena p5.js modular' },
           { id: 'three',    label: '+ 3D',       tip: 'Criar cena Three.js 3D' },
+          { id: 'deriva',   label: '+ DERIVA',   tip: 'Criar cena DERIVA (Deslocamento de Pixels + Máscara CHAOS)' },
           { id: 'media',    label: '+ CAMADAS',  tip: 'Criar cena baseada em Camadas (Câmera, Vídeo, GIF, Imagem, Texto + ML)' },
         ] as eng (eng.id)}
           <button
             type="button"
-            class="mq-btn mini {eng.id === 'media' ? 'gold-active' : ''}"
-            style={eng.id === 'media' ? 'grid-column: span 2;' : ''}
+            class="mq-btn mini {eng.id === 'media' || eng.id === 'deriva' ? 'gold-active' : ''}"
             title={eng.tip}
             onclick={() => {
               send('sceneCreate', { engineType: eng.id });
@@ -1192,7 +1192,7 @@
     <div class="mq-row">
       <div class="mq-brand">
         <h1>Maquinário</h1>
-        <span>v1.2 · Layer-First · 16-bit</span>
+        <span>v1.3 · Layer-First · 16-bit</span>
       </div>
       <!-- 3 Mesas Rápidas + Meus Layouts Salvos + Travar + Painéis Ocultos -->
       <div class="mq-row" style="gap:3px; margin-left:4px;">
@@ -1662,6 +1662,10 @@
         <button type="button" class="mq-newscene-tpl" onclick={() => createSceneFromTemplate('three')}>
           <strong>🧊 Base Three.js 3D / TD</strong>
           <span>Cena 3D em WebGL2 pronta para nuvens de pontos e câmeras orbitais.</span>
+        </button>
+        <button type="button" class="mq-newscene-tpl" style="border-color:rgba(223,176,106,0.45);" onclick={() => createSceneFromTemplate('deriva')}>
+          <strong>🌊 Base DERIVA (Máscara + Pixels)</strong>
+          <span>Motor Ping-Pong GPU (Kim Asendorf + Máscara CHAOS) que popula o canvas do zero.</span>
         </button>
         <button type="button" class="mq-newscene-tpl" onclick={() => createSceneFromTemplate('camera')}>
           <strong>📷 Base Câmera + ML</strong>

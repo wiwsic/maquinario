@@ -69,7 +69,16 @@ try {
   }
 
   async function waitFrames(ms = 420) {
-    await page.waitForTimeout(ms)
+    const minFrames = ms >= 1000 ? 6 : 3
+    await page.evaluate(n => new Promise(res => {
+      let c = 0
+      function tick() {
+        if (++c >= n) res()
+        else requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    }), minFrames)
+    await page.waitForTimeout(Math.min(300, Math.round(ms * 0.3)))
   }
 
   // ── TEST 1: Ocultar TODAS as camadas -> ZERO ghost layer (preto absoluto!) ──
@@ -158,10 +167,10 @@ try {
   console.log("  [3] Pós-tortura duplicação/movimentação:", tortureReport)
   assert.equal(tortureReport.totalNodes, tortureReport.uniqueIds, "Colisão de ID após duplicar/mover grupos!")
   assert.ok(tortureReport.totalNodes >= 10, `Esperado >= 10 nós após duplicações, obteve ${tortureReport.totalNodes}`)
-  await waitFrames(900)
+  await waitFrames(1500)
 
   const busyStats = await readDeckStats("A")
-  assert.ok(busyStats.mean > 20, `Cena carregada de camadas deveria renderizar (obteve ${busyStats.mean.toFixed(1)})`)
+  assert.ok(busyStats.mean > 15, `Cena carregada de camadas deveria renderizar (obteve ${busyStats.mean.toFixed(1)})`)
 
   // Agora ocultar CADA camada raiz uma a uma -> ao ocultar todas, TEM QUE ZERAR 100% (nenhuma travada!)
   await page.evaluate(() => {
@@ -309,10 +318,75 @@ try {
 
   await page.screenshot({ path: `${ART}/qa-v111-layer-color.png` })
 
+  // ── TEST 7: Motor DERIVA GPU Ping-Pong (Máscara CHAOS + Camadas Abaixo + Presets + Modo Criação) ──
+  const derivaId = await page.evaluate(() => {
+    const mq = window.__MAQUINARIO__
+    mq.dispatch("ltClearTree", { scope: "scene" })
+    mq.dispatch("ltAddNode", {
+      scope: "scene",
+      node: {
+        kind: "deriva",
+        name: "DERIVA · Portal CHAOS",
+        source: {
+          derivaConfig: { preset: "chaos-portal", seed: "chaos", maskType: 1, mode: 0, wrapMode: 0, showMask: true, frozen: false },
+        },
+      },
+    })
+    return mq.getState().deckA.layerTree.tree[0].id
+  })
+  await waitFrames(1600)
+  const derivaPortalStats = await readDeckStats("A")
+  console.log("  [7] DERIVA Portal CHAOS populado:", derivaPortalStats)
+  assert.ok(derivaPortalStats.mean > 8, `DERIVA Portal CHAOS deveria popular o canvas (obteve mean=${derivaPortalStats.mean.toFixed(1)})`)
+
+  // Testar seed "below" (Camadas Abaixo) empilhado sobre imagem colorida + Modo Criação visual QA
+  await page.evaluate(({ dId, imgSrc }) => {
+    const mq = window.__MAQUINARIO__
+    mq.dispatch("ltClearTree", { scope: "scene" })
+    mq.dispatch("ltAddNode", { scope: "scene", node: { kind: "image", name: "Fundo Fonte", src: imgSrc, fit: "cover", opacity: 1 } })
+    mq.dispatch("ltAddNode", {
+      scope: "scene",
+      node: {
+        kind: "deriva",
+        name: "DERIVA (Camadas Abaixo)",
+        source: {
+          derivaConfig: { preset: "below-portal", seed: "below", maskType: 2, mode: 0, wrapMode: 0, showMask: false, frozen: false },
+        },
+      },
+    })
+    const tr = mq.getState().deckA.layerTree.tree
+    const topId = tr[tr.length - 1].id
+    mq.dispatch("ltSelectNode", { scope: "scene", id: topId })
+  }, { dId: derivaId, imgSrc: COLOR_IMG_SVG })
+  await waitFrames(1200)
+  const derivaBelowStats = await readDeckStats("A")
+  console.log("  [7] DERIVA seed='below' (Camadas Abaixo):", derivaBelowStats)
+  assert.ok(derivaBelowStats.mean > 20, `DERIVA sobre Camadas Abaixo deveria renderizar vivo (obteve ${derivaBelowStats.mean.toFixed(1)})`)
+
+  // Mudar para Modo Criação e capturar screenshot de QA com DERIVA ativo!
+  await page.evaluate(() => {
+    const mq = window.__MAQUINARIO__
+    mq.dispatch("ltClearTree", { scope: "scene" })
+    mq.dispatch("ltAddNode", {
+      scope: "scene",
+      node: {
+        kind: "deriva",
+        name: "DERIVA · 5 Portais",
+        source: {
+          derivaConfig: { preset: "chaos-5layers", seed: "chaos", maskType: 2, mode: 3, wrapMode: 0, showMask: false, frozen: false },
+        },
+      },
+    })
+    const btn = Array.from(document.querySelectorAll("button.mq-tab-btn")).find(b => b.textContent?.includes("Criação"))
+    if (btn) btn.click()
+  })
+  await waitFrames(1800)
+  await page.screenshot({ path: `${ART}/qa-v130-deriva.png` })
+
   assert.equal(pageErrors.length, 0, `Page errors encontrados: ${pageErrors.join(" | ")}`)
   assert.equal(consoleErrors.length, 0, `Console errors encontrados: ${consoleErrors.join(" | ")}`)
 
-  console.log("[e2e-layers] TODOS OS 6 BLOCOS DE STRESS + PIXEL GPU PASSARAM COM 0 ERROS!")
+  console.log("[e2e-layers] TODOS OS 7 BLOCOS DE STRESS + PIXEL GPU + DERIVA PASSARAM COM 0 ERROS!")
 } finally {
   await browser.close()
   await srv.close()

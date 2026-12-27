@@ -5,6 +5,17 @@ export { detectHalfFloatSupport, createPipelineRenderTarget, estimateRenderTarge
 export { createDeckMixer, MIXER_TRANSITIONS, getTransitionIndex, normalizeTransitionId } from "./decks/deck-mixer.js"
 export { createPostFxRunner, CLASSIC_POSTFX_IDS, SPECIAL_POSTFX_IDS, ALL_POSTFX_OPTIONS, COLOR_FILTER_OPTIONS } from "./decks/postfx-runner.js"
 export { createPhysarumRunner } from "./decks/physarum-runner.js"
+export {
+  createDerivaRunner,
+  DERIVA_MODES,
+  DERIVA_MASKS,
+  DERIVA_SEEDS,
+  DERIVA_WRAP_MODES,
+  DERIVA_PRESETS,
+  DEFAULT_DERIVA_CONFIG,
+  DERIVA_PARAM_DEFS,
+  normalizeDerivaConfig,
+} from "./decks/deriva-runner.js"
 export { createDeckEngine } from "./decks/deck-engine.js"
 export { createDualStage } from "./decks/dual-stage.js"
 export { createFboPool } from "./decks/fbo-pool.js"

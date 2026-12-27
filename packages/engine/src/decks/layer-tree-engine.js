@@ -15,6 +15,7 @@
 import * as THREE from "three"
 import { createSignalBus } from "../signal-bus.js"
 import { createPhysarumRunner } from "./physarum-runner.js"
+import { createDerivaRunner, normalizeDerivaConfig } from "./deriva-runner.js"
 import { createPostFxRunner } from "./postfx-runner.js"
 import { createFboPool } from "./fbo-pool.js"
 import { LAYER_COMP_VERT, LAYER_COMP_FRAG } from "../core/layer-blend-shader.js"
@@ -59,6 +60,7 @@ export function createLayerTreeEngine({
   halfFloat = true,
   audioHub = null,
   bpmClock = null,
+  cameraAdapter = null,
   visionML = null,
   mediaCompositor = null,
   loadScriptOnce = null,
@@ -170,6 +172,7 @@ export function createLayerTreeEngine({
     rt.disposed = true
     try {
       if (rt.physarum) rt.physarum.dispose()
+      if (rt.deriva) rt.deriva.dispose()
       if (rt.threeState && typeof rt.threeState.dispose === "function") rt.threeState.dispose()
       if (rt.p5Inst) rt.p5Inst.remove()
       if (rt.p5Host && rt.p5Host.parentNode) rt.p5Host.parentNode.removeChild(rt.p5Host)
@@ -207,6 +210,7 @@ export function createLayerTreeEngine({
       p5Canvas: null,
       threeState: null,
       physarum: null,
+      deriva: null,
       canvasTex: null,
     }
 
@@ -431,6 +435,25 @@ export function createLayerTreeEngine({
         rt.threeState = st
         applySavedSourceParams(rt, node)
         rt.ready = true
+      } else if (node.kind === "deriva") {
+        if (!rt.deriva) {
+          rt.deriva = createDerivaRunner({
+            signalBus: rt.signalBus,
+            audioHub,
+            cameraAdapter,
+            width: Math.min(960, w),
+            height: Math.min(540, h),
+          })
+        } else {
+          rt.deriva.registerParams()
+        }
+        const cfg = normalizeDerivaConfig(src.derivaConfig || {})
+        if (cfg.preset && (!node.sourceParams || Object.keys(node.sourceParams).length === 0)) {
+          rt.deriva.applyPreset(cfg.preset)
+        }
+        rt.deriva.applyConfig(cfg)
+        applySavedSourceParams(rt, node)
+        rt.ready = true
       }
     } catch (err) {
       rt.error = (err && err.message) || String(err)
@@ -440,7 +463,7 @@ export function createLayerTreeEngine({
     }
   }
 
-  function renderGenerativeNode(node, w, h, dtMs, timeSec) {
+  function renderGenerativeNode(node, w, h, dtMs, timeSec, baseTex = null) {
     let rt = genRuntimes.get(node.id)
     if (!rt || rt.kind !== node.kind) {
       if (rt) disposeGenRuntime(rt)
@@ -453,6 +476,12 @@ export function createLayerTreeEngine({
     if (!rt.ready) return { tex: null, acquiredRT: null }
 
     rt.signalBus.tick(dtMs)
+
+    if (node.kind === "deriva" && rt.deriva && renderer) {
+      const dst = fboPool.acquire(w, h, { depthBuffer: false })
+      rt.deriva.stepAndRender(renderer, dst, dtMs, timeSec, baseTex)
+      return { tex: dst.texture, acquiredRT: dst }
+    }
 
     if (node.kind === "hydra" && rt.hydraInst && rt.canvasTex) {
       try {
@@ -665,7 +694,7 @@ export function createLayerTreeEngine({
         layerTex = grpRT.texture
         tempSrcRT = grpRT
       } else if (isGenerativeKind(node.kind)) {
-        const res = renderGenerativeNode(node, w, h, dtMs, timeSec)
+        const res = renderGenerativeNode(node, w, h, dtMs, timeSec, accRT.texture)
         layerTex = res.tex
         tempSrcRT = res.acquiredRT
       } else if (mediaCompositor && typeof mediaCompositor.renderLayerToTexture === "function") {
@@ -768,6 +797,15 @@ export function createLayerTreeEngine({
   function setTree(nextTree = []) {
     tree = normalizeLayerTree(nextTree)
     pruneOrphanResources()
+    for (const n of collectAllNodes(tree)) {
+      if (n.kind === "deriva") {
+        const rt = genRuntimes.get(n.id)
+        if (rt && rt.deriva) {
+          if (n.source?.derivaConfig) rt.deriva.applyConfig(n.source.derivaConfig)
+          applySavedSourceParams(rt, n)
+        }
+      }
+    }
     return tree
   }
 
@@ -831,6 +869,45 @@ export function createLayerTreeEngine({
     if (!hit) return null
     const fresh = cloneNodeWithFreshIds(hit.node)
     return addNode(fresh, hit.parent ? hit.parent.id : null, hit.index + 1)
+  }
+
+  function derivaAction(nodeId, action, payload = null) {
+    const hit = findNodeById(tree, nodeId)
+    if (!hit || hit.node.kind !== "deriva") return false
+    if (!hit.node.source) hit.node.source = {}
+    let rt = genRuntimes.get(nodeId)
+    if (!rt) rt = createGenRuntime(hit.node)
+    if (!rt.deriva) {
+      rt.deriva = createDerivaRunner({
+        signalBus: rt.signalBus,
+        audioHub,
+        cameraAdapter,
+        width: Math.min(960, lastWidth),
+        height: Math.min(540, lastHeight),
+      })
+      rt.ready = true
+    }
+    if (action === "clear") {
+      rt.deriva.clear()
+      return true
+    }
+    if (action === "stampFull") {
+      rt.deriva.stampFull()
+      return true
+    }
+    if (action === "setConfig" && payload && typeof payload === "object") {
+      const nextCfg = rt.deriva.applyConfig(payload)
+      hit.node.source.derivaConfig = nextCfg
+      return true
+    }
+    if (action === "applyPreset") {
+      const presetId = typeof payload === "string" ? payload : String(payload?.preset || "chaos-portal")
+      const applied = rt.deriva.applyPreset(presetId)
+      hit.node.source.derivaConfig = applied.config
+      hit.node.sourceParams = { ...(hit.node.sourceParams || {}), ...(applied.params || {}) }
+      return true
+    }
+    return false
   }
 
   function setNodeSourceParam(nodeId, key, val) {
@@ -968,6 +1045,9 @@ export function createLayerTreeEngine({
       ready: rt ? rt.ready : true,
       error: rt ? rt.error : "",
       code: (rt && rt.activeCode) || (hit?.node?.source?.code) || "",
+      derivaConfig: hit?.node?.kind === "deriva"
+        ? (rt && rt.deriva ? rt.deriva.getConfig() : normalizeDerivaConfig(hit.node.source?.derivaConfig || {}))
+        : null,
       sceneParams: rt && rt.signalBus ? rt.signalBus.getSceneParamsList() : [],
       scriptCCs: rt ? rt.scriptCCDefs.map(d => ({ ...d, norm: rt.readCC(d.cc), value127: Math.round(rt.readCC(d.cc) * 127) })) : [],
       fxStack: fx ? fx.stack.snapshot() : { layers: hit?.node?.fxStack || [], selectedIndex: 0 },
@@ -1028,6 +1108,7 @@ export function createLayerTreeEngine({
     moveByDelta,
     wrapInGroup,
     ungroup,
+    derivaAction,
     setNodeSourceParam,
     setNodeLiveCode,
     setNodeCC,

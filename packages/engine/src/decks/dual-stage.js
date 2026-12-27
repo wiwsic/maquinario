@@ -159,6 +159,7 @@ export function createDualStage({
     halfFloat,
     audioHub,
     bpmClock,
+    cameraAdapter,
     visionML,
     mediaCompositor: masterLayers,
     loadScriptOnce,
