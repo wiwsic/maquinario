@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Maquinário · Curadoria 20 GIFs Sem Fundo (Máscaras DERIVA)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --void: #0b0a09;
+      --bg: #121110;
+      --card: #181614;
+      --line: #292522;
+      --line-strong: #3b3530;
+      --ink: #ede7dc;
+      --muted: #a69c8e;
+      --dim: #736a5f;
+      --gold: #dfb06a;
+      --gold-bg: rgba(223, 176, 106, 0.12);
+      --carm: #d9624c;
+      --mono: "IBM Plex Mono", ui-monospace, monospace;
+      --serif: "IBM Plex Serif", Georgia, serif;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      background: var(--void);
+      color: var(--ink);
+      font-family: var(--mono);
+      -webkit-font-smoothing: antialiased;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(11, 10, 9, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line-strong);
+      padding: 12px 18px;
+    }
+    .hdr-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+    }
+    .badge {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      padding: 3px 7px;
+      border: 1px solid var(--gold);
+      border-radius: 2px;
+      color: var(--gold);
+      background: var(--gold-bg);
+    }
+    .hdr-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    .btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border: 1px solid var(--line-strong);
+      border-radius: 2px;
+      background: var(--card);
+      color: var(--ink);
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      transition: border-color 90ms ease, background 90ms ease;
+    }
+    .btn:hover { border-color: var(--ink); }
+    .btn.active {
+      border-color: var(--gold);
+      background: var(--gold-bg);
+      color: var(--gold);
+    }
+    .btn.primary {
+      border-color: var(--gold);
+      background: var(--gold);
+      color: #11100e;
+    }
+    .led {
+      display: inline-block;
+      width: 5px;
+      height: 5px;
+      background: var(--dim);
+    }
+    .btn.active .led, .led.on { background: var(--gold); }
+    main {
+      max-width: 1420px;
+      margin: 0 auto;
+      padding: 18px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 14px;
+    }
+    .card {
+      display: flex;
+      flex-direction: column;
+      border: 1px solid var(--line-strong);
+      border-radius: 2px;
+      background: var(--card);
+      overflow: hidden;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--line);
+      font-size: 10px;
+      color: var(--muted);
+    }
+    .card-num { color: var(--gold); font-weight: 700; }
+    .stage {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background-color: #100f0d;
+      background-image:
+        linear-gradient(45deg, #1b1815 25%, transparent 25%),
+        linear-gradient(-45deg, #1b1815 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #1b1815 75%),
+        linear-gradient(-45deg, transparent 75%, #1b1815 75%);
+      background-size: 18px 18px;
+      background-position: 0 0, 0 9px, 9px -9px, -9px 0;
+    }
+    .stage.bg-dark { background-image: none; background-color: #080706; }
+    .stage.bg-light { background-image: none; background-color: #dcd5c9; }
+    .stage img {
+      width: 84%;
+      height: 84%;
+      object-fit: contain;
+      display: block;
+    }
+    .card-body {
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1;
+    }
+    .card-title {
+      font-family: var(--serif);
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .card-desc {
+      font-size: 11px;
+      line-height: 1.45;
+      color: var(--muted);
+      flex: 1;
+    }
+    .card-meta {
+      font-size: 9.5px;
+      color: var(--dim);
+      letter-spacing: 0.04em;
+    }
+    .card-actions {
+      display: flex;
+      gap: 6px;
+      margin-top: 4px;
+    }
+    .card-actions .btn { flex: 1; justify-content: center; padding: 6px 8px; font-size: 10.5px; }
+
+    /* Modal Testar Grande (Live DERIVA Pixel-Drift Simulator) */
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(8, 7, 6, 0.88);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      width: min(920px, 100%);
+      max-height: 92vh;
+      overflow-y: auto;
+      border: 1px solid var(--gold);
+      border-radius: 2px;
+      background: var(--bg);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .modal-grid {
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      gap: 12px;
+    }
+    .sim-canvas {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border: 1px solid var(--line-strong);
+      background: #080706;
+      display: block;
+    }
+    @media (max-width: 720px) {
+      header { padding: 10px 12px; }
+      .brand h1 { font-size: 15px; }
+      .modal-grid { grid-template-columns: 1fr; }
+      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="hdr-top">
+      <div class="brand">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M4 19V5L12 13L20 5V19" stroke="#ede7dc" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter"/>
+          <rect x="10.5" y="16.5" width="3" height="3" fill="#dfb06a"/>
+        </svg>
+        <div>
+          <h1>Maquinário · Curadoria 20 GIFs Sem Fundo</h1>
+        </div>
+        <span class="badge">GIF89a ALPHA · DERIVA v1.7</span>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button class="btn active" id="bgCheck" onclick="setBg('check')"><span class="led on"></span> Xadrez Alpha</button>
+        <button class="btn" id="bgDark" onclick="setBg('dark')">Preto</button>
+        <button class="btn" id="bgLight" onclick="setBg('light')">Papel</button>
+        <a href="/console/" class="btn primary">Abrir no Maquinário</a>
+      </div>
+    </div>
+    <div class="hdr-controls" id="catBar"></div>
+  </header>
+
+  <main>
+    <div class="grid" id="grid"></div>
+  </main>
+
+  <div class="modal-bg" id="modalBg" onclick="if(event.target===this)closeModal()">
+    <div class="modal">
+      <div class="hdr-top">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span class="led on"></span>
+          <strong id="mTitle" style="font-family:var(--serif); font-size:17px;"></strong>
+          <span class="badge" id="mCat"></span>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button class="btn active" id="simModeDrift" onclick="setSimMode('drift')">Deriva Radial</button>
+          <button class="btn" id="simModeSort" onclick="setSimMode('sort')">Pixel Sort V</button>
+          <button class="btn" id="simModeOutline" onclick="toggleOutline()">Contorno: OFF</button>
+          <a class="btn primary" id="mDownload" download>Baixar .GIF</a>
+          <button class="btn" onclick="closeModal()">Fechar</button>
+        </div>
+      </div>
+      <div class="modal-grid">
+        <div class="stage" id="mRawStage" style="border:1px solid var(--line-strong);">
+          <img id="mRawImg" alt="" />
+        </div>
+        <div>
+          <canvas class="sim-canvas" id="simCanvas" width="480" height="270"></canvas>
+          <div style="font-size:10px; color:var(--muted); margin-top:6px;" id="mDesc"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const CATS = [
+      { id: "all",      label: "Todos (20)" },
+      { id: "3d",       label: "3D & Arquitetura (4)" },
+      { id: "opart",    label: "Op-Art & Cinética (4)" },
+      { id: "bio",      label: "Corpo & Bio (4)" },
+      { id: "hardware", label: "Hardware & WiW (4)" },
+      { id: "pixel",    label: "Pixel & Som (4)" },
+    ];
+    const GIFS = [
+      { id: "01-cubo-wireframe",  cat: "3d",       name: "Cubo 3D Rotativo",       desc: "Wireframe 3D em rotação com núcleo contra-rotativo (12 arestas vivas).", tip: "Contorno + Cubo 3-Eixos" },
+      { id: "02-octaedro-cristal",cat: "3d",       name: "Octaedro Cristalino",    desc: "Sólido facetado girando em perspectiva com recorte limpo.", tip: "Dupla Borda + Radial" },
+      { id: "03-toroide-aneis",   cat: "3d",       name: "Toroide 3D (Whitney)",   desc: "14 anéis orbitais 3D em volume toroidal cibernético.", tip: "Cheio + Tangencial" },
+      { id: "04-escada-escher",   cat: "3d",       name: "Escada Isométrica",      desc: "Degraus arquitetônicos subindo em loop infinito diagonal.", tip: "Cheio + Pixel Sort 45°" },
+      { id: "05-espiral-cinetica",cat: "opart",    name: "Espiral Cinética",       desc: "Espiral dupla rotativa para derivações radiais e vórtices.", tip: "Cheio + Tangencial / Radial" },
+      { id: "06-ondas-radar",     cat: "opart",    name: "Ondas Concêntricas",     desc: "Anéis de radar expandindo continuamente a partir do centro.", tip: "Cheio + Radial (Fora)" },
+      { id: "07-iris-obturador",  cat: "opart",    name: "Íris Obturador 8×",      desc: "Diafragma mecânico de 8 lâminas abrindo e fechando.", tip: "Contorno + Implosão" },
+      { id: "08-tunel-quadrado",  cat: "opart",    name: "Túnel Perspectiva",      desc: "Molduras quadradas giratórias avançando em túnel infinito.", tip: "Cheio + Split 4-Bordas" },
+      { id: "09-olho-cinetico",   cat: "bio",      name: "Olho Cinético (Piscar)", desc: "Olho gráfico com pupila vazada (transparente) olhando e piscando.", tip: "Contorno + Radial" },
+      { id: "10-mao-aberta",      cat: "bio",      name: "Mão / Palma Brutal",     desc: "Silhueta de palma aberta pulsando e articulando os 5 dedos.", tip: "Dupla Borda + Melt" },
+      { id: "11-medusa-bio",      cat: "bio",      name: "Medusa / Tentáculos",    desc: "Campânula orgânica com 7 tentáculos senoidais (ideal p/ Melt & Curl).", tip: "Cheio + Fluxo Curl" },
+      { id: "12-dupla-helice",    cat: "bio",      name: "Dupla Hélice (DNA)",     desc: "Fitas helicoidais 3D cruzando com degraus horizontais.", tip: "Cheio + Monogrid" },
+      { id: "13-wiw-maquinario",  cat: "hardware", name: "Monograma WiW / M",      desc: "Marca Maquinário (WiW invertido) com cantoneiras e varredura.", tip: "Contorno + Pixel Sort" },
+      { id: "14-mira-tatica",     cat: "hardware", name: "Mira Tática HUD",        desc: "Retículo rotativo com anéis tracejados contra-rotativos.", tip: "Cheio + Tangencial" },
+      { id: "15-raio-descarga",   cat: "hardware", name: "Raio / Descarga",        desc: "Descarga elétrica brutalista com faíscas laterais.", tip: "Serrilhado + Pixel Sort" },
+      { id: "16-engrenagem-12",   cat: "hardware", name: "Engrenagem 12 Dentes",   desc: "Roda dentada mecânica com furos internos vazados.", tip: "Contorno + Tangencial" },
+      { id: "17-barras-codigo",   cat: "pixel",    name: "Código de Barras",       desc: "Colunas editoriais deslizantes (combustível puro p/ Pixel Sort).", tip: "Cheio + ASDF Sort 90°" },
+      { id: "18-cascata-pixels",  cat: "pixel",    name: "Cascata de Blocos",      desc: "Matriz de blocos quadrados caindo em degraus (Asendorf).", tip: "Cheio + Areia / Sort" },
+      { id: "19-espectro-audio",  cat: "pixel",    name: "Espectro Equalizador",   desc: "9 barras simétricas de espectro com picos flutuantes.", tip: "Cheio + Split 4-Bordas" },
+      { id: "20-estrela-morfose", cat: "pixel",    name: "Estrela Morfose 3→8",    desc: "Estrela vazada metamorfoseando de 3 a 8 pontas continuamente.", tip: "Dupla Borda + Radial" },
+    ];
+
+    let curCat = "all";
+    let curBg = "check";
+
+    function setBg(mode) {
+      curBg = mode;
+      document.getElementById("bgCheck").classList.toggle("active", mode === "check");
+      document.getElementById("bgDark").classList.toggle("active", mode === "dark");
+      document.getElementById("bgLight").classList.toggle("active", mode === "light");
+      renderGrid();
+    }
+
+    function renderCats() {
+      const bar = document.getElementById("catBar");
+      bar.innerHTML = CATS.map(c =>
+        `<button class="btn ${curCat === c.id ? "active" : ""}" onclick="pickCat('${c.id}')">${c.label}</button>`
+      ).join("");
+    }
+    function pickCat(id) { curCat = id; renderCats(); renderGrid(); }
+
+    function renderGrid() {
+      const list = curCat === "all" ? GIFS : GIFS.filter(g => g.cat === curCat);
+      const bgCls = curBg === "dark" ? "bg-dark" : curBg === "light" ? "bg-light" : "";
+      document.getElementById("grid").innerHTML = list.map((g, i) => {
+        const src = `/masks/gifs/${g.id}.gif`;
+        const num = g.id.slice(0, 2);
+        return `<article class="card">
+          <div class="card-head">
+            <span class="card-num">${num}</span>
+            <span>${g.cat.toUpperCase()} · 256×256 ALPHA</span>
+          </div>
+          <div class="stage ${bgCls}">
+            <img src="${src}" alt="${g.name}" loading="lazy" />
+          </div>
+          <div class="card-body">
+            <div class="card-title">${g.name}</div>
+            <div class="card-desc">${g.desc}</div>
+            <div class="card-meta">SUGESTÃO DERIVA: ${g.tip}</div>
+            <div class="card-actions">
+              <button class="btn active" onclick="openModal('${g.id}')">Testar Deriva</button>
+              <a class="btn" href="${src}" download="${g.id}.gif">Baixar .GIF</a>
+            </div>
+          </div>
+        </article>`;
+      }).join("");
+    }
+
+    // Live DERIVA simulation modal using real ImageDecoder frames of the selected transparent GIF!
+    let simRaf = 0;
+    let simMode = "drift";
+    let simOutline = false;
+    let simFrames = null;
+    let simImg = null;
+    let simIdx = 0;
+    let simNextAt = 0;
+    const maskBuf = document.createElement("canvas");
+    maskBuf.width = 480; maskBuf.height = 270;
+    const maskCtx = maskBuf.getContext("2d");
+
+    function setSimMode(m) {
+      simMode = m;
+      document.getElementById("simModeDrift").classList.toggle("active", m === "drift");
+      document.getElementById("simModeSort").classList.toggle("active", m === "sort");
+    }
+    function toggleOutline() {
+      simOutline = !simOutline;
+      const b = document.getElementById("simModeOutline");
+      b.textContent = simOutline ? "Contorno: ON" : "Contorno: OFF";
+      b.classList.toggle("active", simOutline);
+    }
+
+    async function openModal(id) {
+      const g = GIFS.find(x => x.id === id);
+      if (!g) return;
+      const src = `/masks/gifs/${g.id}.gif`;
+      document.getElementById("mTitle").textContent = g.name;
+      document.getElementById("mCat").textContent = g.cat.toUpperCase();
+      document.getElementById("mDesc").textContent = `${g.desc} · Sugestão no Maquinário: ${g.tip}`;
+      document.getElementById("mRawImg").src = src;
+      const dl = document.getElementById("mDownload");
+      dl.href = src; dl.download = `${g.id}.gif`;
+      document.getElementById("modalBg").classList.add("open");
+
+      const c = document.getElementById("simCanvas");
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#080706";
+      ctx.fillRect(0, 0, c.width, c.height);
+
+      if (simFrames) { simFrames.forEach(f => { try { f.bmp.close(); } catch {} }); simFrames = null; }
+      simImg = new Image(); simImg.src = src;
+      if (typeof ImageDecoder !== "undefined") {
+        fetch(src).then(r => r.arrayBuffer()).then(async buf => {
+          const dec = new ImageDecoder({ data: buf, type: "image/gif" });
+          await dec.tracks.ready;
+          const cnt = Math.min(80, dec.tracks.selectedTrack?.frameCount || 0);
+          const arr = [];
+          for (let i = 0; i < cnt; i++) {
+            const r = await dec.decode({ frameIndex: i });
+            arr.push({ bmp: await createImageBitmap(r.image), dur: Math.max(35, Math.round((r.image.duration || 70000) / 1000)) });
+            r.image.close();
+          }
+          dec.close();
+          simFrames = arr; simIdx = 0; simNextAt = performance.now() + 60;
+        }).catch(() => {});
+      }
+
+      cancelAnimationFrame(simRaf);
+      let t = 0;
+      const tick = (now) => {
+        t += 0.025;
+        // Drift previous frame outward or downward
+        ctx.save();
+        if (simMode === "drift") {
+          ctx.translate(c.width * 0.5, c.height * 0.5);
+          ctx.scale(1.016, 1.016);
+          ctx.rotate(0.004);
+          ctx.drawImage(c, -c.width * 0.5, -c.height * 0.5);
+        } else {
+          ctx.drawImage(c, 0, 2.2);
+        }
+        ctx.restore();
+        ctx.fillStyle = "rgba(8, 7, 6, 0.015)";
+        ctx.fillRect(0, 0, c.width, c.height);
+
+        let drawable = simImg && simImg.complete ? simImg : null;
+        if (simFrames && simFrames.length) {
+          if (now >= simNextAt) {
+            simIdx = (simIdx + 1) % simFrames.length;
+            simNextAt = now + simFrames[simIdx].dur;
+          }
+          drawable = simFrames[simIdx].bmp;
+        }
+        if (drawable) {
+          // Stamp CHAOS rainbow palette clipped by the transparent GIF silhouette!
+          maskCtx.clearRect(0, 0, 480, 270);
+          maskCtx.globalCompositeOperation = "source-over";
+          const s = 175;
+          maskCtx.drawImage(drawable, (480 - s) * 0.5, (270 - s) * 0.5, s, s);
+          if (simOutline) {
+            maskCtx.globalCompositeOperation = "destination-out";
+            maskCtx.drawImage(drawable, (480 - s * 0.90) * 0.5, (270 - s * 0.90) * 0.5, s * 0.90, s * 0.90);
+          }
+          maskCtx.globalCompositeOperation = "source-in";
+          const grad = maskCtx.createLinearGradient(140, 40, 340, 230);
+          grad.addColorStop(0, `hsl(${(t * 90) % 360}, 85%, 60%)`);
+          grad.addColorStop(0.5, "#ede7dc");
+          grad.addColorStop(1, `hsl(${(t * 90 + 140) % 360}, 85%, 58%)`);
+          maskCtx.fillStyle = grad;
+          maskCtx.fillRect(0, 0, 480, 270);
+          maskCtx.globalCompositeOperation = "source-over";
+          ctx.drawImage(maskBuf, 0, 0);
+        }
+        simRaf = requestAnimationFrame(tick);
+      };
+      simRaf = requestAnimationFrame(tick);
+    }
+
+    function closeModal() {
+      cancelAnimationFrame(simRaf);
+      document.getElementById("modalBg").classList.remove("open");
+    }
+
+    renderCats();
+    renderGrid();
+  </script>
+</body>
+</html>

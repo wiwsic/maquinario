@@ -57,12 +57,49 @@
   let sectionTab = $state<'mask' | 'slots' | 'motor' | 'pointer'>('mask');
   let addSlotOpen = $state(false);
   let addSlotTab = $state<'quick' | 'acervo' | 'text'>('quick');
+  let gifCat = $state<'all' | '3d' | 'opart' | 'bio' | 'hardware' | 'pixel' | 'acervo'>('all');
+  let gifGalleryOpen = $state(true);
+  let uploadingGifMask = $state(false);
   let newTextDraft = $state('MAQUINÁRIO');
   let newTextColor = $state('#ede7dc');
   let newTextBg = $state('#0e0d0c');
   let uploading = $state(false);
 
+  const DERIVA_GIF_CATS = [
+    { id: 'all',      label: 'Todos (20)' },
+    { id: '3d',       label: '3D' },
+    { id: 'opart',    label: 'Op-Art' },
+    { id: 'bio',      label: 'Bio' },
+    { id: 'hardware', label: 'WiW' },
+    { id: 'pixel',    label: 'Pixel' },
+    { id: 'acervo',   label: 'Acervo' },
+  ] as const;
+
+  const CURATED_GIF_MASKS = [
+    { id: '01-cubo-wireframe',  cat: '3d',       name: 'Cubo 3D Rotativo',     src: '/masks/gifs/01-cubo-wireframe.gif' },
+    { id: '02-octaedro-cristal',cat: '3d',       name: 'Octaedro Cristalino',  src: '/masks/gifs/02-octaedro-cristal.gif' },
+    { id: '03-toroide-aneis',   cat: '3d',       name: 'Toroide 3D',           src: '/masks/gifs/03-toroide-aneis.gif' },
+    { id: '04-escada-escher',   cat: '3d',       name: 'Escada Isométrica',    src: '/masks/gifs/04-escada-escher.gif' },
+    { id: '05-espiral-cinetica',cat: 'opart',    name: 'Espiral Cinética',     src: '/masks/gifs/05-espiral-cinetica.gif' },
+    { id: '06-ondas-radar',     cat: 'opart',    name: 'Ondas Concêntricas',   src: '/masks/gifs/06-ondas-radar.gif' },
+    { id: '07-iris-obturador',  cat: 'opart',    name: 'Íris Obturador 8×',    src: '/masks/gifs/07-iris-obturador.gif' },
+    { id: '08-tunel-quadrado',  cat: 'opart',    name: 'Túnel Perspectiva',    src: '/masks/gifs/08-tunel-quadrado.gif' },
+    { id: '09-olho-cinetico',   cat: 'bio',      name: 'Olho Cinético',        src: '/masks/gifs/09-olho-cinetico.gif' },
+    { id: '10-mao-aberta',      cat: 'bio',      name: 'Mão / Palma Brutal',   src: '/masks/gifs/10-mao-aberta.gif' },
+    { id: '11-medusa-bio',      cat: 'bio',      name: 'Medusa / Tentáculos',  src: '/masks/gifs/11-medusa-bio.gif' },
+    { id: '12-dupla-helice',    cat: 'bio',      name: 'Dupla Hélice DNA',     src: '/masks/gifs/12-dupla-helice.gif' },
+    { id: '13-wiw-maquinario',  cat: 'hardware', name: 'Monograma WiW / M',    src: '/masks/gifs/13-wiw-maquinario.gif' },
+    { id: '14-mira-tatica',     cat: 'hardware', name: 'Mira Tática HUD',      src: '/masks/gifs/14-mira-tatica.gif' },
+    { id: '15-raio-descarga',   cat: 'hardware', name: 'Raio / Descarga',      src: '/masks/gifs/15-raio-descarga.gif' },
+    { id: '16-engrenagem-12',   cat: 'hardware', name: 'Engrenagem 12 Dentes', src: '/masks/gifs/16-engrenagem-12.gif' },
+    { id: '17-barras-codigo',   cat: 'pixel',    name: 'Código de Barras',     src: '/masks/gifs/17-barras-codigo.gif' },
+    { id: '18-cascata-pixels',  cat: 'pixel',    name: 'Cascata de Blocos',    src: '/masks/gifs/18-cascata-pixels.gif' },
+    { id: '19-espectro-audio',  cat: 'pixel',    name: 'Espectro Equalizador', src: '/masks/gifs/19-espectro-audio.gif' },
+    { id: '20-estrela-morfose', cat: 'pixel',    name: 'Estrela Morfose 3→8',  src: '/masks/gifs/20-estrela-morfose.gif' },
+  ];
+
   const DERIVA_PRESET_BTNS = [
+    { id: 'gif-alpha-cube',  label: 'GIF Alpha · Cubo 3D' },
     { id: 'chaos-portal',    label: 'Portal · Sort' },
     { id: 'cube-3axis',      label: 'Cubo 3D · 3 Eixos' },
     { id: 'square-split4',   label: 'Quadrado · 4 Bordas' },
@@ -73,6 +110,7 @@
     { id: 'asendorf-full',   label: 'Asendorf Cheio' },
   ];
   const DERIVA_MASK_BTNS = [
+    { id: 14, label: 'GIF Alpha (Sem Fundo)', highlight: true, full: true },
     { id: 10, label: 'Quadrado',   highlight: true },
     { id: 11, label: 'Triângulo',  highlight: true },
     { id: 12, label: 'Redondo',    highlight: true },
@@ -240,6 +278,44 @@
   let activeSlot = $derived<any>(sourceSlots.find((s: any) => s.id === dCfg.activeSlotId) || sourceSlots[0] || null);
   let acervoImages = $derived<any[]>(st?.mediaAssets?.images || []);
   let acervoVideos = $derived<any[]>(st?.mediaAssets?.videos || []);
+  let filteredCuratedGifs = $derived(
+    gifCat === 'all'
+      ? CURATED_GIF_MASKS
+      : gifCat === 'acervo'
+        ? []
+        : CURATED_GIF_MASKS.filter(g => g.cat === gifCat)
+  );
+  let acervoMaskAssets = $derived<any[]>(
+    acervoImages.filter((a: any) => /\.(gif|png|webp|svg)(\?|$)/i.test(a.name || a.src || ''))
+  );
+
+  async function uploadGifMaskFile(ev: Event) {
+    const input = ev.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    uploadingGifMask = true;
+    try {
+      const r = await fetch('/api/media/upload', {
+        method: 'POST',
+        headers: {
+          'Content-Type': file.type || 'image/gif',
+          'X-File-Name': encodeURIComponent(file.name),
+        },
+        body: file,
+      });
+      if (r.ok) {
+        const data = await r.json();
+        send('mediaRefreshAssets');
+        const srcUrl = data?.src || data?.url;
+        if (srcUrl) {
+          derivaCmd('setConfig', { maskType: 14, gifMaskSrc: srcUrl, gifMaskName: file.name.replace(/\.[^.]+$/, '') });
+        }
+      }
+    } finally {
+      uploadingGifMask = false;
+      input.value = '';
+    }
+  }
 
   async function uploadSlotFile(ev: Event) {
     const input = ev.currentTarget as HTMLInputElement;
@@ -340,14 +416,17 @@
       maskMove={curMaskMove}
       angleDeg={curAngleDeg}
       frozen={Boolean(dCfg.frozen)}
+      gifMaskSrc={dCfg.gifMaskSrc || '/masks/gifs/01-cubo-wireframe.gif'}
+      gifMaskInvert={Boolean(dCfg.gifMaskInvert)}
+      gifMaskSpeed={Number(dCfg.gifMaskSpeed ?? 1.0)}
       onMoveMask={(mx, my) => { setParam('maskX', mx); setParam('maskY', my); }}
       onScaleMask={(d) => setParam('maskSize', Math.max(0.02, Math.min(0.85, curMaskSize + d)))}
     />
 
-    <!-- Formas da Máscara (14 formas · Quadrado, Triângulo, Redondo, Cubo 3D em destaque!) -->
+    <!-- Formas da Máscara (15 formas · GIF Alpha + Quadrado, Triângulo, Redondo, Cubo 3D!) -->
     <div class="dp-card">
       <div class="mq-row" style="justify-content:space-between;">
-        <span class="dp-sec-lbl">FORMA DO CARIMBO (14)</span>
+        <span class="dp-sec-lbl">FORMA DO CARIMBO (15)</span>
         <button
           type="button"
           class="mq-btn mini"
@@ -359,14 +438,127 @@
           <button
             type="button"
             class="dp-key {Number(dCfg.maskType) === mk.id ? 'active' : ''} {mk.highlight ? 'is-hero' : ''}"
+            style={mk.full ? 'grid-column: span 2;' : ''}
             onclick={() => derivaCmd('setConfig', { maskType: mk.id })}
           >
             <span class="mq-led {Number(dCfg.maskType) === mk.id ? 'on' : ''}"></span>
+            {#if mk.id === 14}<MqIcon name="gif" size={12} />{/if}
             <span>{mk.label}</span>
           </button>
         {/each}
       </div>
     </div>
+
+    <!-- ═══ SEÇÃO DEDICADA: MÁSCARA GIF SEM FUNDO + CURADORIA (20 GIFs) ════ -->
+    {#if Number(dCfg.maskType) === 14}
+      <div class="dp-card dp-gif-card">
+        <div class="mq-row" style="justify-content:space-between; gap:4px; flex-wrap:wrap;">
+          <span class="dp-sec-lbl" style="color:var(--gold);">MÁSCARA GIF SEM FUNDO</span>
+          <div class="mq-row" style="gap:4px;">
+            <label class="mq-btn mini gold-active" style="cursor:pointer;" title="Subir seu próprio GIF / PNG sem fundo">
+              <MqIcon name="upload" size={11} /> {uploadingGifMask ? 'Enviando…' : 'Upload GIF'}
+              <input type="file" accept="image/gif,image/png,image/webp,image/svg+xml" style="display:none;" onchange={uploadGifMaskFile} />
+            </label>
+            <a href="/curadoria-gifs-mascaras.html" target="_blank" rel="noopener" class="mq-btn mini" title="Abrir página da curadoria em tela cheia">
+              <MqIcon name="expand" size={11} /> Galeria
+            </a>
+          </div>
+        </div>
+
+        <!-- GIF Ativo + Toggles Rápidos -->
+        <div class="dp-gif-active-bar">
+          <div class="dp-gif-thumb-lg">
+            <img src={dCfg.gifMaskSrc || '/masks/gifs/01-cubo-wireframe.gif'} alt={dCfg.gifMaskName || 'GIF'} />
+          </div>
+          <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:5px;">
+            <div class="dp-gif-title">{dCfg.gifMaskName || 'Cubo 3D Rotativo'}</div>
+            <div class="mq-row" style="gap:4px; flex-wrap:wrap;">
+              <button
+                type="button"
+                class="mq-btn mini {dCfg.gifMaskInvert ? 'gold-active' : ''}"
+                onclick={() => derivaCmd('setConfig', { gifMaskInvert: !dCfg.gifMaskInvert })}
+                title="Inverter interior/exterior da silhueta do GIF"
+              >Inverter</button>
+              <button
+                type="button"
+                class="mq-btn mini {dCfg.gifMaskUseColor ? 'gold-active' : ''}"
+                onclick={() => derivaCmd('setConfig', { gifMaskUseColor: !dCfg.gifMaskUseColor })}
+                title="OFF = carimba Fonte Ativa · ON = carimba as cores do próprio GIF"
+              >{dCfg.gifMaskUseColor ? 'Cor do GIF' : 'Fonte Ativa'}</button>
+              <button
+                type="button"
+                class="mq-btn mini"
+                onclick={() => (gifGalleryOpen = !gifGalleryOpen)}
+              >{gifGalleryOpen ? 'Ocultar 20' : 'Curadoria (20)'}</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Velocidade independente da animação do GIF -->
+        <div class="dp-slider-row">
+          <span class="dp-sec-lbl" style="margin:0;">VELOCIDADE GIF</span>
+          <input
+            type="range"
+            class="st-range"
+            min="0.1"
+            max="3.5"
+            step="0.05"
+            value={Number(dCfg.gifMaskSpeed ?? 1.0)}
+            oninput={(e) => derivaCmd('setConfig', { gifMaskSpeed: Number((e.currentTarget as HTMLInputElement).value) })}
+          />
+          <span class="st-mono dp-val">{Number(dCfg.gifMaskSpeed ?? 1.0).toFixed(2)}×</span>
+        </div>
+
+        {#if gifGalleryOpen}
+          <!-- Filtros de Categoria (Curadoria 20 + Acervo) -->
+          <div class="dp-gif-cats">
+            {#each DERIVA_GIF_CATS as ct (ct.id)}
+              <button
+                type="button"
+                class="dp-subtab {gifCat === ct.id ? 'active' : ''}"
+                onclick={() => (gifCat = ct.id)}
+              >{ct.label}</button>
+            {/each}
+          </div>
+
+          {#if gifCat === 'acervo'}
+            {#if acervoMaskAssets.length === 0}
+              <div class="st-muted" style="padding:8px; text-align:center;">Nenhum GIF/PNG no Acervo. Use Upload GIF acima.</div>
+            {:else}
+              <div class="dp-gif-grid">
+                {#each acervoMaskAssets.slice(0, 48) as asset (asset.src)}
+                  {@const isSel = dCfg.gifMaskSrc === asset.src}
+                  <button
+                    type="button"
+                    class="dp-gif-tile {isSel ? 'active' : ''}"
+                    title={asset.name}
+                    onclick={() => derivaCmd('setConfig', { maskType: 14, gifMaskSrc: asset.src, gifMaskName: asset.name })}
+                  >
+                    <div class="dp-gif-tile-img"><img src={asset.src} alt={asset.name} loading="lazy" /></div>
+                    <span>{asset.name}</span>
+                  </button>
+                {/each}
+              </div>
+            {/if}
+          {:else}
+            <div class="dp-gif-grid">
+              {#each filteredCuratedGifs as g (g.id)}
+                {@const isSel = dCfg.gifMaskSrc === g.src}
+                <button
+                  type="button"
+                  class="dp-gif-tile {isSel ? 'active' : ''}"
+                  title={g.name}
+                  onclick={() => derivaCmd('setConfig', { maskType: 14, gifMaskSrc: g.src, gifMaskName: g.name })}
+                >
+                  <div class="dp-gif-tile-img"><img src={g.src} alt={g.name} loading="lazy" /></div>
+                  <span>{g.name}</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
+        {/if}
+      </div>
+    {/if}
 
     <!-- Perfil da Borda + Espessura -->
     <div class="dp-card">
@@ -1084,4 +1276,125 @@
     font-size: 10.5px;
   }
   .dp-rgb-row span:last-child { text-align: right; color: var(--muted); }
+
+  /* ── GIF Alpha Mask Card & Curated 20-GIF Gallery ──────────────────────── */
+  .dp-gif-card {
+    border-color: rgba(223, 176, 106, 0.45);
+    background: linear-gradient(180deg, rgba(223, 176, 106, 0.05), var(--void));
+  }
+  .dp-gif-active-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    background: var(--bg);
+  }
+  .dp-gif-thumb-lg {
+    width: 56px;
+    height: 56px;
+    flex-shrink: 0;
+    border: 1px solid var(--gold);
+    border-radius: 2px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background-color: #141210;
+    background-image:
+      linear-gradient(45deg, #1d1a17 25%, transparent 25%),
+      linear-gradient(-45deg, #1d1a17 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #1d1a17 75%),
+      linear-gradient(-45deg, transparent 75%, #1d1a17 75%);
+    background-size: 12px 12px;
+    background-position: 0 0, 0 6px, 6px -6px, -6px 0;
+  }
+  .dp-gif-thumb-lg img {
+    width: 92%;
+    height: 92%;
+    object-fit: contain;
+    display: block;
+  }
+  .dp-gif-title {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dp-gif-cats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .dp-gif-cats .dp-subtab {
+    flex: 1 1 auto;
+    padding: 4px 6px;
+    font-size: 9px;
+  }
+  .dp-gif-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+    max-height: 280px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+  .dp-gif-tile {
+    appearance: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    background: var(--card);
+    cursor: pointer;
+    overflow: hidden;
+    transition: border-color 90ms ease, background 90ms ease;
+  }
+  .dp-gif-tile:hover { border-color: var(--ink); }
+  .dp-gif-tile.active {
+    border-color: var(--gold);
+    background: var(--gold-bg);
+    box-shadow: inset 0 0 0 1px rgba(223, 176, 106, 0.35);
+  }
+  .dp-gif-tile-img {
+    width: 100%;
+    height: 46px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background-color: #11100e;
+    background-image:
+      linear-gradient(45deg, #1a1815 25%, transparent 25%),
+      linear-gradient(-45deg, #1a1815 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #1a1815 75%),
+      linear-gradient(-45deg, transparent 75%, #1a1815 75%);
+    background-size: 10px 10px;
+    background-position: 0 0, 0 5px, 5px -5px, -5px 0;
+  }
+  .dp-gif-tile-img img {
+    width: 88%;
+    height: 88%;
+    object-fit: contain;
+    display: block;
+  }
+  .dp-gif-tile span {
+    font-family: var(--mono);
+    font-size: 9px;
+    line-height: 1.25;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    width: 100%;
+    text-align: left;
+  }
+  .dp-gif-tile.active span { color: var(--gold); font-weight: 600; }
 </style>

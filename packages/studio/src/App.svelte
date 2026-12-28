@@ -1326,7 +1326,7 @@
         <MqIcon name="mark-m" size={16} />
         <span class="mq-brand-sep" aria-hidden="true"></span>
         <h1>MAQUINÁRIO</h1>
-        <span>v1.6</span>
+        <span>v1.7</span>
       </div>
       <!-- Mesas, Layouts, Lock e Painéis Ocultos -->
       <div class="mq-row" style="gap:3px; margin-left:4px;">

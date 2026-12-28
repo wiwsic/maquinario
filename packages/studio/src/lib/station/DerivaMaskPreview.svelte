@@ -22,6 +22,9 @@
     maskMove = 0.45,
     angleDeg = 90,
     frozen = false,
+    gifMaskSrc = '/masks/gifs/01-cubo-wireframe.gif',
+    gifMaskInvert = false,
+    gifMaskSpeed = 1.0,
     onMoveMask,
     onScaleMask,
   }: {
@@ -40,6 +43,9 @@
     maskMove?: number;
     angleDeg?: number;
     frozen?: boolean;
+    gifMaskSrc?: string;
+    gifMaskInvert?: boolean;
+    gifMaskSpeed?: number;
     onMoveMask?: (mx: number, my: number) => void;
     onScaleMask?: (delta: number) => void;
   } = $props();
@@ -49,10 +55,60 @@
   let dragging = $state(false);
   let canvasEl = $state<HTMLCanvasElement | null>(null);
 
+  // Live animated GIF frame cache for the 2D blueprint monitor (`maskType === 14`)
+  let loadedGifSrc = '';
+  let gifImg: HTMLImageElement | null = null;
+  let gifFrames: { bmp: ImageBitmap; durMs: number }[] | null = null;
+  let gifIdx = 0;
+  let gifNextAt = 0;
+
+  function ensurePreviewGif(src: string) {
+    if (!src || src === loadedGifSrc) return;
+    loadedGifSrc = src;
+    if (gifFrames) {
+      for (const f of gifFrames) try { f.bmp?.close?.(); } catch {}
+      gifFrames = null;
+    }
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.src = src;
+    gifImg = img;
+    if (typeof (globalThis as any).ImageDecoder !== 'undefined' && /\.gif(\?|$)/i.test(src)) {
+      const targetSrc = src;
+      fetch(src)
+        .then(r => (r.ok ? r.arrayBuffer() : null))
+        .then(async buf => {
+          if (!buf || targetSrc !== loadedGifSrc) return;
+          const Dec = (globalThis as any).ImageDecoder;
+          const dec = new Dec({ data: buf, type: 'image/gif' });
+          await dec.tracks.ready;
+          const count = Math.min(120, dec.tracks.selectedTrack?.frameCount || 0);
+          if (count <= 1) { dec.close(); return; }
+          const frames: { bmp: ImageBitmap; durMs: number }[] = [];
+          for (let i = 0; i < count; i++) {
+            const res = await dec.decode({ frameIndex: i });
+            const bmp = await createImageBitmap(res.image);
+            const durMs = Math.max(30, Math.round((res.image.duration || 70000) / 1000));
+            res.image.close();
+            frames.push({ bmp, durMs });
+          }
+          dec.close();
+          if (targetSrc !== loadedGifSrc) {
+            for (const f of frames) try { f.bmp?.close?.(); } catch {}
+            return;
+          }
+          gifFrames = frames;
+          gifIdx = 0;
+          gifNextAt = performance.now() + (frames[0]?.durMs || 70);
+        })
+        .catch(() => {});
+    }
+  }
+
   const SHAPE_NAMES: Record<number, string> = {
     0: 'TELA CHEIA', 1: 'PORTAL', 2: '5 PORTAIS', 3: 'FENDA', 4: 'ILHAS', 5: 'SÓ PINCEL',
     6: 'ANEL', 7: 'CRUZ', 8: 'PERSIANA', 9: 'ESTRELA',
-    10: 'QUADRADO', 11: 'TRIÂNGULO', 12: 'REDONDO', 13: 'CUBO 3D',
+    10: 'QUADRADO', 11: 'TRIÂNGULO', 12: 'REDONDO', 13: 'CUBO 3D', 14: 'GIF ALPHA',
   };
   const BORDER_NAMES = ['CHEIO', 'CONTORNO', 'DUPLA', 'TRACEJADO', 'SERRILHADO', 'SUAVE'];
   const DRIFT_NAMES = ['UNIFORME', 'RADIAL', 'IMPLOSÃO', 'TANGENCIAL', 'CUBO 3-EIXOS', '4-BORDAS', 'BORDA ⊥'];
@@ -292,6 +348,53 @@
                 }
               }
             }
+          } else if (maskType === 14) {
+            // GIF Alpha live preview inside blueprint monitor!
+            ensurePreviewGif(gifMaskSrc);
+            let drawable: CanvasImageSource | null = null;
+            let dw = 0, dh = 0;
+            if (gifFrames && gifFrames.length > 0) {
+              const spd = Math.max(0.1, Math.min(4.0, gifMaskSpeed || 1.0));
+              if (!frozen && now >= gifNextAt) {
+                gifIdx = (gifIdx + 1) % gifFrames.length;
+                gifNextAt = now + Math.max(16, Math.round((gifFrames[gifIdx]?.durMs || 70) / spd));
+              }
+              const f = gifFrames[gifIdx];
+              if (f && f.bmp) { drawable = f.bmp; dw = f.bmp.width; dh = f.bmp.height; }
+            } else if (gifImg && gifImg.complete && gifImg.naturalWidth > 0) {
+              drawable = gifImg; dw = gifImg.naturalWidth; dh = gifImg.naturalHeight;
+            }
+            const boxS = Math.max(24, maskSize * H * 2.45 * pulse);
+            if (gifMaskInvert) {
+              ctx.fillStyle = 'rgba(223, 176, 106, 0.16)';
+              ctx.fillRect(0, 0, W, H);
+            }
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(rotRad);
+            // Subtle bounding frame around GIF alpha zone
+            ctx.strokeStyle = 'rgba(223, 176, 106, 0.42)';
+            ctx.setLineDash([4, 4]);
+            ctx.lineWidth = 1;
+            ctx.strokeRect(-boxS * 0.5, -boxS * 0.5, boxS, boxS);
+            ctx.setLineDash([]);
+            if (drawable && dw > 0 && dh > 0) {
+              const sc = Math.min(boxS / dw, boxS / dh);
+              const rw = dw * sc;
+              const rh = dh * sc;
+              if (maskBorderMode >= 1 && maskBorderMode <= 4) {
+                ctx.shadowColor = '#dfb06a';
+                ctx.shadowBlur = Math.max(4, bwPx * 1.1);
+                ctx.globalAlpha = 0.88;
+              }
+              ctx.drawImage(drawable, -rw * 0.5, -rh * 0.5, rw, rh);
+            } else {
+              ctx.fillStyle = 'rgba(223, 176, 106, 0.45)';
+              ctx.font = '600 9.5px "IBM Plex Mono", monospace';
+              ctx.textAlign = 'center';
+              ctx.fillText('CARREGANDO GIF ALPHA…', 0, 4);
+            }
+            ctx.restore();
           } else if (maskType === 2) {
             // 5 Portais
             for (let i = 0; i < 5; i++) {
@@ -428,7 +531,13 @@
     }
 
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      if (gifFrames) {
+        for (const f of gifFrames) try { f.bmp?.close?.(); } catch {}
+        gifFrames = null;
+      }
+    };
   });
 
   function updateFromPointer(e: PointerEvent) {

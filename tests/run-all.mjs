@@ -2,7 +2,7 @@
 // tests/run-all.mjs — Suíte de Testes Unitários & Integração do Maquinário
 // ═══════════════════════════════════════════════════════════════════════════
 import assert from "node:assert/strict"
-import { mkdtempSync, rmSync, existsSync } from "node:fs"
+import { mkdtempSync, rmSync, existsSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -539,7 +539,7 @@ await test("Stress de Árvore de Camadas (IDs Únicos, Move/Drag, Solo em Grupo 
   lt.dispose()
 })
 
-await test("Motor DERIVA v1.6: 14 Máscaras, 6 Bordas, 7 Derivações Multi-Borda, 25 Params & Fontes Multi-Slot", async () => {
+await test("Motor DERIVA v1.7: 15 Máscaras (incl. GIF Alpha), Curadoria 20 GIFs Transparentes, 6 Bordas, 7 Derivações & Fontes Multi-Slot", async () => {
   const {
     createScene,
     migrateLegacySceneToLayerTree,
@@ -547,6 +547,8 @@ await test("Motor DERIVA v1.6: 14 Máscaras, 6 Bordas, 7 Derivações Multi-Bord
     GENERATIVE_LAYER_KINDS,
     DERIVA_MODES,
     DERIVA_MASKS,
+    DERIVA_GIF_MASK_CATS,
+    DERIVA_CURATED_GIF_MASKS,
     DERIVA_BORDER_MODES,
     DERIVA_EDGE_DRIFTS,
     DERIVA_MASK_PATHS,
@@ -560,7 +562,16 @@ await test("Motor DERIVA v1.6: 14 Máscaras, 6 Bordas, 7 Derivações Multi-Bord
 
   assert.ok(GENERATIVE_LAYER_KINDS.includes("deriva"), "deriva deve constar em GENERATIVE_LAYER_KINDS")
   assert.equal(DERIVA_MODES.length, 6)
-  assert.equal(DERIVA_MASKS.length, 14, "14 formas de máscara (incl. Quadrado, Triângulo, Redondo, Cubo 3D)")
+  assert.equal(DERIVA_MASKS.length, 15, "15 formas de máscara (incl. GIF Alpha, Quadrado, Triângulo, Redondo, Cubo 3D)")
+  assert.ok(DERIVA_MASKS.some(m => m.id === 14 && m.key === "gif-alpha"), "Máscara GIF Alpha (id 14) obrigatória")
+  assert.equal(DERIVA_GIF_MASK_CATS.length, 6)
+  assert.equal(DERIVA_CURATED_GIF_MASKS.length, 20, "Curadoria oficial deve ter 20 GIFs sem fundo")
+  for (const g of DERIVA_CURATED_GIF_MASKS) {
+    const absPath = join(ROOT, "apps/web/public", g.src.replace(/^\//, ""))
+    assert.ok(existsSync(absPath), `GIF curado ausente: ${g.src}`)
+    const buf = readFileSync(absPath)
+    assert.equal(buf.subarray(0, 6).toString("ascii"), "GIF89a", `${g.id} deve ser GIF89a`)
+  }
   assert.equal(DERIVA_BORDER_MODES.length, 6, "6 tipos de borda (Cheio, Contorno, Dupla, Tracejado, Serrilhado, Suave)")
   assert.equal(DERIVA_EDGE_DRIFTS.length, 7, "7 modos de derivação multi-borda")
   assert.equal(DERIVA_MASK_PATHS.length, 6)
@@ -568,7 +579,7 @@ await test("Motor DERIVA v1.6: 14 Máscaras, 6 Bordas, 7 Derivações Multi-Bord
   assert.ok(DERIVA_SLOT_KINDS.includes("below") && DERIVA_SLOT_KINDS.includes("video") && DERIVA_SLOT_KINDS.includes("gif") && DERIVA_SLOT_KINDS.includes("image") && DERIVA_SLOT_KINDS.includes("text") && DERIVA_SLOT_KINDS.includes("camera"))
   assert.equal(DERIVA_MOUSE_MODES.length, 5)
   assert.equal(DERIVA_TINT_MODES.length, 4)
-  assert.equal(DERIVA_PRESETS.length, 8)
+  assert.equal(DERIVA_PRESETS.length, 9)
   assert.equal(DERIVA_PARAM_DEFS.length, 25)
   assert.ok(DERIVA_PARAM_DEFS.some(p => p.name === "borderWidth"), "Parâmetro borderWidth obrigatório")
   assert.ok(DERIVA_PARAM_DEFS.some(p => p.name === "edgeForce"), "Parâmetro edgeForce obrigatório")

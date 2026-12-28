@@ -37,20 +37,58 @@ export const DERIVA_MODES = [
 ]
 
 export const DERIVA_MASKS = [
-  { id: 10, key: "square",   label: "Quadrado",    desc: "Moldura/bloco quadrado com 4 bordas ortogonais precisas." },
-  { id: 11, key: "triangle", label: "Triângulo",   desc: "Triângulo equilátero com 3 arestas de corte nítidas." },
-  { id: 12, key: "circle",   label: "Redondo",     desc: "Disco/anel circular puro com normal radial 360°." },
-  { id: 13, key: "cube",     label: "Cubo 3D",     desc: "Cubo isométrico 3D com 3 faces e arestas Y-rib independentes." },
-  { id: 1,  key: "portal",   label: "Portal",      desc: "Polígono parametrizável de N lados (DNA CHAOS)." },
-  { id: 2,  key: "portals",  label: "5 Portais",   desc: "5 janelas orbitando ao redor da âncora." },
-  { id: 6,  key: "ring",     label: "Anel / Halo", desc: "Borda oca — pixels escorrem para dentro e para fora." },
-  { id: 7,  key: "cross",    label: "Cruz / Mira", desc: "Duas faixas perpendiculares rotacionáveis." },
-  { id: 3,  key: "slit",     label: "Fenda Slit",  desc: "Fenda varredora que imprime fitas ao cruzar o canvas." },
-  { id: 8,  key: "blinds",   label: "Persiana",    desc: "Múltiplas fendas paralelas que semeiam colunas inteiras." },
-  { id: 9,  key: "star",     label: "Estrela",     desc: "Estrela geométrica de N pontas com bordas radiais." },
-  { id: 4,  key: "islands",  label: "Ilhas Ruído", desc: "Ilhas celulares pixeladas brotando em manchas." },
-  { id: 0,  key: "full",     label: "Tela Cheia",  desc: "Semeia toda a imagem e desloca o quadro inteiro." },
-  { id: 5,  key: "manual",   label: "Só Pincel",   desc: "Sem auto-carimbo — pinte com o mouse ou evolua os pixels." },
+  { id: 14, key: "gif-alpha", label: "GIF Alpha",   desc: "Máscara viva por transparência de GIF sem fundo (curadoria ou upload)." },
+  { id: 10, key: "square",    label: "Quadrado",    desc: "Moldura/bloco quadrado com 4 bordas ortogonais precisas." },
+  { id: 11, key: "triangle",  label: "Triângulo",   desc: "Triângulo equilátero com 3 arestas de corte nítidas." },
+  { id: 12, key: "circle",    label: "Redondo",     desc: "Disco/anel circular puro com normal radial 360°." },
+  { id: 13, key: "cube",      label: "Cubo 3D",     desc: "Cubo isométrico 3D com 3 faces e arestas Y-rib independentes." },
+  { id: 1,  key: "portal",    label: "Portal",      desc: "Polígono parametrizável de N lados (DNA CHAOS)." },
+  { id: 2,  key: "portals",   label: "5 Portais",   desc: "5 janelas orbitando ao redor da âncora." },
+  { id: 6,  key: "ring",      label: "Anel / Halo", desc: "Borda oca — pixels escorrem para dentro e para fora." },
+  { id: 7,  key: "cross",     label: "Cruz / Mira", desc: "Duas faixas perpendiculares rotacionáveis." },
+  { id: 3,  key: "slit",      label: "Fenda Slit",  desc: "Fenda varredora que imprime fitas ao cruzar o canvas." },
+  { id: 8,  key: "blinds",    label: "Persiana",    desc: "Múltiplas fendas paralelas que semeiam colunas inteiras." },
+  { id: 9,  key: "star",      label: "Estrela",     desc: "Estrela geométrica de N pontas com bordas radiais." },
+  { id: 4,  key: "islands",   label: "Ilhas Ruído", desc: "Ilhas celulares pixeladas brotando em manchas." },
+  { id: 0,  key: "full",      label: "Tela Cheia",  desc: "Semeia toda a imagem e desloca o quadro inteiro." },
+  { id: 5,  key: "manual",    label: "Só Pincel",   desc: "Sem auto-carimbo — pinte com o mouse ou evolua os pixels." },
+]
+
+export const DERIVA_GIF_MASK_CATS = [
+  { id: "all",      label: "Todos (20)" },
+  { id: "3d",       label: "3D & Arq." },
+  { id: "opart",    label: "Op-Art" },
+  { id: "bio",      label: "Corpo & Bio" },
+  { id: "hardware", label: "Hardware & WiW" },
+  { id: "pixel",    label: "Pixel & Som" },
+]
+
+export const DERIVA_CURATED_GIF_MASKS = [
+  // 01 · Sólidos 3D & Arquitetura
+  { id: "01-cubo-wireframe",  cat: "3d",       name: "Cubo 3D Rotativo",       src: "/masks/gifs/01-cubo-wireframe.gif",  desc: "Wireframe 3D em rotação com núcleo contra-rotativo (12 arestas vivas)." },
+  { id: "02-octaedro-cristal",cat: "3d",       name: "Octaedro Cristalino",    src: "/masks/gifs/02-octaedro-cristal.gif",desc: "Sólido facetado girando em perspectiva com recorte limpo." },
+  { id: "03-toroide-aneis",   cat: "3d",       name: "Toroide 3D (Whitney)",   src: "/masks/gifs/03-toroide-aneis.gif",   desc: "14 anéis orbitais 3D em volume toroidal cibernético." },
+  { id: "04-escada-escher",   cat: "3d",       name: "Escada Isométrica",      src: "/masks/gifs/04-escada-escher.gif",   desc: "Degraus arquitetônicos subindo em loop infinito diagonal." },
+  // 02 · Op-Art & Cinética
+  { id: "05-espiral-cinetica",cat: "opart",    name: "Espiral Cinética",       src: "/masks/gifs/05-espiral-cinetica.gif",desc: "Espiral dupla rotativa para derivações radiais e vórtices." },
+  { id: "06-ondas-radar",     cat: "opart",    name: "Ondas Concêntricas",     src: "/masks/gifs/06-ondas-radar.gif",     desc: "Anéis de radar expandindo continuamente a partir do centro." },
+  { id: "07-iris-obturador",  cat: "opart",    name: "Íris Obturador 8×",      src: "/masks/gifs/07-iris-obturador.gif",  desc: "Diafragma mecânico de 8 lâminas abrindo e fechando." },
+  { id: "08-tunel-quadrado",  cat: "opart",    name: "Túnel Perspectiva",      src: "/masks/gifs/08-tunel-quadrado.gif",  desc: "Molduras quadradas giratórias avançando em túnel infinito." },
+  // 03 · Corpo, Olhar & Bio
+  { id: "09-olho-cinetico",   cat: "bio",      name: "Olho Cinético (Piscar)", src: "/masks/gifs/09-olho-cinetico.gif",   desc: "Olho gráfico com pupila vazada (transparente) olhando e piscando." },
+  { id: "10-mao-aberta",      cat: "bio",      name: "Mão / Palma Brutal",     src: "/masks/gifs/10-mao-aberta.gif",      desc: "Silhueta de palma aberta pulsando e articulando os 5 dedos." },
+  { id: "11-medusa-bio",      cat: "bio",      name: "Medusa / Tentáculos",    src: "/masks/gifs/11-medusa-bio.gif",      desc: "Campânula orgânica com 7 tentáculos senoidais (ideal p/ Melt & Curl)." },
+  { id: "12-dupla-helice",    cat: "bio",      name: "Dupla Hélice (DNA)",     src: "/masks/gifs/12-dupla-helice.gif",    desc: "Fitas helicoidais 3D cruzando com degraus horizontais." },
+  // 04 · Brutalismo, Hardware & WiW
+  { id: "13-wiw-maquinario",  cat: "hardware", name: "Monograma WiW / M",      src: "/masks/gifs/13-wiw-maquinario.gif",  desc: "Marca Maquinário (WiW invertido) com cantoneiras e varredura." },
+  { id: "14-mira-tatica",     cat: "hardware", name: "Mira Tática HUD",        src: "/masks/gifs/14-mira-tatica.gif",     desc: "Retículo rotativo com anéis tracejados contra-rotativos." },
+  { id: "15-raio-descarga",   cat: "hardware", name: "Raio / Descarga",        src: "/masks/gifs/15-raio-descarga.gif",   desc: "Descarga elétrica brutalista com faíscas laterais." },
+  { id: "16-engrenagem-12",   cat: "hardware", name: "Engrenagem 12 Dentes",   src: "/masks/gifs/16-engrenagem-12.gif",   desc: "Roda dentada mecânica com furos internos vazados." },
+  // 05 · Pixel, Som & Morfose
+  { id: "17-barras-codigo",   cat: "pixel",    name: "Código de Barras",       src: "/masks/gifs/17-barras-codigo.gif",   desc: "Colunas editoriais deslizantes (combustível puro p/ Pixel Sort)." },
+  { id: "18-cascata-pixels",  cat: "pixel",    name: "Cascata de Blocos",      src: "/masks/gifs/18-cascata-pixels.gif",  desc: "Matriz de blocos quadrados caindo em degraus (Asendorf)." },
+  { id: "19-espectro-audio",  cat: "pixel",    name: "Espectro Equalizador",   src: "/masks/gifs/19-espectro-audio.gif",  desc: "9 barras simétricas de espectro com picos flutuantes." },
+  { id: "20-estrela-morfose", cat: "pixel",    name: "Estrela Morfose 3→8",    src: "/masks/gifs/20-estrela-morfose.gif", desc: "Estrela vazada metamorfoseando de 3 a 8 pontas continuamente." },
 ]
 
 export const DERIVA_BORDER_MODES = [
@@ -125,6 +163,22 @@ export const DERIVA_PRESETS = [
       speed: 1.0, maskSize: 0.22, borderWidth: 0.035, edgeForce: 0.85, maskSides: 32, maskPix: 0.58, maskMove: 0.45, maskX: 0, maskY: 0, maskRot: 0, inject: 0.92,
       strength: 0.80, steps: 9, angleDeg: 90, threshMin: 0.08, threshMax: 0.96, scaleDiv: 16,
       scrollX: 0.002, scrollY: -0.0025, zoom: 1.005, rotate: 0.003, returnAmt: 0, decay: 0,
+      mouseRadius: 0.18, tintAmt: 0.0,
+    },
+  },
+  {
+    id: "gif-alpha-cube",
+    label: "GIF Alpha · Cubo 3D",
+    config: {
+      seed: "chaos", maskType: 14, maskBorderMode: 0, edgeDrift: 1, maskPath: 1, mode: 0, wrapMode: 0,
+      showMask: false, frozen: false, mouseMode: 0, tintMode: 0,
+      gifMaskSrc: "/masks/gifs/01-cubo-wireframe.gif", gifMaskName: "Cubo 3D Rotativo",
+      gifMaskInvert: false, gifMaskUseColor: false, gifMaskSpeed: 1.0,
+    },
+    params: {
+      speed: 1.1, maskSize: 0.34, borderWidth: 0.028, edgeForce: 0.85, maskSides: 32, maskPix: 0.0, maskMove: 0.25, maskX: 0, maskY: 0, maskRot: 0, inject: 0.96,
+      strength: 0.84, steps: 9, angleDeg: 90, threshMin: 0.06, threshMax: 0.97, scaleDiv: 16,
+      scrollX: 0, scrollY: 0, zoom: 1.003, rotate: 0.001, returnAmt: 0, decay: 0,
       mouseRadius: 0.18, tintAmt: 0.0,
     },
   },
@@ -250,7 +304,7 @@ export function makeDefaultSourceSlots(initialSeed = "chaos") {
 export const DEFAULT_DERIVA_CONFIG = {
   preset: "chaos-portal",
   seed: "chaos",
-  maskType: 1,           // 0..13 (10=Quadrado, 11=Triângulo, 12=Redondo, 13=Cubo 3D)
+  maskType: 1,           // 0..14 (10=Quadrado, 11=Triângulo, 12=Redondo, 13=Cubo 3D, 14=GIF Alpha)
   maskBorderMode: 0,     // 0=Cheio, 1=Contorno, 2=Dupla Borda, 3=Tracejado, 4=Serrilhado, 5=Suave
   edgeDrift: 0,          // 0=Uniforme, 1=Radial, 2=Implosão, 3=Tangencial, 4=Cubo 3-Eixos, 5=Split 4-Bordas, 6=Borda ⊥ Miolo
   maskPath: 0,           // 0=Órbita, 1=Fixo X/Y, 2=Varre H, 3=Varre V, 4=Espiral, 5=Errático
@@ -262,6 +316,11 @@ export const DEFAULT_DERIVA_CONFIG = {
   tintMode: 0,           // 0=Original, 1=Tingir RGB, 2=Duotone, 3=Só Rastro
   tintColor: "#dfb06a",
   tintBg: "#12100e",
+  gifMaskSrc: "/masks/gifs/01-cubo-wireframe.gif",
+  gifMaskName: "Cubo 3D Rotativo",
+  gifMaskInvert: false,
+  gifMaskUseColor: false,
+  gifMaskSpeed: 1.0,
   activeSlotId: "slot-chaos",
   sourceSlots: makeDefaultSourceSlots("chaos"),
 }
@@ -559,6 +618,54 @@ vec2 evalPopulationMask(vec2 uv) {
     float faceHue = (a >= 0.5236 && a < 2.6180) ? 0.0 : ((a >= -1.5708 && a < 0.5236) ? 0.18 : -0.18);
     return vec2(m, faceHue * 0.35);
   }
+  if (uMaskType == 14) {
+    // 14 · GIF Alpha (Máscara viva por transparência de GIF sem fundo!)
+    vec2 p = rot2((uv - ctr) * vec2(asp, 1.0), uMaskRot);
+    p = applyChaosPix(p, uv, uMaskPix * 0.65, 6.7);
+    float rad = max(0.06, uMaskSize * 1.45 * pulse);
+    vec2 gUv = p / (rad * 2.0) + 0.5;
+    float inBounds = step(0.0, gUv.x) * step(gUv.x, 1.0) * step(0.0, gUv.y) * step(gUv.y, 1.0);
+    vec2 cUv = clamp(gUv, 0.0, 1.0);
+    float aC = texture2D(uMaskTex, cUv).a * inBounds;
+    float m = aC;
+    if (uBorderMode >= 1 && uBorderMode <= 4) {
+      float bw = clamp(uBorderWidth * 0.85, 0.004, 0.08);
+      float aL = texture2D(uMaskTex, clamp(gUv + vec2(-bw, 0.0), 0.0, 1.0)).a * inBounds;
+      float aR = texture2D(uMaskTex, clamp(gUv + vec2( bw, 0.0), 0.0, 1.0)).a * inBounds;
+      float aU = texture2D(uMaskTex, clamp(gUv + vec2(0.0,  bw), 0.0, 1.0)).a * inBounds;
+      float aD = texture2D(uMaskTex, clamp(gUv + vec2(0.0, -bw), 0.0, 1.0)).a * inBounds;
+      float edge = clamp(abs(aC - aL) + abs(aC - aR) + abs(aC - aU) + abs(aC - aD), 0.0, 1.0);
+      if (uBorderMode == 2) {
+        float bw2 = bw * 2.25;
+        float bL = texture2D(uMaskTex, clamp(gUv + vec2(-bw2, 0.0), 0.0, 1.0)).a * inBounds;
+        float bR = texture2D(uMaskTex, clamp(gUv + vec2( bw2, 0.0), 0.0, 1.0)).a * inBounds;
+        float bU = texture2D(uMaskTex, clamp(gUv + vec2(0.0,  bw2), 0.0, 1.0)).a * inBounds;
+        float bD = texture2D(uMaskTex, clamp(gUv + vec2(0.0, -bw2), 0.0, 1.0)).a * inBounds;
+        float edge2 = clamp(abs(aC - bL) + abs(aC - bR) + abs(aC - bU) + abs(aC - bD), 0.0, 1.0);
+        m = max(edge, edge2 * 0.85);
+      } else if (uBorderMode == 3) {
+        float dash = smoothstep(-0.08, 0.08, sin(atan(p.y, p.x) * 14.0 + uTime * 3.2));
+        m = edge * dash;
+      } else if (uBorderMode == 4) {
+        float j = step(0.35, hash(floor(gUv * 48.0) + floor(uTime * 8.0)));
+        m = edge * (0.45 + 0.55 * j);
+      } else {
+        m = edge;
+      }
+    } else if (uBorderMode == 5) {
+      float bw = clamp(uBorderWidth * 0.75, 0.004, 0.06);
+      float aAvg = (
+        aC +
+        texture2D(uMaskTex, clamp(gUv + vec2(-bw, 0.0), 0.0, 1.0)).a +
+        texture2D(uMaskTex, clamp(gUv + vec2( bw, 0.0), 0.0, 1.0)).a +
+        texture2D(uMaskTex, clamp(gUv + vec2(0.0,  bw), 0.0, 1.0)).a +
+        texture2D(uMaskTex, clamp(gUv + vec2(0.0, -bw), 0.0, 1.0)).a
+      ) * 0.2 * inBounds;
+      m = smoothstep(0.05, 0.85, aAvg);
+    }
+    if (uGifMaskInvert == 1) m = 1.0 - clamp(m, 0.0, 1.0);
+    return vec2(clamp(m, 0.0, 1.0), 0.0);
+  }
   return vec2(0.0);
 }
 
@@ -610,6 +717,9 @@ const DERIVA_STEP_FRAG = /* glsl */ `
 precision highp float;
 uniform sampler2D uStatePrev;
 uniform sampler2D uOrigin;
+uniform sampler2D uMaskTex;
+uniform int uGifMaskInvert;
+uniform int uGifMaskUseColor;
 uniform vec2 uRes;
 uniform float uTime;
 uniform float uBeat;
@@ -802,6 +912,14 @@ void main() {
     float stamp = clamp(mInfo.x * uInject, 0.0, 1.0);
     if (stamp > 0.001) {
       vec3 srcCol = texture2D(uOrigin, vUv).rgb;
+      if (uMaskType == 14 && uGifMaskUseColor == 1) {
+        vec2 gCtr = evalMaskAnchor();
+        vec2 gp = rot2((vUv - gCtr) * vec2(asp, 1.0), uMaskRot);
+        float gRad = max(0.06, uMaskSize * 1.45 * (1.0 + uBeat * 0.55));
+        vec2 gUv = clamp(gp / (gRad * 2.0) + 0.5, 0.0, 1.0);
+        vec4 gSample = texture2D(uMaskTex, gUv);
+        if (gSample.a > 0.04) srcCol = gSample.rgb;
+      }
       if (abs(mInfo.y) > 0.01) srcCol = clamp(hueShift(srcCol, mInfo.y), 0.0, 1.0);
       res = mix(res, vec4(srcCol, 1.0), stamp);
     }
@@ -829,6 +947,8 @@ void main() {
 const DERIVA_DISPLAY_FRAG = /* glsl */ `
 precision highp float;
 uniform sampler2D uState;
+uniform sampler2D uMaskTex;
+uniform int uGifMaskInvert;
 uniform vec2 uRes;
 uniform float uTime;
 uniform float uBeat;
@@ -987,11 +1107,20 @@ export function normalizeDerivaConfig(raw = {}) {
     activeSlotId = match ? match.id : sourceSlots[0].id
   }
 
+  const gifSpeedNum = Number(cfg.gifMaskSpeed)
+  const gifMaskSrc = typeof cfg.gifMaskSrc === "string" && cfg.gifMaskSrc.trim()
+    ? cfg.gifMaskSrc.trim()
+    : DEFAULT_DERIVA_CONFIG.gifMaskSrc
+  const matchedCurated = DERIVA_CURATED_GIF_MASKS.find(g => g.src === gifMaskSrc)
+  const gifMaskName = typeof cfg.gifMaskName === "string" && cfg.gifMaskName.trim()
+    ? cfg.gifMaskName.trim()
+    : (matchedCurated ? matchedCurated.name : decodeURIComponent(gifMaskSrc.split("/").pop().split("?")[0] || "GIF").slice(0, 26))
+
   return {
     preset: typeof cfg.preset === "string" ? cfg.preset : DEFAULT_DERIVA_CONFIG.preset,
     seed,
     mode: Number.isFinite(modeNum) ? Math.max(0, Math.min(5, Math.round(modeNum))) : DEFAULT_DERIVA_CONFIG.mode,
-    maskType: Number.isFinite(maskNum) ? Math.max(0, Math.min(13, Math.round(maskNum))) : DEFAULT_DERIVA_CONFIG.maskType,
+    maskType: Number.isFinite(maskNum) ? Math.max(0, Math.min(14, Math.round(maskNum))) : DEFAULT_DERIVA_CONFIG.maskType,
     maskBorderMode: Number.isFinite(borderNum) ? Math.max(0, Math.min(5, Math.round(borderNum))) : DEFAULT_DERIVA_CONFIG.maskBorderMode,
     edgeDrift: Number.isFinite(edgeDriftNum) ? Math.max(0, Math.min(6, Math.round(edgeDriftNum))) : DEFAULT_DERIVA_CONFIG.edgeDrift,
     maskPath: Number.isFinite(pathNum) ? Math.max(0, Math.min(5, Math.round(pathNum))) : DEFAULT_DERIVA_CONFIG.maskPath,
@@ -1002,6 +1131,11 @@ export function normalizeDerivaConfig(raw = {}) {
     tintMode: Number.isFinite(tintNum) ? Math.max(0, Math.min(3, Math.round(tintNum))) : DEFAULT_DERIVA_CONFIG.tintMode,
     tintColor: normalizeHex(cfg.tintColor, DEFAULT_DERIVA_CONFIG.tintColor),
     tintBg: normalizeHex(cfg.tintBg, DEFAULT_DERIVA_CONFIG.tintBg),
+    gifMaskSrc,
+    gifMaskName,
+    gifMaskInvert: Boolean(cfg.gifMaskInvert),
+    gifMaskUseColor: Boolean(cfg.gifMaskUseColor),
+    gifMaskSpeed: Number.isFinite(gifSpeedNum) ? Math.max(0.1, Math.min(4.0, gifSpeedNum)) : DEFAULT_DERIVA_CONFIG.gifMaskSpeed,
     activeSlotId,
     sourceSlots,
   }
@@ -1010,6 +1144,16 @@ export function normalizeDerivaConfig(raw = {}) {
 function drawCover(ctx, srcEl, sw, sh, W, H) {
   if (!sw || !sh) return
   const scale = Math.max(W / sw, H / sh)
+  const dw = sw * scale
+  const dh = sh * scale
+  const dx = (W - dw) * 0.5
+  const dy = (H - dh) * 0.5
+  ctx.drawImage(srcEl, dx, dy, dw, dh)
+}
+
+function drawContain(ctx, srcEl, sw, sh, W, H) {
+  if (!sw || !sh) return
+  const scale = Math.min(W / sw, H / sh)
   const dw = sw * scale
   const dh = sh * scale
   const dx = (W - dw) * 0.5
@@ -1056,6 +1200,14 @@ export function createDerivaRunner({
   let seedCtx = null
   let seedTex = null
 
+  // Dedicated RGBA Alpha CanvasTexture for Transparent GIF Masks (`maskType === 14`)
+  const maskW = 256
+  const maskH = 256
+  let maskCanvas = null
+  let maskCtx = null
+  let maskTex = null
+  let maskLastFrameKey = ""
+
   // Cached media elements per slot (video / gif / image)
   const mediaSlotCache = new Map() // slotKey -> { kind, el, ready, gifFrames, gifIdx, gifNextAt, dispose }
 
@@ -1071,6 +1223,62 @@ export function createDerivaRunner({
     seedTex.magFilter = THREE.LinearFilter
     seedTex.generateMipmaps = false
     return true
+  }
+
+  function ensureMaskCanvas() {
+    if (maskTex) return true
+    if (typeof document === "undefined") return false
+    maskCanvas = document.createElement("canvas")
+    maskCanvas.width = maskW
+    maskCanvas.height = maskH
+    maskCtx = maskCanvas.getContext("2d")
+    maskTex = new THREE.CanvasTexture(maskCanvas)
+    maskTex.minFilter = THREE.LinearFilter
+    maskTex.magFilter = THREE.LinearFilter
+    maskTex.wrapS = THREE.ClampToEdgeWrapping
+    maskTex.wrapT = THREE.ClampToEdgeWrapping
+    maskTex.generateMipmaps = false
+    return true
+  }
+
+  function resolveGifMaskTexture() {
+    if (config.maskType !== 14) return maskTex || dummyTex
+    const src = config.gifMaskSrc || DEFAULT_DERIVA_CONFIG.gifMaskSrc
+    if (!src || !ensureMaskCanvas() || !maskCtx) return dummyTex
+    const isGif = /\.gif(\?|$)/i.test(src) || src.startsWith("data:image/gif")
+    const entry = getOrCreateMediaSlot({ kind: isGif ? "gif" : "image", src })
+    if (!entry || !entry.ready) return maskTex || dummyTex
+
+    if (Array.isArray(entry.gifFrames) && entry.gifFrames.length > 0) {
+      const now = performance.now()
+      const spd = Math.max(0.1, Math.min(4.0, Number(config.gifMaskSpeed) || 1.0))
+      if (!config.frozen && now >= entry.gifNextAt) {
+        entry.gifIdx = (entry.gifIdx + 1) % entry.gifFrames.length
+        const baseDur = entry.gifFrames[entry.gifIdx]?.durMs || 70
+        entry.gifNextAt = now + Math.max(16, Math.round(baseDur / spd))
+      }
+      const f = entry.gifFrames[entry.gifIdx]
+      const fKey = `${src}#${entry.gifIdx}`
+      if (f && f.bmp && maskLastFrameKey !== fKey) {
+        maskLastFrameKey = fKey
+        maskCtx.clearRect(0, 0, maskW, maskH)
+        drawContain(maskCtx, f.bmp, f.bmp.width, f.bmp.height, maskW, maskH)
+        maskTex.needsUpdate = true
+      }
+      return maskTex
+    }
+
+    if (entry.el && entry.el.naturalWidth > 0) {
+      // Static PNG/WEBP/SVG or animated <img> fallback when ImageDecoder unavailable
+      if (isGif || maskLastFrameKey !== `img:${src}`) {
+        maskLastFrameKey = isGif ? "" : `img:${src}`
+        maskCtx.clearRect(0, 0, maskW, maskH)
+        drawContain(maskCtx, entry.el, entry.el.naturalWidth, entry.el.naturalHeight, maskW, maskH)
+        maskTex.needsUpdate = true
+      }
+      return maskTex
+    }
+    return maskTex || dummyTex
   }
 
   function registerParams() {
@@ -1387,9 +1595,12 @@ export function createDerivaRunner({
       vertexShader: DERIVA_QUAD_VS,
       fragmentShader: DERIVA_STEP_FRAG,
       uniforms: {
-        uStatePrev:   { value: dummyTex },
-        uOrigin:      { value: dummyTex },
-        uRes:         { value: new THREE.Vector2(simW, simH) },
+        uStatePrev:      { value: dummyTex },
+        uOrigin:         { value: dummyTex },
+        uMaskTex:        { value: dummyTex },
+        uGifMaskInvert:  { value: 0 },
+        uGifMaskUseColor:{ value: 0 },
+        uRes:            { value: new THREE.Vector2(simW, simH) },
         uTime:        { value: 0 },
         uBeat:        { value: 0 },
         uMode:        { value: 0 },
@@ -1439,8 +1650,10 @@ export function createDerivaRunner({
       vertexShader: DERIVA_QUAD_VS,
       fragmentShader: DERIVA_DISPLAY_FRAG,
       uniforms: {
-        uState:       { value: dummyTex },
-        uRes:         { value: new THREE.Vector2(simW, simH) },
+        uState:         { value: dummyTex },
+        uMaskTex:       { value: dummyTex },
+        uGifMaskInvert: { value: 0 },
+        uRes:           { value: new THREE.Vector2(simW, simH) },
         uTime:        { value: 0 },
         uBeat:        { value: 0 },
         uAngle:       { value: Math.PI * 0.5 },
@@ -1548,8 +1761,10 @@ export function createDerivaRunner({
       next.seed = activeSlot.kind
     }
     const maskChangedToFull = next.maskType === 0 && config.maskType !== 0
+    const gifSrcChanged = next.gifMaskSrc !== config.gifMaskSrc
     Object.assign(config, next)
     lastStaticSeedKey = ""
+    if (gifSrcChanged) maskLastFrameKey = ""
     if (prevTintMode === 0 && next.tintMode !== 0 && pVal("tintAmt", 0) < 0.02) {
       paramValues.tintAmt = 0.85
       if (signalBus) signalBus.setSceneParamValue("tintAmt", 0.85)
@@ -1702,6 +1917,7 @@ export function createDerivaRunner({
     }
 
     const originTex = resolveOriginTexture(timeSec, baseTex)
+    const gifMaskTex = resolveGifMaskTexture()
 
     if (pendingClear) {
       pendingClear = false
@@ -1773,6 +1989,9 @@ export function createDerivaRunner({
       const effPtrMode = pointer.maskDrag ? 4 : config.mouseMode
       const u = stepMat.uniforms
       u.uOrigin.value = originTex
+      u.uMaskTex.value = gifMaskTex
+      u.uGifMaskInvert.value = config.gifMaskInvert ? 1 : 0
+      u.uGifMaskUseColor.value = config.gifMaskUseColor ? 1 : 0
       u.uRes.value.set(simW, simH)
       u.uTime.value = timeSec
       u.uBeat.value = beat
@@ -1830,6 +2049,8 @@ export function createDerivaRunner({
 
     const du = displayMat.uniforms
     du.uState.value = stateA.texture
+    du.uMaskTex.value = gifMaskTex
+    du.uGifMaskInvert.value = config.gifMaskInvert ? 1 : 0
     du.uRes.value.set(simW, simH)
     du.uTime.value = timeSec
     du.uBeat.value = beat
@@ -1878,6 +2099,7 @@ export function createDerivaRunner({
       if (copyMat) copyMat.dispose()
       if (quadGeo) quadGeo.dispose()
       if (seedTex) seedTex.dispose()
+      if (maskTex) maskTex.dispose()
       dummyTex.dispose()
     } catch {}
     stateA = null
