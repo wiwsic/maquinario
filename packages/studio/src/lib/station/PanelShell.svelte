@@ -7,6 +7,7 @@
     GRID_GAP,
     type TabKey,
   } from '$lib/apofenia/workspace.svelte';
+  import MqIcon from './MqIcon.svelte';
 
   let {
     id,
@@ -224,25 +225,31 @@
               type="button"
               class="ctl-btn expand is-active"
               onclick={() => workspace.setFocusPreviewVisible(true)}
-              title="Mostrar Preview ao vivo ao lado deste painel"
-            >👁 Preview</button>
+              title="Mostrar Preview ao lado"
+            ><MqIcon name="focus" size={12} /> Preview</button>
           {/if}
           <button
             type="button"
             class="ctl-btn expand {focused ? 'is-active' : ''}"
             onclick={() => workspace.toggleFocusPanel(id)}
-            title={focused ? 'Recolher Modo Foco (Esc)' : 'Expandir com Preview ao lado (Modo Foco)'}
+            title={focused ? 'Recolher Modo Foco (Esc)' : 'Expandir com Preview ao lado'}
             aria-label={focused ? 'Recolher Modo Foco' : 'Expandir bloco em Modo Foco'}
-          >{focused ? '⤡ Recolher' : '⤢'}</button>
+          >
+            {#if focused}
+              <MqIcon name="collapse" size={11} /> Recolher
+            {:else}
+              <MqIcon name="expand" size={11} />
+            {/if}
+          </button>
           {#if !focused}
             {#if !locked}
               <button
                 type="button"
                 class="ctl-btn"
                 onclick={() => workspace.resetPanelSize(tab, id)}
-                title="Restaurar tamanho padrão deste bloco"
+                title="Restaurar tamanho padrão"
                 aria-label="Restaurar tamanho padrão"
-              >↺</button>
+              ><MqIcon name="reset" size={11} /></button>
             {/if}
             <button
               type="button"
@@ -250,15 +257,15 @@
               onclick={() => workspace.setMinimized(id, !minimized, tab)}
               title={minimized ? 'Expandir bloco' : 'Recolher bloco'}
               aria-label={minimized ? 'Expandir bloco' : 'Recolher bloco'}
-            >{minimized ? '+' : '−'}</button>
+            ><MqIcon name={minimized ? 'plus' : 'minus'} size={11} /></button>
             {#if !locked}
               <button
                 type="button"
                 class="ctl-btn hide"
                 onclick={() => workspace.setHidden(id, true, tab)}
-                title="Ocultar este bloco (re-exiba pelo cabeçalho em ⊞ Painéis)"
+                title="Ocultar bloco (re-exibir em Layouts)"
                 aria-label="Ocultar bloco"
-              >✕</button>
+              ><MqIcon name="close" size={11} /></button>
             {/if}
           {/if}
         </div>
@@ -270,26 +277,26 @@
         {@render children()}
       </div>
       {#if !locked && !minimized && !isMobile && !focused}
-        <!-- Horizontal Right-Edge Resizer (↔) -->
+        <!-- Horizontal Right-Edge Resizer -->
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
           class="panel-resizer-x"
-          title="Arraste para redimensionar horizontalmente (empurra vizinhos)"
+          title="Redimensionar largura"
           onpointerdown={(e) => startResize(e, 'x')}
         ></div>
-        <!-- Vertical Bottom-Edge Resizer (↕) -->
+        <!-- Vertical Bottom-Edge Resizer -->
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
           class="panel-resizer-y"
-          title="Arraste para redimensionar verticalmente · 2× clique = tamanho padrão"
+          title="Redimensionar altura · 2× clique restaura"
           onpointerdown={(e) => startResize(e, 'y')}
           ondblclick={() => workspace.resetPanelSize(tab, id)}
         ></div>
-        <!-- Diagonal Corner 2D Resizer (⤡) -->
+        <!-- Diagonal Corner 2D Resizer -->
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
           class="panel-resizer-xy"
-          title="Arraste para redimensionar largura + altura ao mesmo tempo · 2× clique = tamanho padrão"
+          title="Redimensionar largura + altura · 2× clique restaura"
           onpointerdown={(e) => startResize(e, 'xy')}
           ondblclick={() => workspace.resetPanelSize(tab, id)}
         ></div>
@@ -306,8 +313,8 @@
   .st-panel {
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 10px;
-    padding: 10px 12px;
+    border-radius: 2px;
+    padding: 9px 11px;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -386,21 +393,22 @@
     letter-spacing: 0.08em;
     color: var(--gold);
     background: rgba(223, 176, 106, 0.14);
-    border: 1px solid rgba(223, 176, 106, 0.35);
-    padding: 1px 6px;
-    border-radius: 99px;
+    border: 1px solid var(--gold);
+    padding: 1px 5px;
+    border-radius: 2px;
     flex-shrink: 0;
   }
   .ctl-btn.expand {
     color: var(--muted);
+    gap: 4px;
   }
   .ctl-btn.expand.is-active {
-    background: rgba(223, 176, 106, 0.16);
+    background: rgba(223, 176, 106, 0.14);
     border-color: var(--gold);
     color: var(--gold);
-    padding: 0 8px;
-    height: 23px;
-    font-size: 10.5px;
+    padding: 0 7px;
+    height: 21px;
+    font-size: 10px;
   }
   .st-panel:hover:not(.locked) {
     border-color: var(--line-strong);
@@ -462,18 +470,19 @@
   .st-panel-title.is-draggable:hover .drag-handle { color: var(--gold); }
   .idx {
     font-family: var(--mono);
-    font-size: 9.5px;
+    font-size: 9px;
     font-weight: 700;
     color: var(--gold);
-    background: rgba(223, 176, 106, 0.12);
-    border: 1px solid rgba(223, 176, 106, 0.25);
-    padding: 1px 5px;
-    border-radius: 4px;
+    background: rgba(223, 176, 106, 0.10);
+    border: 1px solid rgba(223, 176, 106, 0.30);
+    padding: 1px 4px;
+    border-radius: 2px;
     flex-shrink: 0;
   }
   .lbl {
     font-family: var(--serif);
-    font-size: 15.5px;
+    font-size: 14.5px;
+    font-weight: 400;
     color: var(--ink);
     white-space: nowrap;
     overflow: hidden;
@@ -496,9 +505,9 @@
     background: transparent;
     border: 1px solid var(--line);
     color: var(--muted);
-    border-radius: 4px;
+    border-radius: 2px;
     font-family: var(--mono);
-    font-size: 10.5px;
+    font-size: 10px;
     font-weight: 600;
     min-width: 21px;
     height: 21px;
@@ -507,7 +516,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    transition: all 100ms ease;
+    transition: border-color 90ms ease, color 90ms ease;
   }
   .ctl-btn:hover { border-color: var(--gold); color: var(--gold); }
   .ctl-btn.hide:hover { border-color: var(--red); color: var(--red); }

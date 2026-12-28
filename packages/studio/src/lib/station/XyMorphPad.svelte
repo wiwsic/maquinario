@@ -354,16 +354,16 @@
         {/each}
       </div>
       <div class="mq-row" style="gap:5px;">
-        <button type="button" class="mq-btn mini purple-active" style="flex:1;" onclick={generateFourCorners}>
-          🎲 Gerar 4 Cantos (A·B·C·D)
+        <button type="button" class="mq-btn mini gold-active" style="flex:1;" onclick={generateFourCorners}>
+          Gerar 4 Cantos (A·B·C·D)
         </button>
-        <button type="button" class="mq-btn mini" onclick={randomizeNow} title="Sortear todos os parâmetros agora">🎲 Rand</button>
-        <button type="button" class="mq-btn mini" onclick={resetAllToDefault} title="Restaurar padrões">↺ Reset</button>
+        <button type="button" class="mq-btn mini" onclick={randomizeNow} title="Sortear parâmetros">Rand</button>
+        <button type="button" class="mq-btn mini" onclick={resetAllToDefault} title="Restaurar padrões">Reset</button>
       </div>
     {:else}
       <div class="mq-row" style="gap:5px;">
-        <button type="button" class="mq-btn mini" style="flex:1;" onclick={randomizeNow}>🎲 Sortear</button>
-        <button type="button" class="mq-btn mini" style="flex:1;" onclick={resetAllToDefault}>↺ Resetar Padrões</button>
+        <button type="button" class="mq-btn mini" style="flex:1;" onclick={randomizeNow}>Sortear</button>
+        <button type="button" class="mq-btn mini" style="flex:1;" onclick={resetAllToDefault}>Resetar</button>
       </div>
     {/if}
 
@@ -405,12 +405,10 @@
     position: relative;
     width: 100%;
     height: 196px;
-    border-radius: 9px;
+    border-radius: 2px;
     background:
-      radial-gradient(circle at 0% 0%, rgba(223, 176, 106, 0.16), transparent 55%),
-      radial-gradient(circle at 100% 0%, rgba(120, 156, 245, 0.16), transparent 55%),
-      radial-gradient(circle at 0% 100%, rgba(217, 98, 76, 0.14), transparent 55%),
-      radial-gradient(circle at 100% 100%, rgba(176, 138, 247, 0.18), transparent 55%),
+      linear-gradient(to right, rgba(237, 231, 220, 0.04) 1px, transparent 1px) 0 0 / 25% 100%,
+      linear-gradient(to bottom, rgba(237, 231, 220, 0.04) 1px, transparent 1px) 0 0 / 100% 25%,
       var(--void);
     border: 1px solid var(--line-strong);
     cursor: crosshair;
@@ -446,13 +444,12 @@
   }
   .xym-puck {
     position: absolute;
-    width: 16px;
-    height: 16px;
-    margin: -8px 0 0 -8px;
-    border-radius: 99px;
+    width: 12px;
+    height: 12px;
+    margin: -6px 0 0 -6px;
+    border-radius: 1px;
     background: var(--gold);
-    border: 2px solid var(--ink);
-    box-shadow: 0 0 12px rgba(223, 176, 106, 0.8);
+    border: 1.5px solid var(--ink);
     pointer-events: none;
   }
   .xym-corners-grid {

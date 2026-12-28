@@ -14,6 +14,7 @@
   //     Shift, scroll wheel, duplo clique p/ resetar, Click-to-Modulate e +CC.
   // ═══════════════════════════════════════════════════════════════════════════
   import MonographKnob from './MonographKnob.svelte';
+  import MqIcon from './MqIcon.svelte';
 
   export interface ParamItem {
     key: string;
@@ -162,9 +163,9 @@
   <div class="pcd-head">
     <span class="pcd-title">{title} ({items.length})</span>
     <div class="pcd-modes" role="group" aria-label="Formato dos controles">
-      <button type="button" class="pcd-mode-btn {viewMode === 'blocks' ? 'active' : ''}" onclick={() => setView('blocks')} title="Blocos arrastáveis em 2 colunas (rápido e grande)">◈ Blocos</button>
-      <button type="button" class="pcd-mode-btn {viewMode === 'knobs' ? 'active' : ''}" onclick={() => setView('knobs')} title="Knobs rotativos em grade (arraste ↑↓)">🎛 Knobs</button>
-      <button type="button" class="pcd-mode-btn {viewMode === 'faders' ? 'active' : ''}" onclick={() => setView('faders')} title="Lista larga com faders espessos">▤ Faders</button>
+      <button type="button" class="pcd-mode-btn {viewMode === 'blocks' ? 'active' : ''}" onclick={() => setView('blocks')} title="Blocos em 2 colunas"><MqIcon name="blocks" size={11} /> Blocos</button>
+      <button type="button" class="pcd-mode-btn {viewMode === 'knobs' ? 'active' : ''}" onclick={() => setView('knobs')} title="Knobs rotativos"><MqIcon name="knobs" size={11} /> Knobs</button>
+      <button type="button" class="pcd-mode-btn {viewMode === 'faders' ? 'active' : ''}" onclick={() => setView('faders')} title="Faders horizontais"><MqIcon name="faders" size={11} /> Faders</button>
     </div>
   </div>
 
@@ -230,8 +231,8 @@
                       type="button"
                       class="pcd-lbl-btn {mod ? 'is-mod' : ''}"
                       onclick={(e) => onOpenMod?.(e, item)}
-                      title="Clique para modular com Áudio, BPM, LFO ou ML"
-                    >{mod ? '⚡ ' : ''}{item.label}</button>
+                      title="Modular parâmetro (Áudio, BPM, LFO, ML)"
+                    >{#if mod}<span class="mq-led on" style="margin-right:4px;"></span>{/if}{item.label}</button>
                   {:else}
                     <span class="pcd-lbl-txt">{item.label}</span>
                   {/if}
@@ -263,8 +264,8 @@
                       type="button"
                       class="pcd-lbl-btn {mod ? 'is-mod' : ''}"
                       onclick={(e) => onOpenMod?.(e, item)}
-                      title="Clique para modular com Áudio, BPM, LFO ou ML"
-                    >{mod ? '⚡ ' : ''}{item.label}</button>
+                      title="Modular parâmetro (Áudio, BPM, LFO, ML)"
+                    >{#if mod}<span class="mq-led on" style="margin-right:4px;"></span>{/if}{item.label}</button>
                   {:else}
                     <span class="pcd-lbl-txt">{item.label}</span>
                   {/if}
@@ -334,12 +335,15 @@
     display: inline-flex;
     background: var(--void);
     border: 1px solid var(--line-strong);
-    border-radius: 6px;
+    border-radius: 2px;
     padding: 2px;
     gap: 2px;
   }
 
   .pcd-mode-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     background: transparent;
     border: none;
     color: var(--muted);
@@ -347,15 +351,15 @@
     font-size: 9.5px;
     font-weight: 600;
     padding: 3px 7px;
-    border-radius: 4px;
+    border-radius: 1px;
     cursor: pointer;
-    transition: all 100ms ease;
+    transition: background 90ms ease, color 90ms ease;
   }
   .pcd-mode-btn:hover { color: var(--ink); }
   .pcd-mode-btn.active {
     background: var(--gold-bg);
     color: var(--gold);
-    box-shadow: inset 0 0 0 1px rgba(223, 176, 106, 0.45);
+    box-shadow: inset 0 0 0 1px var(--gold);
   }
 
   .pcd-sec {
@@ -370,7 +374,7 @@
     gap: 6px;
     width: 100%;
     padding: 5px 8px;
-    border-radius: 6px;
+    border-radius: 2px;
     background: var(--void);
     border: 1px solid var(--line);
     color: var(--ink);
@@ -378,7 +382,7 @@
     text-align: left;
   }
   .pcd-sec-hdr:hover { border-color: var(--line-strong); }
-  .pcd-sec-dot { width: 6px; height: 6px; border-radius: 99px; flex: 0 0 auto; }
+  .pcd-sec-dot { width: 5px; height: 5px; border-radius: 0; flex: 0 0 auto; }
   .pcd-sec-lbl {
     font-family: var(--mono);
     font-size: 10px;
@@ -406,9 +410,9 @@
 
   .pcd-block {
     position: relative;
-    min-height: 48px;
+    min-height: 46px;
     padding: 6px 8px;
-    border-radius: 7px;
+    border-radius: 2px;
     background: var(--void);
     border: 1px solid var(--line-strong);
     overflow: hidden;
@@ -419,7 +423,7 @@
     flex-direction: column;
     justify-content: space-between;
     gap: 3px;
-    transition: border-color 110ms ease;
+    transition: border-color 90ms ease;
   }
   .pcd-block:hover, .pcd-block.dragging { border-color: var(--gold); }
   .pcd-block.is-mod { border-color: rgba(223, 176, 106, 0.55); }
@@ -483,7 +487,7 @@
     flex-direction: column;
     gap: 4px;
     padding: 6px 8px;
-    border-radius: 7px;
+    border-radius: 2px;
     background: var(--void);
     border: 1px solid var(--line);
   }
@@ -512,8 +516,8 @@
 
   .pcd-fader-track {
     position: relative;
-    height: 20px;
-    border-radius: 5px;
+    height: 18px;
+    border-radius: 2px;
     background: var(--card);
     border: 1px solid var(--line-strong);
     cursor: ew-resize;
@@ -571,17 +575,17 @@
     font-family: var(--mono);
     font-size: 8.5px;
     font-weight: 700;
-    padding: 1px 5px;
-    border-radius: 4px;
-    background: rgba(242, 236, 226, 0.06);
+    padding: 1px 4px;
+    border-radius: 2px;
+    background: rgba(237, 231, 220, 0.06);
     border: 1px solid var(--line-strong);
     color: var(--dim);
     cursor: pointer;
   }
   .pcd-cc-btn:hover { color: var(--ink); border-color: var(--ink); }
   .pcd-cc-btn.learning {
-    background: rgba(176, 138, 247, 0.22);
-    color: var(--purple);
-    border-color: var(--purple);
+    background: var(--gold-bg);
+    color: var(--gold);
+    border-color: var(--gold);
   }
 </style>

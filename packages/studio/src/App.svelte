@@ -38,6 +38,7 @@
   import MediaTransformOverlay from '$lib/station/MediaTransformOverlay.svelte';
   import SaveSceneModal from '$lib/station/SaveSceneModal.svelte';
   import SetlistExpandedModal from '$lib/station/SetlistExpandedModal.svelte';
+  import MqIcon from '$lib/station/MqIcon.svelte';
 
   let pgmCanvas: HTMLCanvasElement;
   let pgmStageHost: HTMLElement;
@@ -194,7 +195,7 @@
   });
 
   // ── Live Mouse / Touch Interaction for DERIVA Layers on Preview Canvas ──
-  const DERIVA_MOUSE_LABELS = ['↗ Empurrar', '✎ Carimbar', '🧲 Retorno', '✕ Apagar', '⊕ Mover Máscara'];
+  const DERIVA_MOUSE_LABELS = ['EMPURRAR', 'CARIMBAR', 'RETORNO', 'APAGAR', 'MÁSCARA'];
   let derivaPtrDown = $state(false);
   let derivaMaskDrag = $state(false);
   let derivaLastUv = { x: 0.5, y: 0.5 };
@@ -809,8 +810,8 @@
           type="button"
           class="mq-btn mini {createSafeGrid ? 'gold-active' : ''}"
           onclick={() => (createSafeGrid = !createSafeGrid)}
-          title="Mostrar grade 3×3 e área segura sobre o preview"
-        >⊞ Grade</button>
+          title="Grade 3×3 e área segura"
+        ><MqIcon name="grid" size={12} /> Grade</button>
         <button
           type="button"
           class="mq-btn mini {transformMode ? 'gold-active' : ''}"
@@ -819,20 +820,20 @@
             if (selId && selId !== 'root') toggleTransformForNode(selId, 'scene');
             else transformMode = !transformMode;
           }}
-          title="Arrastar/escalar/girar a camada selecionada direto sobre o preview"
-        >✥ Gizmo 2D</button>
+          title="Transformar camada no preview"
+        ><MqIcon name="gizmo" size={12} /> Gizmo</button>
         <button
           type="button"
           class="mq-btn mini {projectorOpen ? 'gold-active' : 'pgm-active'}"
           onclick={() => (projectorOpen ? closeProjector() : openProjector())}
-          title="Abrir ou fechar a janela de Projeção HDMI / 2ª tela ao vivo"
-        >{projectorOpen ? '■ Projeção ON' : '↗ Projetar'}</button>
+          title="Janela de Projeção HDMI"
+        ><MqIcon name="projector" size={12} /> {projectorOpen ? 'PGM ON' : 'Projetar'}</button>
         <button
           type="button"
-          class="mq-btn mini {spoutState?.enabled ? 'pvw-active' : ''}"
+          class="mq-btn mini {spoutState?.enabled ? 'gold-active' : ''}"
           onclick={() => (spoutPopoverOpen = !spoutPopoverOpen)}
-          title="Saída Spout2 Zero-Copy (OBS / Resolume / TouchDesigner)"
-        >📡 Spout{spoutState?.enabled ? ' ON' : ''}</button>
+          title="Saída Spout2 Zero-Copy"
+        ><MqIcon name="spout" size={12} /> Spout{spoutState?.enabled ? ' ON' : ''}</button>
       </div>
     </div>
 
@@ -853,7 +854,7 @@
           onwheel={(e) => handleDerivaWheel(e, 'A')}
         ></div>
         {#if activeCreateDeriva && !transformMode}
-          <span class="mq-deriva-ptr-badge">🖱 {DERIVA_MOUSE_LABELS[activeCreateDeriva.mouseMode] || '↗ Empurrar'} · Dir./Alt = Máscara</span>
+          <span class="mq-deriva-ptr-badge"><span class="mq-led on"></span>{DERIVA_MOUSE_LABELS[activeCreateDeriva.mouseMode] || 'EMPURRAR'} · DIR/ALT = MÁSCARA</span>
         {/if}
         {#if createSafeGrid}
           <div class="mq-create-safe-grid" aria-hidden="true"></div>
@@ -862,7 +863,7 @@
           <MediaTransformOverlay layer={selectedTreeNodeObj} scope={transformScope} isLayerTree={true} onClose={() => (transformMode = false)} />
         {/if}
         {#if projectorOpen}
-          <span class="mq-proj-badge">● NO PROJETOR {projectorFps !== null ? `· ${projectorFps} FPS` : ''}</span>
+          <span class="mq-proj-badge"><span class="mq-led ink"></span>NO PROJETOR {projectorFps !== null ? `· ${projectorFps} FPS` : ''}</span>
         {/if}
         <div class="mq-stage-tag">
           {st?.width || canvasBaseDims.w}×{st?.height || canvasBaseDims.h} · {st?.precision || '16-bit'} · {st?.fps ?? 0} FPS · {st?.deckA?.name || 'Cena'}{st?.deckA?.fx && st.deckA.fx !== 'none' ? ` · FX: ${st.deckA.fx}` : ''}
@@ -979,12 +980,12 @@
 
   {:else if panelId === 'camera'}
     <div class="mq-row" style="justify-content:space-between;">
-      <span class="st-pill {st?.camera?.active ? 'ok' : ''}">{st?.camera?.active ? '● Câmera Ativa' : '○ Câmera Desligada'}</span>
+      <span class="st-pill {st?.camera?.active ? 'ok' : ''}"><span class="mq-led {st?.camera?.active ? 'on' : ''}"></span>{st?.camera?.active ? 'CÂMERA ATIVA' : 'CÂMERA OFF'}</span>
       <div class="mq-row" style="gap:4px;">
         {#if st?.camera?.active}
-          <button type="button" class="mq-btn mini danger" onclick={() => send('cameraStop')} title="Desligar webcam / placa de captura">■ Desligar</button>
+          <button type="button" class="mq-btn mini danger" onclick={() => send('cameraStop')}>Desligar</button>
         {/if}
-        <button type="button" class="mq-btn mini" onclick={() => send('cameraRefreshDevices')}>↻ Atualizar</button>
+        <button type="button" class="mq-btn mini" onclick={() => send('cameraRefreshDevices')}><MqIcon name="reset" size={11} /> Atualizar</button>
       </div>
     </div>
     <div class="mq-row">
@@ -999,7 +1000,7 @@
           <option value={cam.deviceId}>{cam.label}</option>
         {/each}
       </select>
-      <button type="button" class="mq-btn primary" onclick={() => send('cameraSelectDevice', st?.camera?.activeDeviceId || '')}>▶ Abrir</button>
+      <button type="button" class="mq-btn primary" onclick={() => send('cameraSelectDevice', st?.camera?.activeDeviceId || '')}><MqIcon name="play" size={11} /> Abrir</button>
     </div>
     <div class="mq-row" style="gap:5px;">
       <button
@@ -1007,34 +1008,32 @@
         class="mq-btn gold-active"
         style="flex:1;"
         onclick={() => send('ltAddNode', { scope: 'scene', node: { kind: 'camera', name: 'Câmera Ao Vivo', visible: true, opacity: 1, flipX: true, mlEffect: 'none' } })}
-      >+ Camada Câmera (Deck {editTarget})</button>
+      ><MqIcon name="camera" size={12} /> + Câmera (Deck {editTarget})</button>
       <button
         type="button"
-        class="mq-btn purple-active"
+        class="mq-btn"
         onclick={() => send('ltAddNode', { scope: 'scene', node: { kind: 'camera', name: 'Câmera ML', visible: true, opacity: 1, flipX: true, blendMode: 'normal', mlEffect: 'ml-01-body-aura' } })}
-        title="Adiciona camada de câmera já com Recorte de Corpo Aura ativo"
-      >+ Camada ML</button>
+        title="Camada de câmera com ML Aura ativo"
+      ><MqIcon name="ml" size={12} /> + ML</button>
     </div>
 
-    <!-- Machine Learning · Sensor Câmera → Parâmetros & Status dos Modelos -->
+    <!-- Sensor ML · Câmera -> Parâmetros -->
     <div style="border-top:1px solid var(--line); padding-top:8px; margin-top:4px; display:flex; flex-direction:column; gap:7px;">
       <div class="mq-row" style="justify-content:space-between; flex-wrap:wrap; gap:4px;">
-        <span class="st-mono" style="font-size:10px; color:var(--gold); text-transform:uppercase; letter-spacing:0.06em;">
-          🧠 Sensor ML · Câmera → Parâmetros
+        <span class="st-mono" style="font-size:10px; color:var(--gold); text-transform:uppercase; letter-spacing:0.06em; display:inline-flex; align-items:center; gap:5px;">
+          <MqIcon name="ml" size={12} /> SENSOR ML · PARÂMETROS
         </span>
         <div class="mq-row" style="gap:4px;">
           <button
             type="button"
-            class="mq-btn mini {st?.visionML?.sensor?.monitorMode === 'all' ? 'purple-active' : ''}"
+            class="mq-btn mini {st?.visionML?.sensor?.monitorMode === 'all' ? 'gold-active' : ''}"
             onclick={() => send('visionSensorMonitor', st?.visionML?.sensor?.monitorMode === 'all' ? 'off' : 'all')}
-            title="Liga todos os 8 medidores (Mãos, Boca, Pose, Corpo) para calibrar ao vivo"
-          >📡 {st?.visionML?.sensor?.monitorMode === 'all' ? 'Testando 8 Sinais' : 'Testar 8 Sinais'}</button>
+          >{st?.visionML?.sensor?.monitorMode === 'all' ? 'Monitor ON' : 'Monitor 8x'}</button>
           <button
             type="button"
             class="mq-btn mini {st?.visionML?.boostLight ? 'gold-active' : ''}"
             onclick={() => send('visionMLSetBoost', !st?.visionML?.boostLight)}
-            title="Clarear a imagem antes da IA em palcos escuros"
-          >☀️ Auto-Luz {st?.visionML?.boostLight ? 'ON' : 'OFF'}</button>
+          >Auto-Luz {st?.visionML?.boostLight ? 'ON' : 'OFF'}</button>
         </div>
       </div>
 
@@ -1044,33 +1043,33 @@
           style="flex:1;"
           value={st?.visionML?.sensor?.deviceId || ''}
           onchange={(e) => send('visionSensorStart', (e.currentTarget as HTMLSelectElement).value)}
-          title="Reusa a mesma câmera das camadas sem conflito, ou abre uma 2ª câmera só para gestos/rosto"
         >
-          <option value="">Mesma Câmera do Palco (Zero Conflito)</option>
+          <option value="">Mesma câmera do palco</option>
           {#each st?.camera?.devices || [] as cam (cam.deviceId)}
-            <option value={cam.deviceId}>2ª Câmera Sensor: {cam.label}</option>
+            <option value={cam.deviceId}>Sensor 2: {cam.label}</option>
           {/each}
         </select>
         {#if st?.visionML?.sensor?.active}
-          <button type="button" class="mq-btn mini" onclick={() => send('visionSensorStop')}>⏹ Parar</button>
+          <button type="button" class="mq-btn mini danger" onclick={() => send('visionSensorStop')}>Parar</button>
         {:else}
-          <button type="button" class="mq-btn mini primary" onclick={() => send('visionSensorStart', st?.visionML?.sensor?.deviceId || '')}>📷 Ligar Sensor</button>
+          <button type="button" class="mq-btn mini primary" onclick={() => send('visionSensorStart', st?.visionML?.sensor?.deviceId || '')}><MqIcon name="camera" size={11} /> Ligar</button>
         {/if}
-        <button type="button" class="mq-btn mini" onclick={() => send('cameraRefreshDevices')} title="Atualizar câmeras">↻</button>
+        <button type="button" class="mq-btn mini" onclick={() => send('cameraRefreshDevices')} title="Atualizar câmeras"><MqIcon name="reset" size={11} /></button>
       </div>
 
       <div class="mq-row" style="flex-wrap:wrap; gap:4px; align-items:center;">
         <span class="st-pill {st?.visionML?.sensor?.active ? 'ok' : ''}" style="font-size:9.5px; padding:2px 6px;">
-          {st?.visionML?.sensor?.active ? (st?.visionML?.sensor?.usingDedicated ? '● 2ª CÂMERA' : '● COMPARTILHADA') : '○ CÂMERA OFF'}
+          <span class="mq-led {st?.visionML?.sensor?.active ? 'on' : ''}"></span>
+          {st?.visionML?.sensor?.active ? (st?.visionML?.sensor?.usingDedicated ? '2ª CÂMERA' : 'COMPARTILHADA') : 'SENSOR OFF'}
         </span>
         {#each ['seg', 'pose', 'hand', 'coco', 'face'] as mk}
           {@const ms = st?.visionML?.models?.[mk] || 'idle'}
           <span class="st-pill {ms === 'ok' ? 'ok' : ''}" style="font-size:9.5px; padding:2px 6px;">
-            {mk.toUpperCase()}: {ms === 'ok' ? '● ON' : ms === 'loading' ? '⏳' : ms === 'err' ? '✕' : '○'}
+            {mk.toUpperCase()}: {ms === 'ok' ? 'ON' : ms === 'loading' ? '...' : ms === 'err' ? 'ERR' : 'OFF'}
           </span>
         {/each}
         {#if Object.values(st?.visionML?.models || {}).includes('err')}
-          <button type="button" class="mq-btn mini" onclick={() => send('visionMLRetryModels')}>↻ Tentar</button>
+          <button type="button" class="mq-btn mini" onclick={() => send('visionMLRetryModels')}><MqIcon name="reset" size={11} /> Tentar</button>
         {/if}
       </div>
 
@@ -1087,12 +1086,12 @@
           ['ml_blink', 'PISCAR'],
         ] as [sigId, sigLbl]}
           {@const pct = Math.round(Math.max(0, Math.min(1, st?.visionML?.signals?.[sigId] || 0)) * 100)}
-          <div style="background:var(--bg); border:1px solid var(--line); border-radius:4px; padding:3px 5px; display:flex; flex-direction:column; gap:2px;">
+          <div style="background:var(--bg); border:1px solid var(--line); border-radius:2px; padding:3px 5px; display:flex; flex-direction:column; gap:2px;">
             <div style="display:flex; justify-content:space-between; font-size:9px;" class="st-mono">
               <span style="color:var(--muted);">{sigLbl}</span>
               <span style="color:{pct > 5 ? 'var(--gold)' : 'var(--dim)'};">{pct}%</span>
             </div>
-            <div style="height:3px; border-radius:2px; background:rgba(242,236,226,0.08); overflow:hidden;">
+            <div style="height:3px; border-radius:0; background:rgba(237,231,220,0.08); overflow:hidden;">
               <div style="height:100%; width:{pct}%; background:var(--gold); transition:width 60ms linear;"></div>
             </div>
           </div>
@@ -1106,10 +1105,7 @@
       rel="noopener"
       class="st-btn"
       style="text-align:center;"
-    >🧪 Abrir Laboratório ML (19 Labs em Tela Cheia) ↗</a>
-    <div class="st-muted">
-      Tudo de câmera é gerenciado por <strong>Camadas</strong>. Clique em <strong>🧠</strong> em <em>qualquer camada</em> (Câmera, Vídeo, GIF, Imagem ou Texto) para aplicar os 18 efeitos de ML!
-    </div>
+    ><MqIcon name="ml" size={12} /> Laboratório ML (19 Labs)</a>
 
   {:else if panelId === 'master_tpl'}
     <div class="mq-row" style="justify-content:space-around; padding:4px 0; border-bottom:1px solid var(--line);">
@@ -1180,11 +1176,11 @@
     <select class="mq-select" value={st?.audio?.activeDeviceId || ''} onchange={(e) => send('audioSelectDevice', (e.currentTarget as HTMLSelectElement).value)}>
       <option value="">Padrão do sistema</option>
       {#each st?.audio?.devices || [] as dev (dev.deviceId)}
-        <option value={dev.deviceId}>{dev.isLineInterface ? '🎛 ' : '🎙 '}{dev.label}</option>
+        <option value={dev.deviceId}>{dev.isLineInterface ? '[LINE] ' : '[MIC] '}{dev.label}</option>
       {/each}
     </select>
     <div class="mq-row" style="gap:4px;">
-      {#each [['mic', '🎙 Mic'], ['line', '🎛 Mesa L/R'], ['aux-l', 'Aux L'], ['aux-r', 'Aux R']] as [pid, lbl]}
+      {#each [['mic', 'Mic'], ['line', 'Mesa L/R'], ['aux-l', 'Aux L'], ['aux-r', 'Aux R']] as [pid, lbl]}
         <button type="button" class="mq-btn mini {st?.audio?.profileId === pid ? 'gold-active' : ''}" onclick={() => send('audioSetProfile', pid)}>{lbl}</button>
       {/each}
     </div>
@@ -1271,31 +1267,31 @@
     </div>
     <div class="st-mono" style="font-size:10px; color:var(--muted);">
       {#if isDesktop && nativeStatus?.loaded}
-        🦀 Rust Native ON · OSC UDP :9000 (/maquinario/tbar, /maquinario/cut, /maquinario/bpm) · MIDI: {nativeStatus.midi ? 'Sim' : 'Simulado'} · Link: {nativeStatus.link ? 'Sim' : 'OFF'}
+        RUST NATIVE ON · OSC UDP :9000 · MIDI: {nativeStatus.midi ? 'ON' : 'SIM'} · LINK: {nativeStatus.link ? 'ON' : 'OFF'}
       {:else}
-        Web Mode · WebMIDI ativo (no Desktop .exe, Rust ativa OSC UDP :9000 + Ableton Link + MIDI low-latency)
+        WEB MODE · WebMIDI ativo (Desktop ativa OSC :9000 + Ableton Link + MIDI nativo)
       {/if}
     </div>
 
   {:else if panelId === 'midi'}
     <div class="mq-row" style="justify-content:space-between;">
-      <button type="button" class="mq-btn mini {st?.midi?.muted ? 'danger on' : 'pvw-active'}" onclick={() => send('midiSetMuted', !st?.midi?.muted)}>
+      <button type="button" class="mq-btn mini {st?.midi?.muted ? 'danger on' : 'gold-active'}" onclick={() => send('midiSetMuted', !st?.midi?.muted)}>
         {st?.midi?.muted ? 'MIDI MUTE' : 'MIDI ON'}
       </button>
-      <button type="button" class="mq-btn mini danger" onclick={() => { if (window.confirm('Zerar todos os mapeamentos MIDI Hardware? (Virtual MIDI e XY Pad não são afetados)')) send('midiClearAll'); }}>
+      <button type="button" class="mq-btn mini danger" onclick={() => { if (window.confirm('Zerar todos os mapeamentos MIDI Hardware?')) send('midiClearAll'); }}>
         Zerar Todos
       </button>
     </div>
     {#if st?.midi?.learningKey}
-      <div style="padding:7px 9px; border-radius:6px; background:rgba(176,138,247,0.18); border:1px solid var(--purple); display:flex; justify-content:space-between; align-items:center;">
-        <span class="st-mono" style="color:var(--ink);">AGUARDANDO KNOB/FADER → {st.midi.learningLabel}</span>
+      <div style="padding:6px 8px; border-radius:2px; background:var(--gold-bg); border:1px solid var(--gold); display:flex; justify-content:space-between; align-items:center;">
+        <span class="st-mono" style="color:var(--gold);">LEARN: {st.midi.learningLabel}</span>
         <button type="button" class="mq-btn mini danger" onclick={() => send('midiLearnCancel')}>Cancelar</button>
       </div>
     {/if}
     <div class="mq-row" style="gap:4px;">
-      <button type="button" class="mq-btn mini" onclick={() => send('midiLearnStart', { targetKey: 'mixer:tbar', label: 'Mixer T-Bar A↔B' })}>+CC T-Bar</button>
+      <button type="button" class="mq-btn mini" onclick={() => send('midiLearnStart', { targetKey: 'mixer:tbar', label: 'Mixer T-Bar A/B' })}>+CC T-Bar</button>
       <button type="button" class="mq-btn mini" onclick={() => send('midiLearnStart', { targetKey: 'master:dimmer', label: 'Master Dimmer' })}>+CC Dimmer</button>
-      <button type="button" class="mq-btn mini" onclick={() => send('midiRefreshPorts')}>↻ Portas ({st?.midi?.ports?.length || 0})</button>
+      <button type="button" class="mq-btn mini" onclick={() => send('midiRefreshPorts')}><MqIcon name="reset" size={11} /> Portas ({st?.midi?.ports?.length || 0})</button>
     </div>
     <div class="st-mono" style="font-size:10px; color:var(--gold);">MAPEAMENTOS ATIVOS ({st?.midi?.bindings?.length || 0})</div>
     {#if (st?.midi?.bindings || []).length === 0}
@@ -1323,14 +1319,16 @@
 {/snippet}
 
 <div class="mq-shell">
-  <!-- ═══ TOPBAR (DESKS + LOCK + LAYOUT POPOVER + SET + PROJEÇÃO) ══════════ -->
+  <!-- ═══ TOPBAR (M-01 WiW MARK + DESKS + SET + SAÍDAS) ═════════════════════ -->
   <header class="mq-topbar">
     <div class="mq-row">
       <div class="mq-brand">
-        <h1>Maquinário</h1>
-        <span>v1.4 · Layer-First · 16-bit</span>
+        <MqIcon name="mark-m" size={16} />
+        <span class="mq-brand-sep" aria-hidden="true"></span>
+        <h1>MAQUINÁRIO</h1>
+        <span>v1.5</span>
       </div>
-      <!-- 3 Mesas Rápidas + Meus Layouts Salvos + Travar + Painéis Ocultos -->
+      <!-- Mesas, Layouts, Lock e Painéis Ocultos -->
       <div class="mq-row" style="gap:3px; margin-left:4px;">
         {#each DESK_DEFS as d (d.id)}
           <button
@@ -1343,7 +1341,7 @@
         {#if workspace.namedLayouts.length > 0}
           <select
             class="mq-select"
-            style="max-width:142px; padding:2px 6px; font-size:10.5px;"
+            style="max-width:142px; padding:2px 6px; font-size:10px;"
             aria-label="Layouts Salvos"
             value={workspace.activeNamedId || ''}
             onchange={(e) => {
@@ -1351,9 +1349,9 @@
               if (id) workspace.loadNamedLayout(id);
             }}
           >
-            <option value="">★ Layouts ({workspace.namedLayouts.length})</option>
+            <option value="">Layouts ({workspace.namedLayouts.length})</option>
             {#each workspace.namedLayouts as nl (nl.id)}
-              <option value={nl.id}>★ {nl.name}</option>
+              <option value={nl.id}>{nl.name}</option>
             {/each}
           </select>
         {/if}
@@ -1361,22 +1359,22 @@
           type="button"
           class="mq-btn mini {workspace.locked ? 'gold-active' : ''}"
           onclick={() => workspace.toggleLocked()}
-          title="Travar arrasto/redimensionamento dos blocos durante o show"
-        >{workspace.locked ? '🔒 Travado' : '🔓 Livre'}</button>
+          title="Travar arrasto e redimensionamento dos blocos"
+        ><MqIcon name={workspace.locked ? 'lock' : 'unlock'} size={12} /> {workspace.locked ? 'Travado' : 'Livre'}</button>
         <button
           id="station-layout-btn"
           type="button"
           class="mq-btn mini {workspace.popoverOpen || workspace.hidden.length > 0 ? 'gold-active' : ''}"
           onclick={() => (workspace.popoverOpen = !workspace.popoverOpen)}
-          title="Salvar layout com nome, restaurar padrão ou re-exibir blocos ocultos"
-        >💾 Layouts / Painéis{workspace.hidden.length > 0 ? ` (${workspace.hidden.length} ocultos)` : ''}</button>
+          title="Layouts e painéis"
+        ><MqIcon name="layout" size={12} /> Layouts{workspace.hidden.length > 0 ? ` (${workspace.hidden.length})` : ''}</button>
         {#if hiddenPanelsInTab.length > 0}
           {#each hiddenPanelsInTab as hp (hp.id)}
             <button
               type="button"
-              class="mq-btn mini pvw-active"
+              class="mq-btn mini gold-active"
               onclick={() => workspace.setHidden(hp.id, false, currentTabKey)}
-              title="Re-exibir bloco oculto: {hp.label}"
+              title="Mostrar {hp.label}"
             >+ {hp.shortLabel}</button>
           {/each}
         {/if}
@@ -1402,31 +1400,31 @@
         {#if (st?.sets || []).length > 0}
           <optgroup label="Meus Sets (UserData)">
             {#each st.sets as s (s.id)}
-              <option value={s.id}>★ {s.name} ({s.count})</option>
+              <option value={s.id}>{s.name} ({s.count})</option>
             {/each}
           </optgroup>
         {/if}
       </select>
 
-      <button type="button" class="mq-btn primary" onclick={() => { saveModalInitialAction = 'overwrite'; saveModalOpen = true; }}>💾 Salvar Cena</button>
+      <button type="button" class="mq-btn primary" onclick={() => { saveModalInitialAction = 'overwrite'; saveModalOpen = true; }}><MqIcon name="save" size={12} /> Salvar</button>
       <button type="button" class="mq-btn" onclick={() => { expandedModalFocus = 'catalog'; expandedModalOpen = true; }}>+ Catálogo</button>
-      <button type="button" class="mq-btn {st?.audio?.active ? (st?.audio?.muted ? 'danger' : 'pvw-active') : ''}" onclick={() => send('audioToggle')}>
-        {st?.audio?.active ? (st?.audio?.muted ? '🔇 Mudo' : '🎙 Áudio ON') : '🎙 Áudio OFF'}
+      <button type="button" class="mq-btn {st?.audio?.active ? (st?.audio?.muted ? 'danger' : 'gold-active') : ''}" onclick={() => send('audioToggle')}>
+        <MqIcon name="audio" size={12} /> {st?.audio?.active ? (st?.audio?.muted ? 'Mudo' : 'Áudio ON') : 'Áudio'}
       </button>
       <button type="button" class="mq-btn" onclick={() => send('tapTempo')}>{Math.round(st?.bpm || 120)} BPM</button>
     </div>
 
     <div class="mq-row">
       <span class="mq-pill hdr">{st?.precision || '16-bit'}</span>
-      <span class="mq-pill" title="FPS de renderização interna da GPU WebGL2 (Deck A + Deck B + Mixer no Cockpit)">GPU {st?.fps ?? 0} FPS</span>
+      <span class="mq-pill" title="FPS GPU WebGL2">GPU {st?.fps ?? 0}</span>
       {#if projectorOpen}
-        <span class="mq-pill hdr" title="FPS efetivo recebido e exibido na janela da Projeção HDMI ({projectorRes || 'ao vivo'})">
-          PROJ {projectorFps !== null ? `${projectorFps} FPS` : '…'}
+        <span class="mq-pill hdr" title="FPS Projeção HDMI ({projectorRes || 'ao vivo'})">
+          PROJ {projectorFps !== null ? `${projectorFps}` : '…'}
         </span>
       {/if}
       <span class="mq-pill">{st?.vramMb ?? 0} MB</span>
       {#if st?.audio?.clipping || st?.audio?.hardwareClip}
-        <span class="mq-pill clip">CLIP!</span>
+        <span class="mq-pill clip">CLIP</span>
       {/if}
       {#if isDesktop && displays.length > 0}
         <select class="mq-select" aria-label="Monitor de Projeção" value={selectedDisplayId} onchange={(e) => (selectedDisplayId = Number((e.currentTarget as HTMLSelectElement).value))}>
@@ -1442,30 +1440,31 @@
           class="mq-btn {spoutState?.enabled ? 'gold-active' : ''}"
           onclick={() => (spoutPopoverOpen = !spoutPopoverOpen)}
           title={spoutState?.enabled
-            ? `Spout2 Zero-Copy ATIVO: ${spoutState.senderName} (${spoutState.width}×${spoutState.height} · ${spoutState.liveFps || spoutState.fps || 60} FPS)`
-            : 'Saída Spout2 Zero-Copy (DirectX 11) para OBS Studio, Resolume e TouchDesigner'}
+            ? `Spout2 ATIVO: ${spoutState.senderName} (${spoutState.width}×${spoutState.height})`
+            : 'Saída Spout2 Zero-Copy (DX11)'}
         >
+          <MqIcon name="spout" size={12} />
           {#if spoutState?.enabled}
-            📡 Spout ON · {spoutState.liveFps || 60}
+            Spout · {spoutState.liveFps || 60}
           {:else}
-            📡 Spout
+            Spout
           {/if}
         </button>
         {#if spoutPopoverOpen}
           <div class="mq-spout-popover" role="dialog" aria-label="Saída Spout2 Zero-Copy">
             <div class="mq-row" style="justify-content:space-between; margin-bottom:6px;">
-              <strong class="st-mono" style="font-size:11px; color:var(--gold); letter-spacing:0.05em;">📡 SPOUT2 ZERO-COPY (DX11)</strong>
-              <button type="button" class="mq-btn mini" onclick={() => (spoutPopoverOpen = false)}>✕</button>
+              <strong class="st-mono" style="font-size:10.5px; color:var(--gold); letter-spacing:0.06em; display:inline-flex; align-items:center; gap:5px;"><MqIcon name="spout" size={12} /> SPOUT2 DX11</strong>
+              <button type="button" class="mq-btn mini" onclick={() => (spoutPopoverOpen = false)}><MqIcon name="close" size={11} /></button>
             </div>
-            <div class="st-mono" style="font-size:10px; color:var(--muted); margin-bottom:8px; line-height:1.45;">
-              Compartilha o PGM direto da VRAM (DirectX 11) para <strong>OBS Studio</strong> (<code>obs-spout2-plugin</code>), Resolume ou TouchDesigner sem copiar quadros pela CPU.
+            <div class="st-mono" style="font-size:10px; color:var(--muted); margin-bottom:8px; line-height:1.4;">
+              Saída PGM direta da VRAM (DirectX 11) para OBS Studio, Resolume ou TouchDesigner.
             </div>
             <div style="display:flex; flex-direction:column; gap:6px;">
               <label class="mq-row" style="justify-content:space-between; gap:6px;">
                 <span class="st-mono" style="font-size:10px; color:var(--muted);">Sender:</span>
                 <input
                   class="mq-input"
-                  style="flex:1; font-size:11px; padding:3px 7px;"
+                  style="flex:1; font-size:10.5px; padding:3px 7px;"
                   bind:value={spoutSenderNameDraft}
                   disabled={spoutState?.enabled}
                   placeholder="Maquinario PGM"
@@ -1481,13 +1480,13 @@
               <div class="mq-row" style="justify-content:space-between; gap:6px; margin-top:2px;">
                 <span class="st-mono" style="font-size:10px; color:{spoutState?.enabled ? 'var(--gold)' : 'var(--dim)'};">
                   {#if !isDesktop}
-                    Modo Web (requer .exe Windows)
+                    Requer Desktop Windows
                   {:else if spoutState?.enabled}
                     ATIVO · {spoutState.width}×{spoutState.height} · {spoutState.liveFps || 0} FPS
                   {:else if spoutState?.supported}
                     Pronto · {spoutState.backend}
                   {:else}
-                    Windows DX11 apenas ({spoutState?.backend || 'SO atual'})
+                    Windows DX11 apenas
                   {/if}
                 </span>
                 <button
@@ -1496,11 +1495,11 @@
                   disabled={spoutBusy || !isDesktop}
                   onclick={() => setSpoutEnabled(!spoutState?.enabled)}
                 >
-                  {spoutBusy ? '…' : spoutState?.enabled ? '■ Desligar Spout' : '▶ Ligar Spout2'}
+                  {spoutBusy ? '…' : spoutState?.enabled ? 'Desligar' : 'Ligar Spout2'}
                 </button>
               </div>
               {#if spoutState?.lastError}
-                <div class="st-mono" style="font-size:9.5px; color:var(--red); padding:4px 6px; border-radius:4px; background:rgba(217,98,76,0.12); border:1px solid rgba(217,98,76,0.35);">
+                <div class="st-mono" style="font-size:9.5px; color:var(--red); padding:4px 6px; border-radius:2px; background:rgba(217,98,76,0.12); border:1px solid rgba(217,98,76,0.35);">
                   {spoutState.lastError}
                 </div>
               {/if}
@@ -1509,43 +1508,42 @@
         {/if}
       </div>
       <button type="button" class="mq-btn {projectorOpen ? 'gold-active' : ''}" onclick={() => (projectorOpen ? closeProjector() : openProjector())}>
-        {projectorOpen ? '■ Fechar Projeção' : '↗ Projeção'}
+        <MqIcon name="projector" size={12} /> {projectorOpen ? 'Fechar PGM' : 'Projeção'}
       </button>
       <button type="button" class="mq-btn danger {st?.master?.blackout ? 'on' : ''}" onclick={() => send('setBlackout', !st?.master?.blackout)}>Blackout</button>
     </div>
   </header>
 
-  <!-- ═══ SUB-TABS BAR (MODO CRIAÇÃO 1-PREVIEW + PALCO A↔B · v1.2) ════════ -->
+  <!-- ═══ SUB-TABS BAR ══════════════════════════════════════════════════════ -->
   <nav class="mq-subtabs" aria-label="Abas do Cockpit">
     <div class="mq-row">
       <button
         type="button"
         class="mq-tab-btn create {activeTab === 'create' && !showAllMode ? 'active' : ''}"
         onclick={enterCreateMode}
-        title="Modo Criação focado em criar cenas do zero: 1 Preview Hero + 3 layouts modulares + Resolução + Projeção"
+        title="Modo Criação: 1 Preview + 3 layouts + Resolução"
       >
-        ✦ Criação
+        <MqIcon name="create" size={13} /> Criação
       </button>
       <button type="button" class="mq-tab-btn {activeTab === 'controls' && !showAllMode ? 'active' : ''}" onclick={() => { showAllMode = false; activeTab = 'controls'; }}>
-        🎛 Palco A↔B
+        <MqIcon name="stage" size={13} /> Palco A/B
       </button>
-      <button type="button" class="mq-tab-btn deck-a {activeTab === 'deckA' && !showAllMode ? 'active' : ''}" onclick={() => openDeckTab('A')} title="Aba exclusiva do Deck A: preview focado + árvore de camadas + inspetor">
-        ● Deck A <span class="mq-tab-badge">{Math.round((1 - mixVal) * 100)}%</span>
+      <button type="button" class="mq-tab-btn deck-a {activeTab === 'deckA' && !showAllMode ? 'active' : ''}" onclick={() => openDeckTab('A')}>
+        <span class="mq-led {mixVal < 0.5 ? 'air' : ''}"></span> Deck A <span class="mq-tab-badge">{Math.round((1 - mixVal) * 100)}%</span>
       </button>
-      <button type="button" class="mq-tab-btn deck-b {activeTab === 'deckB' && !showAllMode ? 'active' : ''}" onclick={() => openDeckTab('B')} title="Aba exclusiva do Deck B: preview focado + árvore de camadas + inspetor">
-        ◎ Deck B <span class="mq-tab-badge">{Math.round(mixVal * 100)}%</span>
+      <button type="button" class="mq-tab-btn deck-b {activeTab === 'deckB' && !showAllMode ? 'active' : ''}" onclick={() => openDeckTab('B')}>
+        <span class="mq-led {mixVal >= 0.5 ? 'on' : ''}"></span> Deck B <span class="mq-tab-badge">{Math.round(mixVal * 100)}%</span>
       </button>
       <button type="button" class="mq-tab-btn master {activeTab === 'master' && !showAllMode ? 'active' : ''}" onclick={() => { showAllMode = false; activeTab = 'master'; }}>
-        ★ Master {#if masterHasActiveOutput}<span class="mq-tab-badge">{masterGlobalCount > 0 ? `${masterGlobalCount} cam` : 'FX'}</span>{/if}
+        <MqIcon name="master" size={13} /> Master {#if masterHasActiveOutput}<span class="mq-tab-badge">{masterGlobalCount > 0 ? `${masterGlobalCount}` : 'FX'}</span>{/if}
       </button>
       <button type="button" class="mq-tab-btn {activeTab === 'audio' && !showAllMode ? 'active' : ''}" onclick={() => { showAllMode = false; activeTab = 'audio'; }}>
-        🎙 Áudio · MIDI {#if (st?.midi?.bindings?.length || 0) > 0}<span class="mq-tab-badge">{st.midi.bindings.length} CC</span>{/if}
+        <MqIcon name="audio" size={13} /> Sinal {#if (st?.midi?.bindings?.length || 0) > 0}<span class="mq-tab-badge">{st.midi.bindings.length} CC</span>{/if}
       </button>
     </div>
 
     <div class="mq-row">
       {#if isCreateMode}
-        <!-- 3 Presets Modulares do Modo Criação + Começar Cena do Zero! -->
         {#each CREATE_PRESET_DEFS as cp (cp.id)}
           <button
             type="button"
@@ -1558,32 +1556,31 @@
           type="button"
           class="mq-btn mini primary"
           onclick={() => (newSceneModalOpen = true)}
-          title="Criar uma nova cena limpa do zero (Tela Limpa, Hydra, Physarum, p5.js, 3D ou Câmera+ML)"
-        >+ Nova do Zero</button>
+        ><MqIcon name="plus" size={11} /> Nova do Zero</button>
       {:else}
         {#if deckStripMode === 'dual'}
           <button type="button" class="mq-btn mini {editTarget === 'A' ? 'pgm-active' : ''}" onclick={() => send('setEditTarget', 'A')}>
-            ● Editando A
+            <span class="mq-led {editTarget === 'A' ? 'ink' : 'air'}"></span> Deck A
           </button>
           <button type="button" class="mq-btn mini {editTarget === 'B' ? 'pvw-active' : ''}" onclick={() => send('setEditTarget', 'B')}>
-            ◎ Editando B
+            <span class="mq-led {editTarget === 'B' ? '' : 'ink'}"></span> Deck B
           </button>
           <button
             type="button"
             class="mq-btn mini {workspace.pgmPreviewHidden ? 'gold-active' : ''}"
             onclick={() => workspace.togglePgmPreviewHidden()}
-            title="Ocultar ou mostrar a tela de preview do meio (PGM) — o Mixer A↔B e a Projeção continuam ativos!"
-          >{workspace.pgmPreviewHidden ? '👁‍🗨 PGM Oculto' : '👁 PGM'}</button>
+            title="Ocultar ou mostrar preview central PGM"
+          ><MqIcon name={workspace.pgmPreviewHidden ? 'eye-off' : 'eye'} size={12} /> PGM</button>
         {/if}
-        <button type="button" class="mq-btn mini" onclick={() => workspace.cycleDecksScale()} title="Alterar tamanho dos monitores (P/M/G)">
-          ⇕ Monitores: {workspace.decksScale.toUpperCase()}
+        <button type="button" class="mq-btn mini" onclick={() => workspace.cycleDecksScale()} title="Escala dos monitores">
+          Monitores: {workspace.decksScale.toUpperCase()}
         </button>
-        <button type="button" class="mq-btn mini" onclick={() => workspace.toggleDecksCollapsed()} title="Mostrar ou recolher barra de monitores">
-          {workspace.decksCollapsed ? '▼ Monitores' : '▲ Recolher'}
+        <button type="button" class="mq-btn mini" onclick={() => workspace.toggleDecksCollapsed()}>
+          <MqIcon name={workspace.decksCollapsed ? 'down' : 'up'} size={11} /> {workspace.decksCollapsed ? 'Monitores' : 'Recolher'}
         </button>
       {/if}
       <button type="button" class="mq-btn mini {showAllMode ? 'gold-active' : ''}" onclick={() => (showAllMode = !showAllMode)}>
-        ⊞ {showAllMode ? 'Abas' : 'Ver tudo'}
+        <MqIcon name="blocks" size={11} /> {showAllMode ? 'Abas' : 'Ver tudo'}
       </button>
     </div>
   </nav>
@@ -1600,8 +1597,8 @@
     <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
     <div class="mq-monitor-card card-deck-a {editTarget === 'A' ? 'is-editing-a' : ''}" onclick={() => send('setEditTarget', 'A')}>
       <div class="mq-monitor-head">
-        <span class="mq-pill pgm">● DECK A {mixVal < 0.5 ? '· NO AR' : '· PRÉVIA'}</span>
-        <span class="st-mono" style="font-size:10.5px; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+        <span class="mq-pill pgm"><span class="mq-led air"></span>DECK A {mixVal < 0.5 ? '· NO AR' : '· PRÉVIA'}</span>
+        <span class="st-mono" style="font-size:10px; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
           {st?.deckA?.name || '—'}
         </span>
         <span class="mq-pill">{(st?.deckA?.engineType || '—').toUpperCase()}</span>
@@ -1628,11 +1625,12 @@
       </div>
     </div>
 
-    <!-- CENTER: SAÍDA PGM REAL (60fps WebGL2 → Projetor!) + MIXER GPU 8 TRANSIÇÕES -->
+    <!-- CENTER: SAÍDA PGM + MIXER A/B -->
     <div class="mq-mixer-card">
       <div class="mq-row" style="justify-content:space-between; gap:6px;">
-        <span class="st-mono" style="font-size:10px; color:var(--gold); font-weight:700;">
-          {deckStripMode === 'focus-a' ? '● CONTROLE DECK A → TELÃO' : deckStripMode === 'focus-b' ? '◎ CONTROLE DECK B → TELÃO' : '★ SAÍDA PGM · MIXER A ↔ B'}
+        <span class="st-mono" style="font-size:10px; color:var(--gold); font-weight:700; letter-spacing:0.06em; display:inline-flex; align-items:center; gap:5px;">
+          <span class="mq-led on"></span>
+          {deckStripMode === 'focus-a' ? 'DECK A → PGM' : deckStripMode === 'focus-b' ? 'DECK B → PGM' : 'SAÍDA PGM · MIXER A/B'}
         </span>
         <div class="mq-row" style="gap:5px;">
           {#if masterHasActiveOutput}
@@ -1640,16 +1638,16 @@
               type="button"
               class="mq-btn mini danger"
               onclick={() => send('masterClearAll')}
-              title="Limpar todas as Camadas Master (ex.: câmera fixa no PGM) e desligar Master FX"
-            >★ Master ({masterGlobalCount} cam) ✕</button>
+              title="Limpar Camadas Master e desligar Master FX"
+            >Master ({masterGlobalCount}) <MqIcon name="close" size={10} /></button>
           {/if}
           {#if deckStripMode === 'dual'}
             <button
               type="button"
               class="mq-btn mini"
               onclick={() => workspace.togglePgmPreviewHidden()}
-              title={workspace.pgmPreviewHidden ? 'Mostrar preview do telão (PGM)' : 'Ocultar preview do meio (PGM)'}
-            >{workspace.pgmPreviewHidden ? '👁 Mostrar PGM' : '✕ Ocultar'}</button>
+              title={workspace.pgmPreviewHidden ? 'Mostrar PGM' : 'Ocultar PGM'}
+            ><MqIcon name={workspace.pgmPreviewHidden ? 'eye' : 'eye-off'} size={11} /> {workspace.pgmPreviewHidden ? 'PGM' : 'Ocultar'}</button>
           {/if}
           <label class="mq-row" style="font-size:10px; color:var(--muted); cursor:pointer;">
             <input type="checkbox" checked={Boolean(st?.autoAdvanceB)} onchange={(e) => send('setAutoAdvanceB', (e.currentTarget as HTMLInputElement).checked)} />
@@ -1663,7 +1661,7 @@
           <canvas bind:this={pgmCanvas} width="1280" height="720"></canvas>
         </div>
         <div class="mq-stage-tag">
-          PGM · A {Math.round((1 - mixVal) * 100)}% / B {Math.round(mixVal * 100)}%{st?.master?.fxEnabled ? ' · ★ MFX' : ''}{masterGlobalCount > 0 ? ` · ★ ${masterGlobalCount} cam` : ''}
+          PGM · A {Math.round((1 - mixVal) * 100)}% / B {Math.round(mixVal * 100)}%{st?.master?.fxEnabled ? ' · MFX' : ''}{masterGlobalCount > 0 ? ` · M:${masterGlobalCount}` : ''}
         </div>
         {#if transformMode && selectedTreeNodeObj && transformScope === 'master'}
           <MediaTransformOverlay layer={selectedTreeNodeObj} scope="master" isLayerTree={true} onClose={() => (transformMode = false)} />
@@ -1692,12 +1690,12 @@
       </div>
 
       <div class="mq-row" style="gap:4px;">
-        <button type="button" class="mq-btn {mixVal < 0.5 ? 'pgm-active' : 'pvw-active'}" style="flex:1;" onclick={() => send('autoFade', 650)} title="Auto-Fade suave (Espaço)">
-          {mixVal < 0.5 ? '▶ Auto-Fade → B' : '◀ Auto-Fade → A'}
+        <button type="button" class="mq-btn {mixVal < 0.5 ? 'pgm-active' : 'pvw-active'}" style="flex:1;" onclick={() => send('autoFade', 650)} title="Auto-Fade (Espaço)">
+          {mixVal < 0.5 ? 'FADE → B' : 'FADE → A'}
         </button>
-        <button type="button" class="mq-btn primary" onclick={() => send('cut')} title="Troca instantânea A↔B">⚡ Cut</button>
-        <button type="button" class="mq-btn" onclick={() => send('randomScene', { deck: editTarget === 'A' ? 'B' : 'A', randomMode: false })} title="Cena aleatória no deck livre">🎲 Cena</button>
-        <button type="button" class="mq-btn purple-active" onclick={() => send('randomScene', { deck: editTarget === 'A' ? 'B' : 'A', randomMode: true })} title="Cena + Cue aleatório no deck livre">🎲 + Cue</button>
+        <button type="button" class="mq-btn primary" onclick={() => send('cut')} title="Corte instantâneo A/B">CUT</button>
+        <button type="button" class="mq-btn" onclick={() => send('randomScene', { deck: editTarget === 'A' ? 'B' : 'A', randomMode: false })} title="Cena aleatória no deck livre"><MqIcon name="random" size={11} /> Cena</button>
+        <button type="button" class="mq-btn gold-active" onclick={() => send('randomScene', { deck: editTarget === 'A' ? 'B' : 'A', randomMode: true })} title="Cena + Cue aleatório"><MqIcon name="random" size={11} /> + Cue</button>
       </div>
 
       <div class="mq-row" style="gap:4px; justify-content:space-between;">
@@ -1708,12 +1706,12 @@
       </div>
     </div>
 
-    <!-- DECK B (SEMPRE VIVO & EDITÁVEL!) -->
+    <!-- DECK B -->
     <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
     <div class="mq-monitor-card card-deck-b {editTarget === 'B' ? 'is-editing-b' : ''}" onclick={() => send('setEditTarget', 'B')}>
       <div class="mq-monitor-head">
-        <span class="mq-pill pvw">◎ DECK B {mixVal >= 0.5 ? '· NO AR' : '· PRÉVIA'}</span>
-        <span class="st-mono" style="font-size:10.5px; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+        <span class="mq-pill pvw"><span class="mq-led {mixVal >= 0.5 ? 'air' : 'ink'}"></span>DECK B {mixVal >= 0.5 ? '· NO AR' : '· PRÉVIA'}</span>
+        <span class="st-mono" style="font-size:10px; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
           {st?.deckB?.name || '—'}
         </span>
         <span class="mq-pill">{(st?.deckB?.engineType || '—').toUpperCase()}</span>
@@ -1762,12 +1760,12 @@
   </main>
 </div>
 
-<!-- ═══ SPLIT PREVIEW ALONGSIDE EXPANDED FOCUS PANEL (SINGLE-SCREEN HERO!) ═══ -->
+<!-- ═══ SPLIT PREVIEW ALONGSIDE EXPANDED FOCUS PANEL ════════════════════════ -->
 {#if focusSplitActive}
-  <aside class="mq-focus-preview-pane" style="--fp-w:{workspace.focusPreviewWidthPct}vw;" aria-label="Preview ao vivo em Modo Foco">
+  <aside class="mq-focus-preview-pane" style="--fp-w:{workspace.focusPreviewWidthPct}vw;" aria-label="Preview em Modo Foco">
     <div class="mq-focus-preview-head">
       <div class="mq-row" style="gap:6px;">
-        <span class="mq-pill pgm">◉ PREVIEW AO VIVO</span>
+        <span class="mq-pill pgm"><span class="mq-led air"></span>PREVIEW</span>
         <span class="st-mono" style="font-size:10px; color:var(--muted);">{st?.width || canvasBaseDims.w}×{st?.height || canvasBaseDims.h} · {st?.fps ?? 0} FPS</span>
       </div>
       <div class="mq-row" style="gap:4px;">
@@ -1776,26 +1774,26 @@
             type="button"
             class="mq-btn mini {workspace.focusPreviewWidthPct === pct ? 'gold-active' : ''}"
             onclick={() => workspace.setFocusPreviewWidthPct(pct)}
-            title="Largura do Preview ({pct}%)"
+            title="Largura ({pct}%)"
           >{pct}%</button>
         {/each}
         <button
           type="button"
           class="mq-btn mini"
           onclick={() => workspace.setFocusPreviewVisible(false)}
-          title="Ocultar preview e usar 100% da tela nos controles (útil com 2 monitores)"
+          title="Usar 100% da tela nos controles"
         >Só Painel</button>
         <button
           type="button"
           class="mq-btn mini {projectorOpen ? 'gold-active' : 'pgm-active'}"
           onclick={() => (projectorOpen ? closeProjector() : openProjector())}
-        >{projectorOpen ? '■ Proj ON' : '↗ Projetar'}</button>
+        ><MqIcon name="projector" size={11} /> {projectorOpen ? 'PGM ON' : 'Projetar'}</button>
         <button
           type="button"
           class="mq-btn mini danger"
           onclick={() => workspace.closeFocusPanel()}
-          title="Sair do Modo Foco (Esc)"
-        >✕</button>
+          title="Sair (Esc)"
+        ><MqIcon name="close" size={11} /></button>
       </div>
     </div>
 
@@ -1815,14 +1813,14 @@
           onwheel={(e) => handleDerivaWheel(e, editTarget)}
         ></div>
         {#if activeFocusDeriva && !transformMode}
-          <span class="mq-deriva-ptr-badge">🖱 {DERIVA_MOUSE_LABELS[activeFocusDeriva.mouseMode] || '↗ Empurrar'} · Dir./Alt = Máscara</span>
+          <span class="mq-deriva-ptr-badge"><span class="mq-led on"></span>{DERIVA_MOUSE_LABELS[activeFocusDeriva.mouseMode] || 'EMPURRAR'} · DIR/ALT = MÁSCARA</span>
         {/if}
       </div>
     </div>
 
     <div class="mq-focus-preview-foot">
-      <span>{activeDeck?.name || 'Cena'} · Deck {editTarget}</span>
-      <span>{activeFocusDeriva ? 'Botão Dir. / Alt+Arrastar move máscara · Alt+Scroll = abertura' : 'Esc sai do Modo Foco'}</span>
+      <span>{activeDeck?.name || 'Cena'} · DECK {editTarget}</span>
+      <span>{activeFocusDeriva ? 'DIR/ALT = MÁSCARA · ALT+SCROLL = ABERTURA' : 'ESC = SAIR'}</span>
     </div>
   </aside>
 {/if}
@@ -1854,50 +1852,47 @@
 {#if newSceneModalOpen}
   <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
   <div class="mq-newscene-backdrop" onclick={(e) => { if (e.target === e.currentTarget) newSceneModalOpen = false; }}>
-    <div class="mq-newscene-card" role="dialog" aria-label="Criar Nova Cena do Zero">
+    <div class="mq-newscene-card" role="dialog" aria-label="Nova Cena">
       <div class="mq-row" style="justify-content:space-between;">
         <div>
-          <span class="st-mono" style="font-size:10px; color:var(--gold); letter-spacing:0.08em;">MODO CRIAÇÃO</span>
-          <h2 style="font-family:var(--serif); font-size:22px; font-weight:400; margin:2px 0 0;">Começar Nova Cena do Zero</h2>
+          <span class="st-mono" style="font-size:9.5px; color:var(--gold); letter-spacing:0.1em;">CRIAÇÃO</span>
+          <h2 style="font-family:var(--serif); font-size:20px; font-weight:400; margin:2px 0 0;">Nova Cena</h2>
         </div>
-        <button type="button" class="mq-btn mini" onclick={() => (newSceneModalOpen = false)}>✕</button>
-      </div>
-      <div class="st-muted" style="font-size:11.5px; line-height:1.45;">
-        Escolha o ponto de partida — todas abrem em <strong>Árvore de Camadas Unificada</strong> prontas para empilhar qualquer motor, mídia, cor GPU, Post-FX e ML:
+        <button type="button" class="mq-btn mini" onclick={() => (newSceneModalOpen = false)}><MqIcon name="close" size={11} /></button>
       </div>
       <div class="mq-newscene-grid">
         <button type="button" class="mq-newscene-tpl" onclick={() => createSceneFromTemplate('media')}>
-          <strong>◻ Tela Limpa (Só Camadas)</strong>
-          <span>Começa vazia para empilhar GIFs, vídeos, imagens, texto ou motores do zero.</span>
+          <strong><MqIcon name="layers" size={13} /> TELA LIMPA</strong>
+          <span>Camadas vazias para mídia, texto ou motores.</span>
         </button>
         <button type="button" class="mq-newscene-tpl" onclick={() => createSceneFromTemplate('hydra')}>
-          <strong>⚡ Base Hydra</strong>
-          <span>Abre com uma camada Hydra viva + parâmetros e Live Code prontos.</span>
+          <strong><MqIcon name="hydra" size={13} /> HYDRA</strong>
+          <span>Síntese de vídeo modular + live code.</span>
         </button>
         <button type="button" class="mq-newscene-tpl" onclick={() => createSceneFromTemplate('physarum')}>
-          <strong>🧬 Base Physarum-v2</strong>
-          <span>Simulação orgânica de agentes GPU pronta para blend modes e shaders 3D.</span>
+          <strong><MqIcon name="physarum" size={13} /> PHYSARUM-V2</strong>
+          <span>Agentes autônomos em GPU.</span>
         </button>
         <button type="button" class="mq-newscene-tpl" onclick={() => createSceneFromTemplate('p5')}>
-          <strong>🎨 Base p5.js</strong>
-          <span>Canvas generativo p5.js modular com hot-reload ao vivo.</span>
+          <strong><MqIcon name="p5" size={13} /> P5.JS</strong>
+          <span>Canvas generativo 2D com hot-reload.</span>
         </button>
         <button type="button" class="mq-newscene-tpl" onclick={() => createSceneFromTemplate('three')}>
-          <strong>🧊 Base Three.js 3D / TD</strong>
-          <span>Cena 3D em WebGL2 pronta para nuvens de pontos e câmeras orbitais.</span>
+          <strong><MqIcon name="three" size={13} /> THREE.JS 3D</strong>
+          <span>Espaço 3D WebGL2 e nuvens de pontos.</span>
         </button>
         <button type="button" class="mq-newscene-tpl" style="border-color:rgba(223,176,106,0.45);" onclick={() => createSceneFromTemplate('deriva')}>
-          <strong>🌊 Base DERIVA (Máscara + Pixels)</strong>
-          <span>Motor Ping-Pong GPU (Kim Asendorf + Máscara CHAOS) que popula o canvas do zero.</span>
+          <strong><MqIcon name="deriva" size={13} /> DERIVA</strong>
+          <span>Deslocamento de pixels GPU + máscara.</span>
         </button>
         <button type="button" class="mq-newscene-tpl" onclick={() => createSceneFromTemplate('camera')}>
-          <strong>📷 Base Câmera + ML</strong>
-          <span>Webcam UVC ao vivo espelhada pronta para os 18 efeitos MediaPipe.</span>
+          <strong><MqIcon name="camera" size={13} /> CÂMERA + ML</strong>
+          <span>Webcam UVC pronta para visão computacional.</span>
         </button>
       </div>
-      <label class="mq-row" style="font-size:11px; color:var(--muted); cursor:pointer;">
+      <label class="mq-row" style="font-size:10.5px; color:var(--muted); cursor:pointer;">
         <input type="checkbox" bind:checked={newSceneAddToSet} />
-        Adicionar automaticamente ao Set atual ({st?.showName || 'Set'})
+        Adicionar ao Set ({st?.showName || 'Set'})
       </label>
     </div>
   </div>

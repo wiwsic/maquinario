@@ -22,6 +22,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const require = createRequire(import.meta.url)
 const PRELOAD_PATH = join(__dirname, "preload.cjs")
+const APP_ICON_PATH = join(__dirname, "build", "icon.png")
 
 async function loadServerModule() {
   const packagedPath = join(__dirname, "server", "server.mjs")
@@ -259,6 +260,7 @@ function createCockpitWindow(baseUrl) {
     minWidth: 1120,
     minHeight: 700,
     title: "Maquinário — Estação Visual Modular",
+    icon: existsSync(APP_ICON_PATH) ? APP_ICON_PATH : undefined,
     backgroundColor: "#141210",
     autoHideMenuBar: true,
     webPreferences: {
@@ -281,6 +283,7 @@ function createCockpitWindow(baseUrl) {
         action: "allow",
         overrideBrowserWindowOptions: {
           title: "Maquinário — Projeção (PGM)",
+          icon: existsSync(APP_ICON_PATH) ? APP_ICON_PATH : undefined,
           x: isExternal ? target.bounds.x : target.bounds.x + 80,
           y: isExternal ? target.bounds.y : target.bounds.y + 60,
           width: isExternal ? target.bounds.width : Math.min(1280, target.bounds.width - 120),

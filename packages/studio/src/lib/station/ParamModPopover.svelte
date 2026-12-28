@@ -350,7 +350,7 @@
     <!-- ═══ HEADER ══════════════════════════════════════════════════════════ -->
     <div class="mod-hdr">
       <div>
-        <div class="mod-eyebrow">⚡ Calibração de Modulação · Som, LFO &amp; Visão ML</div>
+        <div class="mod-eyebrow">MODULAÇÃO · SOM, LFO &amp; VISÃO ML</div>
         <div class="mod-title">
           {targetLabel}
           <span class="mod-bounds st-mono">[{fmtNum(pMin)} .. {fmtNum(pMax)}]</span>
@@ -361,26 +361,25 @@
 
     {#if !audioEnabled && srcTab === 'audio'}
       <div class="mod-audio-warn">
-        <span>Microfone / Mesa de som desligado.</span>
+        <span>Áudio desligado.</span>
         <button
           type="button"
           class="st-btn primary"
-          style="padding:4px 9px; font-size:11px;"
+          style="padding:4px 9px; font-size:10.5px;"
           onclick={() => stageBridge.send('audioToggle')}
-        >🎙 Ligar Áudio</button>
+        >Ligar Áudio</button>
       </div>
     {/if}
 
-    <!-- ═══ SOURCE PICKER (3 ABAS LIMPAS: ÁUDIO · LFO & BPM · ML) ══════════ -->
     <div class="mod-src-tabs">
       <button type="button" class="mod-tab {srcTab === 'audio' ? 'active' : ''}" onclick={() => (srcTab = 'audio')}>
-        🎙 Áudio (9)
+        Áudio (9)
       </button>
       <button type="button" class="mod-tab {srcTab === 'lfo' ? 'active' : ''}" onclick={() => (srcTab = 'lfo')}>
-        ∿ LFO &amp; BPM (9)
+        LFO &amp; BPM (9)
       </button>
       <button type="button" class="mod-tab {srcTab === 'ml' ? 'active' : ''}" onclick={() => (srcTab = 'ml')}>
-        🧠 Visão ML (8)
+        Visão ML (8)
       </button>
     </div>
 
@@ -417,43 +416,43 @@
       <div class="ml-sensor-bar {mlSensor.active ? 'is-live' : ''}">
         <div class="ml-sensor-top">
           <div class="ml-sensor-status">
-            <span class="st-mono" style="font-size:10.5px; color:{mlSensor.active ? 'var(--blue)' : 'var(--red)'}; font-weight:700;">
+            <span class="st-mono" style="font-size:10px; color:{mlSensor.active ? 'var(--gold)' : 'var(--red)'}; font-weight:700;">
               {mlSensor.active
-                ? (mlSensor.usingDedicated ? '● 2ª Câmera Sensor' : '● Sensor ML (Compartilhada)')
-                : (mlSensor.starting ? '⏳ Abrindo Câmera…' : '○ Câmera Sensor OFF')}
+                ? (mlSensor.usingDedicated ? '2ª CÂMERA SENSOR' : 'SENSOR COMPARTILHADO')
+                : (mlSensor.starting ? 'ABRINDO CÂMERA…' : 'SENSOR OFF')}
             </span>
             {#if curMlSpec}
               <span class="ml-model-pill {curMlModelSt === 'ok' || curMlModelSt === 'cv' ? 'ok' : curMlModelSt === 'err' ? 'err' : ''}">
                 {#if curMlModelSt === 'cv'}
-                  CV 60fps · ● Instantâneo
+                  CV 60fps · ON
                 {:else if curMlModelSt === 'ok'}
-                  {curMlSpec.model?.toUpperCase()}: ● Pronto
+                  {curMlSpec.model?.toUpperCase()}: ON
                 {:else if curMlModelSt === 'loading'}
-                  {curMlSpec.model?.toUpperCase()}: ⏳ Baixando…
+                  {curMlSpec.model?.toUpperCase()}: ...
                 {:else if curMlModelSt === 'err'}
-                  {curMlSpec.model?.toUpperCase()}: ✕ Erro rede
+                  {curMlSpec.model?.toUpperCase()}: ERR
                 {:else}
-                  {curMlSpec.model?.toUpperCase()}: ○ Sob demanda
+                  {curMlSpec.model?.toUpperCase()}: IDLE
                 {/if}
               </span>
             {/if}
           </div>
           <div class="ml-sensor-btns">
             {#if curMlModelSt === 'err'}
-              <button type="button" class="st-btn mini-x" onclick={() => stageBridge.send('visionMLRetryModels')}>↻ Tentar</button>
+              <button type="button" class="st-btn mini-x" onclick={() => stageBridge.send('visionMLRetryModels')}>Tentar</button>
             {/if}
             <button
               type="button"
               class="st-btn mini-x {st?.visionML?.boostLight ? 'primary' : ''}"
               onclick={() => stageBridge.send('visionMLSetBoost', !st?.visionML?.boostLight)}
-              title="Clareia a câmera antes da IA em palcos escuros"
-            >☀️ Luz</button>
+              title="Auto-ganho de luz"
+            >Luz</button>
             {#if !mlSensor.active}
               <button type="button" class="st-btn primary mini-x" onclick={() => stageBridge.send('visionSensorStart', mlSensor.deviceId || '')}>
-                📷 Ligar Câmera
+                Ligar Câmera
               </button>
             {:else}
-              <button type="button" class="st-btn mini-x" onclick={() => stageBridge.send('visionSensorStop')}>⏹</button>
+              <button type="button" class="st-btn mini-x" onclick={() => stageBridge.send('visionSensorStop')}>Parar</button>
             {/if}
           </div>
         </div>
@@ -539,7 +538,7 @@
             </div>
           {:else}
             <div class="ml-hud-proj-note st-mono">
-              📡 HUD ativo na projeção ({hudMode === 'proj-mini' ? 'Mini canto inferior direito' : 'Tela cheia'}) · desliga automaticamente ao fechar esta janela.
+              HUD ativo na projeção ({hudMode === 'proj-mini' ? 'Mini' : 'Tela cheia'}) · desliga ao fechar.
             </div>
           {/if}
         {/if}

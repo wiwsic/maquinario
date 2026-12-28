@@ -283,7 +283,7 @@
         <div class="sm-foot-actions">
           <button type="button" class="st-btn" onclick={() => { open = false; }}>Cancelar</button>
           <button type="button" class="st-btn primary" onclick={confirmSave} disabled={saving}>
-            {action === 'copy' ? '✦ Salvar Nova Versão' : '💾 Salvar Cena'}
+            {action === 'copy' ? 'Salvar Nova Versão' : 'Salvar Cena'}
           </button>
         </div>
       </div>
@@ -309,8 +309,8 @@
     overflow-y: auto;
     background: var(--panel);
     border: 1px solid var(--line-strong);
-    border-radius: 10px;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    border-radius: 2px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
     padding: 16px 18px;
     display: flex;
     flex-direction: column;

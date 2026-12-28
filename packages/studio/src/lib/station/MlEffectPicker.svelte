@@ -234,18 +234,18 @@
   <div class="ml-head">
     <div class="mq-row" style="gap:5px;">
       <span class="st-mono" style="font-size:10px; color:var(--gold); font-weight:700; letter-spacing:0.06em;">
-        🧠 MACHINE LEARNING ({effects.length} EFEITOS)
+        VISÃO ML ({effects.length})
       </span>
       {#if activeEffect}
-        <button type="button" class="mq-btn mini danger" onclick={() => selectEffect('none')}>✕ Desligar ML</button>
+        <button type="button" class="mq-btn mini danger" onclick={() => selectEffect('none')}>Desligar</button>
       {/if}
     </div>
     <button
       type="button"
       class="mq-btn mini {mlBoostLight ? 'gold-active' : ''}"
       onclick={() => onChange({ mlBoostLight: !mlBoostLight })}
-      title="Clareia a imagem automaticamente antes da IA (ideal para palcos escuros)"
-    >☀️ Auto-Luz {mlBoostLight ? 'ON' : 'OFF'}</button>
+      title="Auto-ganho de luz antes da inferência"
+    >Auto-Luz {mlBoostLight ? 'ON' : 'OFF'}</button>
   </div>
 
   {#if activeEffect}
@@ -263,14 +263,13 @@
             {#each activeEffect.need || [] as mk}
               {@const ms = modelsStatus[mk] || 'idle'}
               <span class="ml-tag {ms === 'ok' ? 'ok' : ''}">
-                {mk.toUpperCase()}: {ms === 'ok' ? '● Pronto' : ms === 'loading' ? '⏳ Baixando…' : ms === 'err' ? '✕ Erro' : '○ Lazy'}
+                {mk.toUpperCase()}: {ms === 'ok' ? 'ON' : ms === 'loading' ? '...' : ms === 'err' ? 'ERR' : 'IDLE'}
               </span>
             {/each}
           </div>
         </div>
       </div>
 
-      <!-- Real named parameters for THIS ML effect (click label to modulate via ML/Audio/LFO!) -->
       {#if (activeEffect.params || []).length > 0}
         <div class="ml-params">
           {#each activeEffect.params as pDef, idx (pDef.id)}
@@ -283,8 +282,8 @@
                   type="button"
                   class="mq-param-lbl {hasMod ? 'is-mod' : ''}"
                   onclick={(e) => onOpenMod?.(e, mKey, `${activeEffect.name} · ${pDef.label}`, nodeId, scope, { min: pDef.min, max: pDef.max, step: pDef.step, value: curV })}
-                  title="Clique para modular este parâmetro com Mãos/Boca ML, Áudio ou LFO!"
-                >{hasMod ? `⚡ ${pDef.label}` : pDef.label}</button>
+                  title="Modular parâmetro"
+                >{hasMod ? `• ${pDef.label}` : pDef.label}</button>
               {:else}
                 <span class="st-mono" style="font-size:10px; color:var(--muted);">{pDef.label}</span>
               {/if}

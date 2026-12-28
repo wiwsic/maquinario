@@ -54,23 +54,23 @@ export const DESK_DEFS: { id: DeskId; shortLabel: string; label: string }[] = [
 ];
 
 export const PANEL_DEFS: PanelMeta[] = [
-  // Modo Criação · Hero 1-Preview Box (arrastável, redimensionável, expansível ⤢!)
-  { id: 'create_preview',   idx: '00', label: 'Preview Único · Canvas & Projeção',   shortLabel: 'Preview',       tab: 'create',   minW: 8, minH: 8, defaultW: 11, defaultH: 17, showInCreateTab: true },
-  // Palco & Cenas (Layer-First v1.2!)
+  // Modo Criação · Hero 1-Preview Box
+  { id: 'create_preview',   idx: '00', label: 'Preview · Canvas & Projeção',         shortLabel: 'Preview',       tab: 'create',   minW: 8, minH: 8, defaultW: 11, defaultH: 17, showInCreateTab: true },
+  // Palco & Cenas (Layer-First)
   { id: 'setlist',          idx: '01', label: 'Setlist · Cenas & Decks',             shortLabel: 'Setlist',       tab: 'controls', minW: 4, minH: 6, defaultW: 5,  defaultH: 15, showInDeckTab: true, showInCreateTab: false },
-  { id: 'layer_tree',       idx: '02', label: 'Árvore de Camadas & Grupos',          shortLabel: 'Camadas',       tab: 'controls', minW: 5, minH: 6, defaultW: 7,  defaultH: 15, showInDeckTab: true, showInCreateTab: true },
+  { id: 'layer_tree',       idx: '02', label: 'Camadas & Grupos',                    shortLabel: 'Camadas',       tab: 'controls', minW: 5, minH: 6, defaultW: 7,  defaultH: 15, showInDeckTab: true, showInCreateTab: true },
   { id: 'inspector',        idx: '03', label: 'Inspetor · Controles, Blend & FX',    shortLabel: 'Inspetor',      tab: 'controls', minW: 7, minH: 6, defaultW: 12, defaultH: 15, showInDeckTab: true, showInCreateTab: true },
-  { id: 'cues',             idx: '04', label: 'Modos / Cues da Cena',                shortLabel: 'Cues',          tab: 'controls', minW: 4, minH: 4, defaultW: 12, defaultH: 9,  showInDeckTab: true, showInCreateTab: true },
-  { id: 'camera',           idx: '05', label: 'Câmeras UVC & Sinais 🧠 ML',          shortLabel: 'Câmeras & ML',  tab: 'controls', minW: 4, minH: 5, defaultW: 12, defaultH: 9,  showInDeckTab: true, showInCreateTab: true },
-  // ★ Master (Mesma Arquitetura Layer-First!)
-  { id: 'master_tpl',       idx: '★1', label: '★ Master Templates & Dimmer',         shortLabel: 'Master Tpl',    tab: 'master',   minW: 4, minH: 6, defaultW: 5,  defaultH: 18 },
-  { id: 'master_tree',      idx: '★2', label: '★ Árvore de Camadas & Grupos Master', shortLabel: 'Master Cam.',   tab: 'master',   minW: 5, minH: 6, defaultW: 7,  defaultH: 18 },
-  { id: 'master_inspector', idx: '★3', label: '★ Inspetor Master · FX & Camadas',    shortLabel: 'Master Insp.',  tab: 'master',   minW: 7, minH: 6, defaultW: 12, defaultH: 18 },
-  // Áudio · MIDI · Sinais (também disponíveis no Modo Criação!)
+  { id: 'cues',             idx: '04', label: 'Modos / Cues',                        shortLabel: 'Cues',          tab: 'controls', minW: 4, minH: 4, defaultW: 12, defaultH: 9,  showInDeckTab: true, showInCreateTab: true },
+  { id: 'camera',           idx: '05', label: 'Câmeras UVC & Sinais ML',             shortLabel: 'Câmeras & ML',  tab: 'controls', minW: 4, minH: 5, defaultW: 12, defaultH: 9,  showInDeckTab: true, showInCreateTab: true },
+  // Master (Mesma Arquitetura Layer-First)
+  { id: 'master_tpl',       idx: 'M1', label: 'Master · Templates & Dimmer',         shortLabel: 'Master Tpl',    tab: 'master',   minW: 4, minH: 6, defaultW: 5,  defaultH: 18 },
+  { id: 'master_tree',      idx: 'M2', label: 'Master · Camadas & Grupos',           shortLabel: 'Master Cam.',   tab: 'master',   minW: 5, minH: 6, defaultW: 7,  defaultH: 18 },
+  { id: 'master_inspector', idx: 'M3', label: 'Master · Inspetor & FX',              shortLabel: 'Master Insp.',  tab: 'master',   minW: 7, minH: 6, defaultW: 12, defaultH: 18 },
+  // Áudio · MIDI · Sinais
   { id: 'audio',            idx: '07', label: 'Áudio In · Mesa & 5 Bandas',          shortLabel: 'Áudio In',      tab: 'audio',    minW: 6, minH: 6, defaultW: 8,  defaultH: 12, showInCreateTab: true },
   { id: 'signals',          idx: '08', label: 'Matriz de Sinais (Áudio + ML)',       shortLabel: 'Sinais',        tab: 'audio',    minW: 6, minH: 6, defaultW: 8,  defaultH: 12, showInCreateTab: true },
-  { id: 'bpm',              idx: '09', label: 'BPM Clock · Rust OSC/Link',           shortLabel: 'BPM',           tab: 'audio',    minW: 5, minH: 5, defaultW: 8,  defaultH: 12, showInCreateTab: true },
-  { id: 'midi',             idx: '10', label: 'Hardware MIDI Learn Global',          shortLabel: 'MIDI Global',   tab: 'audio',    minW: 6, minH: 5, defaultW: 24, defaultH: 10, showInCreateTab: true },
+  { id: 'bpm',              idx: '09', label: 'BPM Clock · OSC / Link',              shortLabel: 'BPM',           tab: 'audio',    minW: 5, minH: 5, defaultW: 8,  defaultH: 12, showInCreateTab: true },
+  { id: 'midi',             idx: '10', label: 'MIDI Hardware Global',                shortLabel: 'MIDI Global',   tab: 'audio',    minW: 6, minH: 5, defaultW: 24, defaultH: 10, showInCreateTab: true },
 ];
 
 const PANEL_DEF_MAP = new Map(PANEL_DEFS.map(p => [p.id, p]));

@@ -182,7 +182,7 @@
     >
       <span class="k-name">{label}</span>
       {#if hasMod}
-        <span class="k-mod-badge">🔊 {modTag}</span>
+        <span class="k-mod-badge">{modTag}</span>
       {/if}
     </button>
   {:else}
@@ -211,8 +211,8 @@
     padding: 7px 5px;
     background: var(--card);
     border: 1px solid var(--line);
-    border-radius: 8px;
-    transition: border-color 120ms ease;
+    border-radius: 2px;
+    transition: border-color 90ms ease;
     min-width: 0;
   }
   .knob-cell:hover,

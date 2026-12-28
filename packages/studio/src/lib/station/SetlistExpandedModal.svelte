@@ -315,20 +315,20 @@
             class="st-btn mini-btn"
             onclick={saveSnapshotNow}
             disabled={busyBackup}
-            title="Gravar um snapshot de backup agora na pasta backups/snapshots/ do servidor"
-          >📸 Snapshot</button>
+            title="Gravar snapshot de backup"
+          >Snapshot</button>
           <button
             type="button"
             class="st-btn mini-btn"
             onclick={downloadBackupBundle}
-            title="Baixar arquivo .json com TODOS os seus Sets, Cenas, Modos e Thumbs"
-          >⬇ Backup JSON</button>
+            title="Baixar backup .json"
+          >Backup JSON</button>
           <button
             type="button"
             class="st-btn mini-btn {showBackupsDrawer ? 'active' : ''}"
             onclick={() => { showBackupsDrawer = !showBackupsDrawer; if (showBackupsDrawer) refreshBackupsList(); }}
-            title="Ver snapshots salvos e restaurar backups"
-          >↺ Backups ({snapshots.length})</button>
+            title="Backups salvos"
+          >Backups ({snapshots.length})</button>
           <button
             type="button"
             class="st-btn mini-btn"
@@ -342,27 +342,27 @@
         <div class="se-backups-box">
           <div class="se-backups-top">
             <div>
-              <strong>Backups Automáticos &amp; Snapshots</strong>
-              <span class="se-bkp-hint">Toda vez que você salva ou apaga um Set/Cena, uma cópia automática vai para <code>backups/auto/</code>. Aqui você gerencia backups completos.</span>
+              <strong>Backups &amp; Snapshots</strong>
+              <span class="se-bkp-hint">Cópias automáticas em <code>backups/auto/</code>.</span>
             </div>
             <div class="se-bkp-btns">
               <input
                 class="st-input"
                 style="width:185px"
                 bind:value={snapshotLabelDraft}
-                placeholder="Rótulo do snapshot (ex.: pré-show)…"
+                placeholder="Rótulo do snapshot…"
                 onkeydown={(e) => { if (e.key === 'Enter') saveSnapshotNow(); }}
               />
-              <button type="button" class="st-btn primary mini-btn" onclick={saveSnapshotNow} disabled={busyBackup}>📸 Salvar Snapshot</button>
-              <button type="button" class="st-btn mini-btn" onclick={downloadBackupBundle}>⬇ Baixar .JSON</button>
-              <button type="button" class="st-btn mini-btn" onclick={triggerRestoreFromFile}>⬆ Restaurar .JSON</button>
+              <button type="button" class="st-btn primary mini-btn" onclick={saveSnapshotNow} disabled={busyBackup}>Salvar Snapshot</button>
+              <button type="button" class="st-btn mini-btn" onclick={downloadBackupBundle}>Baixar .JSON</button>
+              <button type="button" class="st-btn mini-btn" onclick={triggerRestoreFromFile}>Restaurar .JSON</button>
             </div>
           </div>
 
           {#if loadingBackups}
             <div class="se-empty">Carregando snapshots…</div>
           {:else if snapshots.length === 0}
-            <div class="se-empty">Nenhum snapshot manual ainda. Clique em <strong>📸 Salvar Snapshot</strong> para gravar o primeiro ponto de restauração.</div>
+            <div class="se-empty">Nenhum snapshot salvo.</div>
           {:else}
             <div class="se-snap-list">
               {#each snapshots as sn (sn.file)}
@@ -396,8 +396,8 @@
               type="button"
               class="st-btn primary mini-btn"
               onclick={() => { open = false; onOpenSaveModal?.('overwrite'); }}
-              title="Abrir janela de salvamento para a cena ativa"
-            >💾 Salvar Cena</button>
+              title="Salvar cena ativa"
+            >Salvar Cena</button>
           </div>
 
           <input
@@ -483,8 +483,8 @@
         <section class="se-col se-col-cat">
           <div class="se-col-head">
             <div>
-              <h2>Catálogo Completo · Acervo &amp; Curadorias</h2>
-              <span class="se-col-sub">{filteredCatalog.length} de {cleanCatalog.length} cenas — clique em <strong>▶ Abrir</strong> para testar ou <strong>+ No Set</strong> para montar</span>
+              <h2>Catálogo Completo</h2>
+              <span class="se-col-sub">{filteredCatalog.length} de {cleanCatalog.length} cenas</span>
             </div>
           </div>
 
@@ -546,8 +546,8 @@
                     class="st-btn mini-btn"
                     style="flex:1"
                     onclick={() => stageBridge.send('scenePlay', sc.id)}
-                    title="Abrir e tocar esta cena agora"
-                  >▶ Abrir</button>
+                    title="Abrir cena"
+                  >Abrir</button>
                   <button
                     type="button"
                     class="st-btn mini-btn {inSet ? 'active' : 'primary'}"

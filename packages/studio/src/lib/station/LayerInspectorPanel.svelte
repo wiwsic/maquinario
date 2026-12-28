@@ -26,6 +26,7 @@
   import MlEffectPicker from './MlEffectPicker.svelte';
   import ParamControlDeck, { type ParamItem, type ParamSection } from './ParamControlDeck.svelte';
   import XyMorphPad, { type MorphParamSlot } from './XyMorphPad.svelte';
+  import MqIcon from './MqIcon.svelte';
 
   let {
     scope = 'scene',
@@ -71,34 +72,34 @@
   let isGroup = $derived(selectedNode?.kind === 'group');
 
   const DERIVA_PRESET_BTNS = [
-    { id: 'chaos-portal',   label: 'Portal CHAOS + Sort' },
-    { id: 'below-portal',   label: '⬇ Abaixo → Sort' },
-    { id: 'chaos-5layers',  label: '5 Portais + Espiral' },
-    { id: 'halo-melt',      label: 'Anel Halo + Melt' },
-    { id: 'cross-monogrid', label: 'Cruz + Monogrid' },
-    { id: 'blinds-sort',    label: 'Persiana + Sort' },
-    { id: 'star-curl',      label: 'Estrela + Curl' },
+    { id: 'chaos-portal',   label: 'Portal · Sort' },
+    { id: 'below-portal',   label: 'Abaixo · Sort' },
+    { id: 'chaos-5layers',  label: '5 Portais · Espiral' },
+    { id: 'halo-melt',      label: 'Anel · Melt' },
+    { id: 'cross-monogrid', label: 'Cruz · Monogrid' },
+    { id: 'blinds-sort',    label: 'Persiana · Sort' },
+    { id: 'star-curl',      label: 'Estrela · Curl' },
     { id: 'asendorf-full',  label: 'Asendorf Cheio' },
   ];
   const DERIVA_MASK_BTNS = [
-    { id: 1, label: '◎ Portal' },
-    { id: 2, label: '✦ 5 Portais' },
-    { id: 6, label: '◯ Anel / Halo' },
-    { id: 7, label: '✚ Cruz / Mira' },
-    { id: 3, label: '║ Fenda Slit' },
-    { id: 8, label: '▤ Persiana' },
-    { id: 9, label: '★ Estrela' },
-    { id: 4, label: '❖ Ilhas Ruído' },
-    { id: 0, label: '◻ Tela Cheia' },
-    { id: 5, label: '✎ Só Pincel' },
+    { id: 1, label: 'Portal' },
+    { id: 2, label: '5 Portais' },
+    { id: 6, label: 'Anel / Halo' },
+    { id: 7, label: 'Cruz / Mira' },
+    { id: 3, label: 'Fenda Slit' },
+    { id: 8, label: 'Persiana' },
+    { id: 9, label: 'Estrela' },
+    { id: 4, label: 'Ilhas Ruído' },
+    { id: 0, label: 'Tela Cheia' },
+    { id: 5, label: 'Só Pincel' },
   ];
   const DERIVA_MASK_PATH_BTNS = [
-    { id: 0, label: '∞ Órbita' },
-    { id: 1, label: '⊕ Fixo X/Y' },
-    { id: 2, label: '↔ Varre H' },
-    { id: 3, label: '↕ Varre V' },
-    { id: 4, label: '◎ Espiral' },
-    { id: 5, label: '〰 Errático' },
+    { id: 0, label: 'Órbita' },
+    { id: 1, label: 'Fixo X/Y' },
+    { id: 2, label: 'Varre H' },
+    { id: 3, label: 'Varre V' },
+    { id: 4, label: 'Espiral' },
+    { id: 5, label: 'Errático' },
   ];
   const DERIVA_MODE_BTNS = [
     { id: 0, label: 'ASDF Sort' },
@@ -109,25 +110,25 @@
     { id: 5, label: 'Curl' },
   ];
   const DERIVA_SEED_BTNS = [
-    { id: 'below',     label: '⬇ Abaixo' },
-    { id: 'chaos',     label: '⚡ CHAOS' },
-    { id: 'editorial', label: '◈ Editorial' },
-    { id: 'brutalist', label: '▦ Brutal' },
-    { id: 'typo',      label: 'T Tipo' },
-    { id: 'rings',     label: '◎ Anéis' },
-    { id: 'camera',    label: '📷 Câm' },
+    { id: 'below',     label: 'Abaixo' },
+    { id: 'chaos',     label: 'CHAOS' },
+    { id: 'editorial', label: 'Editorial' },
+    { id: 'brutalist', label: 'Brutal' },
+    { id: 'typo',      label: 'Tipo' },
+    { id: 'rings',     label: 'Anéis' },
+    { id: 'camera',    label: 'Câmera' },
   ];
   const DERIVA_WRAP_BTNS = [
-    { id: 0, label: '∞ Wrap' },
-    { id: 1, label: '⇄ Espelho' },
-    { id: 2, label: '⇥ Preto' },
+    { id: 0, label: 'Wrap' },
+    { id: 1, label: 'Espelho' },
+    { id: 2, label: 'Preto' },
   ];
   const DERIVA_MOUSE_BTNS = [
-    { id: 0, label: '↗ Empurrar',     tip: 'Arraste no Preview para empurrar e deformar pixels' },
-    { id: 1, label: '✎ Carimbar',     tip: 'Pinte matéria nova da fonte com pincel CHAOS' },
-    { id: 2, label: '🧲 Retorno',     tip: 'Puxe pixels sob o cursor de volta à origem' },
-    { id: 3, label: '✕ Apagar',       tip: 'Escave vazio transparente/preto sob o cursor' },
-    { id: 4, label: '⊕ Mover Máscara',tip: 'Arraste p/ mover a máscara (ou use Botão Dir./Alt em qualquer modo!)' },
+    { id: 0, icon: 'push',   label: 'Empurrar',      tip: 'Empurrar e deformar pixels no preview' },
+    { id: 1, icon: 'stamp',  label: 'Carimbar',      tip: 'Carimbar matéria da fonte' },
+    { id: 2, icon: 'return', label: 'Retorno',       tip: 'Puxar pixels de volta à origem' },
+    { id: 3, icon: 'erase',  label: 'Apagar',        tip: 'Escavar vazio sob o cursor' },
+    { id: 4, icon: 'mask',   label: 'Mover Máscara', tip: 'Arrastar máscara (ou Botão Dir./Alt)' },
   ];
   const DERIVA_TINT_BTNS = [
     { id: 0, label: 'Original',  tip: 'Cores originais da fonte' },
@@ -185,10 +186,10 @@
     const pick = (names: string[], accent: string) =>
       names.map((n) => byName.get(n)).filter(Boolean).map((sp) => toItem(sp, accent));
     return [
-      { id: 'drift',  title: '⚡ Velocidade & Deslocamento', accent: 'var(--blue)',   items: pick(['speed', 'strength', 'steps', 'angleDeg', 'threshMin', 'threshMax', 'scaleDiv'], 'var(--blue)') },
-      { id: 'mask',   title: '◎ Máscara, Posição & Rotação', accent: 'var(--gold)',   items: pick(['maskSize', 'maskX', 'maskY', 'maskRot', 'maskSides', 'maskPix', 'maskMove', 'inject'], 'var(--gold)') },
-      { id: 'global', title: '⟳ Forças Globais (CHAOS)',     accent: 'var(--blue)',   items: pick(['scrollX', 'scrollY', 'zoom', 'rotate'], 'var(--blue)') },
-      { id: 'memory', title: '🧲 Memória, Mouse & Cor',      accent: 'var(--purple)', items: pick(['returnAmt', 'decay', 'mouseRadius', 'tintAmt'], 'var(--purple)') },
+      { id: 'drift',  title: '01 · Velocidade & Deslocamento', accent: 'var(--gold)', items: pick(['speed', 'strength', 'steps', 'angleDeg', 'threshMin', 'threshMax', 'scaleDiv'], 'var(--gold)') },
+      { id: 'mask',   title: '02 · Máscara, Posição & Rotação', accent: 'var(--gold)', items: pick(['maskSize', 'maskX', 'maskY', 'maskRot', 'maskSides', 'maskPix', 'maskMove', 'inject'], 'var(--gold)') },
+      { id: 'global', title: '03 · Forças Globais',             accent: 'var(--ink)',  items: pick(['scrollX', 'scrollY', 'zoom', 'rotate'], 'var(--ink)') },
+      { id: 'memory', title: '04 · Memória, Ponteiro & Cor',    accent: 'var(--gold)', items: pick(['returnAmt', 'decay', 'mouseRadius', 'tintAmt'], 'var(--gold)') },
     ];
   }
 
@@ -332,7 +333,7 @@
   let fxState = $derived.by(() => {
     if (selectedNode) {
       return {
-        label: `${selectedNode.kind === 'group' ? '📁 Grupo' : 'Camada'}: ${selectedNode.name}`,
+        label: `${selectedNode.kind === 'group' ? 'Grupo' : 'Camada'}: ${selectedNode.name}`,
         layers: selectedInfo?.fxStack?.layers || selectedNode.fxStack || [],
         selectedIndex: selectedInfo?.fxStack?.selectedIndex ?? 0,
         params: selectedInfo?.fxParams || [],
@@ -470,8 +471,8 @@
       <div class="mq-row" style="justify-content:space-between;">
         <span class="st-mono" style="font-size:10px; color:var(--gold);">CORES &amp; 40 PALETAS</span>
         <div class="mq-row" style="gap:3px;">
-          <button type="button" class="mq-btn mini" onclick={() => swapBgFg(fxState.colors)}>⇄ Inv</button>
-          <button type="button" class="mq-btn mini" onclick={randomPalette}>🎲 Paleta</button>
+          <button type="button" class="mq-btn mini" onclick={() => swapBgFg(fxState.colors)}>Inverter</button>
+          <button type="button" class="mq-btn mini" onclick={randomPalette}><MqIcon name="random" size={11} /> Paleta</button>
         </div>
       </div>
       <div class="mq-pal-pickers">
@@ -570,24 +571,24 @@
           type="button"
           class="mq-param-lbl {nodeMods[opKey] ? 'is-mod' : ''}"
           onclick={(e) => onOpenMod?.(e, opKey, `${selectedNode.name} · Opacidade`, selectedNode.id, scope, { min: 0, max: 1, step: 0.01, value: selectedNode.opacity ?? 1 })}
-          title="Clique para modular Opacidade com Áudio, LFO ou Mãos/Boca ML"
-        >{nodeMods[opKey] ? '⚡ OPACIDADE' : 'OPACIDADE'}</button>
+          title="Modular opacidade"
+        >{nodeMods[opKey] ? '• OPACIDADE' : 'OPACIDADE'}</button>
         <input type="range" class="st-range" min="0" max="1" step="0.01" value={selectedNode.opacity ?? 1} oninput={(e) => patchNode({ opacity: Number((e.currentTarget as HTMLInputElement).value) })} />
         <span class="st-mono" style="text-align:right;">{Math.round((selectedNode.opacity ?? 1) * 100)}%</span>
       </div>
 
-      <div class="insp-sec-lbl">BLEND MODE (10 MODOS · INCL. DIFFERENCE)</div>
+      <div class="insp-sec-lbl">BLEND MODE</div>
       <div class="mq-row" style="gap:3px;">
         {#each blendModes as bm (bm.id)}
           <button
             type="button"
-            class="mq-btn mini {selectedNode.blendMode === bm.id ? 'pvw-active' : ''}"
+            class="mq-btn mini {selectedNode.blendMode === bm.id ? 'gold-active' : ''}"
             onclick={() => patchNode({ blendMode: bm.id })}
           >{bm.label}</button>
         {/each}
       </div>
 
-      <div class="insp-sec-lbl" style="margin-top:4px; color:var(--purple);">MODULATE ESTILO HYDRA (8 MODOS + 3 CHAVES)</div>
+      <div class="insp-sec-lbl" style="margin-top:4px; color:var(--gold);">MODULATE</div>
       <div class="mq-row" style="gap:4px;">
         <select
           class="mq-select"
@@ -602,10 +603,10 @@
         {#if selectedNode.modulateMode && selectedNode.modulateMode !== 'none' && !['mask-luma', 'key-dark', 'key-light'].includes(selectedNode.modulateMode)}
           <button
             type="button"
-            class="mq-btn mini {selectedNode.modulateOnly ? 'purple-active' : ''}"
+            class="mq-btn mini {selectedNode.modulateOnly ? 'gold-active' : ''}"
             onclick={() => patchNode({ modulateOnly: !selectedNode.modulateOnly })}
-            title="Usa esta camada APENAS para deformar/modular o que está abaixo, sem desenhá-la por cima!"
-          >✦ Só Modular</button>
+            title="Modular abaixo sem desenhar camada"
+          >Só Modular</button>
         {/if}
       </div>
 
@@ -614,10 +615,10 @@
           <button
             type="button"
             class="mq-param-lbl {nodeMods[modKey] ? 'is-mod' : ''}"
-            style="color:var(--purple);"
+            style="color:var(--gold);"
             onclick={(e) => onOpenMod?.(e, modKey, `${selectedNode.name} · Modulate`, selectedNode.id, scope, { min: 0, max: 2, step: 0.02, value: selectedNode.modulateAmt ?? 0.35 })}
-            title="Clique para modular a Intensidade do Modulate com ML/Áudio/LFO"
-          >{nodeMods[modKey] ? '⚡ INTENSID.' : 'INTENSIDADE'}</button>
+            title="Modular intensidade"
+          >{nodeMods[modKey] ? '• INTENSID.' : 'INTENSIDADE'}</button>
           <input type="range" class="st-range" min="0" max="2" step="0.02" value={selectedNode.modulateAmt ?? 0.35} oninput={(e) => patchNode({ modulateAmt: Number((e.currentTarget as HTMLInputElement).value) })} />
           <span class="st-mono" style="text-align:right;">{Math.round((selectedNode.modulateAmt ?? 0.35) * 100)}%</span>
         </div>
@@ -631,17 +632,17 @@
       {/if}
     </div>
 
-    <!-- 2D Transform (works on Groups, Generative AND Media!) -->
+    <!-- 2D Transform -->
     <div class="insp-box">
       <div class="mq-row" style="justify-content:space-between;">
         <span class="insp-sec-lbl" style="margin:0;">TRANSFORM 2D</span>
         <div class="mq-row" style="gap:3px;">
           {#if onToggleTransform}
-            <button type="button" class="mq-btn mini gold-active" onclick={() => onToggleTransform(selectedNode.id, scope)} title="Arrastar/escalar/girar direto no monitor">✥ Preview</button>
+            <button type="button" class="mq-btn mini gold-active" onclick={() => onToggleTransform(selectedNode.id, scope)} title="Transformar no monitor"><MqIcon name="gizmo" size={11} /> Preview</button>
           {/if}
-          <button type="button" class="mq-btn mini {selectedNode.flipX ? 'pvw-active' : ''}" onclick={() => patchNode({ flipX: !selectedNode.flipX })}>⇄ Espelhar</button>
-          <button type="button" class="mq-btn mini {selectedNode.flipY ? 'pvw-active' : ''}" onclick={() => patchNode({ flipY: !selectedNode.flipY })}>⇅ Inv Y</button>
-          <button type="button" class="mq-btn mini" onclick={() => patchNode({ x: 0, y: 0, scale: 1, rotation: 0, flipX: false, flipY: false })}>↺</button>
+          <button type="button" class="mq-btn mini {selectedNode.flipX ? 'gold-active' : ''}" onclick={() => patchNode({ flipX: !selectedNode.flipX })}><MqIcon name="mirror" size={11} /> Espelho</button>
+          <button type="button" class="mq-btn mini {selectedNode.flipY ? 'gold-active' : ''}" onclick={() => patchNode({ flipY: !selectedNode.flipY })}>Inv Y</button>
+          <button type="button" class="mq-btn mini" onclick={() => patchNode({ x: 0, y: 0, scale: 1, rotation: 0, flipX: false, flipY: false })} title="Resetar"><MqIcon name="reset" size={11} /></button>
         </div>
       </div>
       <div class="insp-grid-2">
@@ -650,8 +651,7 @@
             type="button"
             class="mq-param-lbl {nodeMods[scKey] ? 'is-mod' : ''}"
             onclick={(e) => onOpenMod?.(e, scKey, `${selectedNode.name} · Escala`, selectedNode.id, scope, { min: 0.1, max: 3, step: 0.02, value: selectedNode.scale ?? 1 })}
-            title="Clique para modular Escala com Mãos/Boca ML, Áudio ou LFO"
-          >{nodeMods[scKey] ? '⚡ ESC.' : 'ESCALA'}</button>
+          >{nodeMods[scKey] ? '• ESC.' : 'ESCALA'}</button>
           <input type="range" class="st-range" min="0.1" max="3" step="0.02" value={selectedNode.scale ?? 1} oninput={(e) => patchNode({ scale: Number((e.currentTarget as HTMLInputElement).value) })} />
           <span class="st-mono" style="font-size:10px; text-align:right;">{Math.round((selectedNode.scale ?? 1) * 100)}%</span>
         </div>
@@ -660,8 +660,7 @@
             type="button"
             class="mq-param-lbl {nodeMods[rotKey] ? 'is-mod' : ''}"
             onclick={(e) => onOpenMod?.(e, rotKey, `${selectedNode.name} · Rotação`, selectedNode.id, scope, { min: -180, max: 180, step: 1, value: selectedNode.rotation ?? 0 })}
-            title="Clique para modular Rotação com Mãos/Boca ML, Áudio ou LFO"
-          >{nodeMods[rotKey] ? '⚡ ROT' : 'ROT'}</button>
+          >{nodeMods[rotKey] ? '• ROT' : 'ROT'}</button>
           <input type="range" class="st-range" min="-180" max="180" step="1" value={selectedNode.rotation ?? 0} oninput={(e) => patchNode({ rotation: Number((e.currentTarget as HTMLInputElement).value) })} />
           <span class="st-mono" style="font-size:10px; text-align:right;">{Math.round(selectedNode.rotation ?? 0)}°</span>
         </div>
@@ -693,12 +692,12 @@
     {@const tiKey = `lt:${selectedNode.id}:tintAmt`}
     <div class="insp-box">
       <div class="mq-row" style="justify-content:space-between;">
-        <span class="insp-sec-lbl" style="margin:0; color:var(--gold);">◐ COR &amp; IMAGEM DA CAMADA (100% GPU)</span>
+        <span class="insp-sec-lbl" style="margin:0; color:var(--gold);">COR · CAMADA</span>
         <button
           type="button"
           class="mq-btn mini"
           onclick={() => patchNode({ brightness: 1, contrast: 1, saturation: 1, hue: 0, blur: 0, sepia: 0, invert: 0, tintAmt: 0 })}
-        >↺ Resetar</button>
+        ><MqIcon name="reset" size={11} /> Reset</button>
       </div>
       <div class="mq-row" style="gap:3px; flex-wrap:wrap;">
         {#each LAYER_COLOR_PRESETS as fp (fp.id)}
@@ -710,11 +709,9 @@
         {/each}
       </div>
 
-      <div class="st-muted" style="font-size:10px;">Clique no nome para modular com Som / BPM / LFO / ML · Duplo clique no slider reseta</div>
-
       <div class="mq-param-row" style="grid-template-columns:88px 1fr 44px;">
         <button type="button" class="mq-param-lbl {nodeMods[brKey] ? 'is-mod' : ''}" onclick={(e) => onOpenMod?.(e, brKey, `${selectedNode.name} · Brilho`, selectedNode.id, scope, { min: 0, max: 2.5, step: 0.02, value: selectedNode.brightness ?? 1 })}>
-          {nodeMods[brKey] ? '⚡ BRILHO' : 'BRILHO'}
+          {nodeMods[brKey] ? '• BRILHO' : 'BRILHO'}
         </button>
         <input type="range" class="st-range" min="0" max="2.5" step="0.02" value={selectedNode.brightness ?? 1} oninput={(e) => patchNode({ brightness: Number((e.currentTarget as HTMLInputElement).value) })} ondblclick={() => patchNode({ brightness: 1 })} />
         <span class="st-mono" style="text-align:right;">{Math.round((selectedNode.brightness ?? 1) * 100)}%</span>
@@ -722,7 +719,7 @@
 
       <div class="mq-param-row" style="grid-template-columns:88px 1fr 44px;">
         <button type="button" class="mq-param-lbl {nodeMods[coKey] ? 'is-mod' : ''}" onclick={(e) => onOpenMod?.(e, coKey, `${selectedNode.name} · Contraste`, selectedNode.id, scope, { min: 0, max: 3, step: 0.02, value: selectedNode.contrast ?? 1 })}>
-          {nodeMods[coKey] ? '⚡ CONTRASTE' : 'CONTRASTE'}
+          {nodeMods[coKey] ? '• CONTRASTE' : 'CONTRASTE'}
         </button>
         <input type="range" class="st-range" min="0" max="3" step="0.02" value={selectedNode.contrast ?? 1} oninput={(e) => patchNode({ contrast: Number((e.currentTarget as HTMLInputElement).value) })} ondblclick={() => patchNode({ contrast: 1 })} />
         <span class="st-mono" style="text-align:right;">{Math.round((selectedNode.contrast ?? 1) * 100)}%</span>
@@ -730,7 +727,7 @@
 
       <div class="mq-param-row" style="grid-template-columns:88px 1fr 44px;">
         <button type="button" class="mq-param-lbl {nodeMods[saKey] ? 'is-mod' : ''}" onclick={(e) => onOpenMod?.(e, saKey, `${selectedNode.name} · Saturação`, selectedNode.id, scope, { min: 0, max: 3, step: 0.02, value: selectedNode.saturation ?? 1 })}>
-          {nodeMods[saKey] ? '⚡ SATURAÇÃO' : 'SATURAÇÃO'}
+          {nodeMods[saKey] ? '• SATURAÇÃO' : 'SATURAÇÃO'}
         </button>
         <input type="range" class="st-range" min="0" max="3" step="0.02" value={selectedNode.saturation ?? 1} oninput={(e) => patchNode({ saturation: Number((e.currentTarget as HTMLInputElement).value) })} ondblclick={() => patchNode({ saturation: 1 })} />
         <span class="st-mono" style="text-align:right;">{Math.round((selectedNode.saturation ?? 1) * 100)}%</span>
@@ -738,7 +735,7 @@
 
       <div class="mq-param-row" style="grid-template-columns:88px 1fr 44px;">
         <button type="button" class="mq-param-lbl {nodeMods[huKey] ? 'is-mod' : ''}" onclick={(e) => onOpenMod?.(e, huKey, `${selectedNode.name} · Matiz (Hue)`, selectedNode.id, scope, { min: -180, max: 180, step: 1, value: selectedNode.hue ?? 0 })}>
-          {nodeMods[huKey] ? '⚡ MATIZ' : 'MATIZ'}
+          {nodeMods[huKey] ? '• MATIZ' : 'MATIZ'}
         </button>
         <input type="range" class="st-range" min="-180" max="180" step="1" value={selectedNode.hue ?? 0} oninput={(e) => patchNode({ hue: Number((e.currentTarget as HTMLInputElement).value) })} ondblclick={() => patchNode({ hue: 0 })} />
         <span class="st-mono" style="text-align:right;">{Math.round(selectedNode.hue ?? 0)}°</span>
@@ -746,7 +743,7 @@
 
       <div class="mq-param-row" style="grid-template-columns:88px 1fr 44px;">
         <button type="button" class="mq-param-lbl {nodeMods[blKey] ? 'is-mod' : ''}" onclick={(e) => onOpenMod?.(e, blKey, `${selectedNode.name} · Blur GPU`, selectedNode.id, scope, { min: 0, max: 20, step: 0.2, value: selectedNode.blur ?? 0 })}>
-          {nodeMods[blKey] ? '⚡ BLUR' : 'BLUR'}
+          {nodeMods[blKey] ? '• BLUR' : 'BLUR'}
         </button>
         <input type="range" class="st-range" min="0" max="20" step="0.2" value={selectedNode.blur ?? 0} oninput={(e) => patchNode({ blur: Number((e.currentTarget as HTMLInputElement).value) })} ondblclick={() => patchNode({ blur: 0 })} />
         <span class="st-mono" style="text-align:right;">{Number(selectedNode.blur ?? 0).toFixed(1)}px</span>
@@ -754,7 +751,7 @@
 
       <div class="mq-param-row" style="grid-template-columns:88px 1fr 44px;">
         <button type="button" class="mq-param-lbl {nodeMods[spKey] ? 'is-mod' : ''}" onclick={(e) => onOpenMod?.(e, spKey, `${selectedNode.name} · Sépia`, selectedNode.id, scope, { min: 0, max: 1, step: 0.02, value: selectedNode.sepia ?? 0 })}>
-          {nodeMods[spKey] ? '⚡ SÉPIA' : 'SÉPIA'}
+          {nodeMods[spKey] ? '• SÉPIA' : 'SÉPIA'}
         </button>
         <input type="range" class="st-range" min="0" max="1" step="0.02" value={selectedNode.sepia ?? 0} oninput={(e) => patchNode({ sepia: Number((e.currentTarget as HTMLInputElement).value) })} ondblclick={() => patchNode({ sepia: 0 })} />
         <span class="st-mono" style="text-align:right;">{Math.round((selectedNode.sepia ?? 0) * 100)}%</span>
@@ -762,7 +759,7 @@
 
       <div class="mq-param-row" style="grid-template-columns:88px 1fr 44px;">
         <button type="button" class="mq-param-lbl {nodeMods[ivKey] ? 'is-mod' : ''}" onclick={(e) => onOpenMod?.(e, ivKey, `${selectedNode.name} · Inverter`, selectedNode.id, scope, { min: 0, max: 1, step: 0.02, value: selectedNode.invert ?? 0 })}>
-          {nodeMods[ivKey] ? '⚡ INVERTER' : 'INVERTER'}
+          {nodeMods[ivKey] ? '• INVERTER' : 'INVERTER'}
         </button>
         <input type="range" class="st-range" min="0" max="1" step="0.02" value={selectedNode.invert ?? 0} oninput={(e) => patchNode({ invert: Number((e.currentTarget as HTMLInputElement).value) })} ondblclick={() => patchNode({ invert: 0 })} />
         <span class="st-mono" style="text-align:right;">{Math.round((selectedNode.invert ?? 0) * 100)}%</span>
@@ -771,7 +768,7 @@
 
     <div class="insp-box">
       <div class="mq-row" style="justify-content:space-between;">
-        <span class="insp-sec-lbl" style="margin:0;">TINGIR COR (TINT) · ÓTIMO P/ GIFS P&amp;B E SILHUETAS</span>
+        <span class="insp-sec-lbl" style="margin:0;">TINGIR (TINT)</span>
         <label class="mq-color-chip" style="padding:2px 6px;">
           <input type="color" value={selectedNode.tintColor || '#dfb06a'} oninput={(e) => patchNode({ tintColor: (e.currentTarget as HTMLInputElement).value, tintAmt: (selectedNode.tintAmt ?? 0) > 0.01 ? selectedNode.tintAmt : 0.75 })} />
           <span>{selectedNode.tintColor || '#dfb06a'}</span>
@@ -784,14 +781,14 @@
             class="mq-btn mini {(selectedNode.tintColor || '').toLowerCase() === sw.hex && (selectedNode.tintAmt ?? 0) > 0.01 ? 'gold-active' : ''}"
             onclick={() => patchNode({ tintColor: sw.hex, tintAmt: (selectedNode.tintAmt ?? 0) > 0.01 ? selectedNode.tintAmt : 0.75 })}
           >
-            <i style="display:inline-block; width:7px; height:7px; border-radius:50%; background:{sw.hex}; margin-right:3px; vertical-align:middle;"></i>
+            <i style="display:inline-block; width:6px; height:6px; border-radius:0; background:{sw.hex}; margin-right:3px; vertical-align:middle;"></i>
             {sw.label}
           </button>
         {/each}
       </div>
       <div class="mq-param-row" style="grid-template-columns:88px 1fr 44px;">
         <button type="button" class="mq-param-lbl {nodeMods[tiKey] ? 'is-mod' : ''}" onclick={(e) => onOpenMod?.(e, tiKey, `${selectedNode.name} · Tint`, selectedNode.id, scope, { min: 0, max: 1, step: 0.02, value: selectedNode.tintAmt ?? 0 })}>
-          {nodeMods[tiKey] ? '⚡ FORÇA TINT' : 'FORÇA TINT'}
+          {nodeMods[tiKey] ? '• FORÇA TINT' : 'FORÇA TINT'}
         </button>
         <input type="range" class="st-range" min="0" max="1" step="0.02" value={selectedNode.tintAmt ?? 0} oninput={(e) => patchNode({ tintAmt: Number((e.currentTarget as HTMLInputElement).value) })} ondblclick={() => patchNode({ tintAmt: 0 })} />
         <span class="st-mono" style="text-align:right;">{Math.round((selectedNode.tintAmt ?? 0) * 100)}%</span>
@@ -815,23 +812,23 @@
 
     <div class="insp-tabs">
       {#if isGenerative}
-        <button type="button" class="insp-tab {subTab === 'controls' ? 'active' : ''}" onclick={() => (subTab = 'controls')}>🎛 Controles</button>
-        <button type="button" class="insp-tab {subTab === 'morph' ? 'active' : ''}" onclick={() => (subTab = 'morph')}>✦ XY Morph</button>
-        <button type="button" class="insp-tab {subTab === 'blend' ? 'active' : ''}" onclick={() => (subTab = 'blend')}>◈ Blend &amp; Mod</button>
-        <button type="button" class="insp-tab {subTab === 'color' ? 'active' : ''}" onclick={() => (subTab = 'color')}>◐ Cor{nodeHasColorGrade ? ' ●' : ''}</button>
-        <button type="button" class="insp-tab {subTab === 'fx' ? 'active' : ''}" onclick={() => (subTab = 'fx')}>✦ Post-FX</button>
+        <button type="button" class="insp-tab {subTab === 'controls' ? 'active' : ''}" onclick={() => (subTab = 'controls')}><MqIcon name="knobs" size={11} /> Controles</button>
+        <button type="button" class="insp-tab {subTab === 'morph' ? 'active' : ''}" onclick={() => (subTab = 'morph')}><MqIcon name="morph" size={11} /> XY Morph</button>
+        <button type="button" class="insp-tab {subTab === 'blend' ? 'active' : ''}" onclick={() => (subTab = 'blend')}><MqIcon name="blend" size={11} /> Blend</button>
+        <button type="button" class="insp-tab {subTab === 'color' ? 'active' : ''}" onclick={() => (subTab = 'color')}><MqIcon name="color" size={11} /> Cor{#if nodeHasColorGrade}<span class="mq-led on"></span>{/if}</button>
+        <button type="button" class="insp-tab {subTab === 'fx' ? 'active' : ''}" onclick={() => (subTab = 'fx')}><MqIcon name="fx" size={11} /> Post-FX</button>
         {#if !isDeriva}
-          <button type="button" class="insp-tab {subTab === 'code' ? 'active' : ''}" onclick={() => (subTab = 'code')}>&lt;&gt; Código</button>
+          <button type="button" class="insp-tab {subTab === 'code' ? 'active' : ''}" onclick={() => (subTab = 'code')}><MqIcon name="code" size={11} /> Código</button>
         {/if}
       {:else if isGroup}
-        <button type="button" class="insp-tab {subTab === 'blend' ? 'active' : ''}" onclick={() => (subTab = 'blend')}>◈ Blend &amp; Mod</button>
-        <button type="button" class="insp-tab {subTab === 'color' ? 'active' : ''}" onclick={() => (subTab = 'color')}>◐ Cor{nodeHasColorGrade ? ' ●' : ''}</button>
-        <button type="button" class="insp-tab {subTab === 'fx' ? 'active' : ''}" onclick={() => (subTab = 'fx')}>✦ Post-FX Grupo</button>
+        <button type="button" class="insp-tab {subTab === 'blend' ? 'active' : ''}" onclick={() => (subTab = 'blend')}><MqIcon name="blend" size={11} /> Blend</button>
+        <button type="button" class="insp-tab {subTab === 'color' ? 'active' : ''}" onclick={() => (subTab = 'color')}><MqIcon name="color" size={11} /> Cor{#if nodeHasColorGrade}<span class="mq-led on"></span>{/if}</button>
+        <button type="button" class="insp-tab {subTab === 'fx' ? 'active' : ''}" onclick={() => (subTab = 'fx')}><MqIcon name="fx" size={11} /> Post-FX</button>
       {:else if isMediaNode}
-        <button type="button" class="insp-tab {subTab === 'blend' ? 'active' : ''}" onclick={() => (subTab = 'blend')}>◈ Fonte &amp; Blend</button>
-        <button type="button" class="insp-tab {subTab === 'color' ? 'active' : ''}" onclick={() => (subTab = 'color')}>◐ Cor{nodeHasColorGrade ? ' ●' : ''}</button>
-        <button type="button" class="insp-tab {subTab === 'fx' ? 'active' : ''}" onclick={() => (subTab = 'fx')}>✦ Post-FX</button>
-        <button type="button" class="insp-tab {subTab === 'ml' ? 'active' : ''}" onclick={() => (subTab = 'ml')}>🧠 ML (18)</button>
+        <button type="button" class="insp-tab {subTab === 'blend' ? 'active' : ''}" onclick={() => (subTab = 'blend')}><MqIcon name="blend" size={11} /> Fonte</button>
+        <button type="button" class="insp-tab {subTab === 'color' ? 'active' : ''}" onclick={() => (subTab = 'color')}><MqIcon name="color" size={11} /> Cor{#if nodeHasColorGrade}<span class="mq-led on"></span>{/if}</button>
+        <button type="button" class="insp-tab {subTab === 'fx' ? 'active' : ''}" onclick={() => (subTab = 'fx')}><MqIcon name="fx" size={11} /> Post-FX</button>
+        <button type="button" class="insp-tab {subTab === 'ml' ? 'active' : ''}" onclick={() => (subTab = 'ml')}><MqIcon name="ml" size={11} /> ML</button>
       {/if}
     </div>
 
@@ -847,29 +844,29 @@
           {@const curTintAmt = Number(tintAmtParam?.value ?? 0)}
           {@const rgb = hexToRgb255(dCfg.tintColor || '#dfb06a')}
 
-          <!-- CARD 1: AÇÕES RÁPIDAS + VELOCIDADE HERO + MOTOR -->
+          <!-- CARD 1: DERIVA · MÁSCARA · MOTOR · FONTE -->
           <div class="insp-box" style="border-color:rgba(223,176,106,0.34); gap:8px;">
             <div class="mq-row" style="justify-content:space-between; gap:5px;">
-              <span class="insp-sec-lbl" style="margin:0; color:var(--gold);">🌊 DERIVA · PING-PONG GPU</span>
+              <span class="insp-sec-lbl" style="margin:0; color:var(--gold); display:inline-flex; align-items:center; gap:5px;"><MqIcon name="deriva" size={12} /> DERIVA</span>
               <div class="mq-row" style="gap:4px;">
-                <button type="button" class="mq-btn mini primary" onclick={() => derivaCmd('clear')} title="Limpar para preto e deixar a máscara popular o canvas do zero">⬛ Popular</button>
-                <button type="button" class="mq-btn mini" onclick={() => derivaCmd('stampFull')} title="Carimbar a fonte inteira no canvas agora">🖼 Cheio</button>
-                <button type="button" class="mq-btn mini {dCfg.frozen ? 'danger' : ''}" onclick={() => derivaCmd('setConfig', { frozen: !dCfg.frozen })}>{dCfg.frozen ? '▶ Retomar' : '⏸ Pausar'}</button>
-                <button type="button" class="mq-btn mini {dCfg.showMask ? 'gold-active' : ''}" onclick={() => derivaCmd('setConfig', { showMask: !dCfg.showMask })} title="Mostrar contorno da máscara CHAOS">👁</button>
+                <button type="button" class="mq-btn mini primary" onclick={() => derivaCmd('clear')} title="Popular canvas do zero"><MqIcon name="seed-void" size={11} /> Popular</button>
+                <button type="button" class="mq-btn mini" onclick={() => derivaCmd('stampFull')} title="Carimbar fonte cheia"><MqIcon name="seed-full" size={11} /> Cheio</button>
+                <button type="button" class="mq-btn mini {dCfg.frozen ? 'danger' : ''}" onclick={() => derivaCmd('setConfig', { frozen: !dCfg.frozen })}><MqIcon name={dCfg.frozen ? 'play' : 'pause'} size={11} /> {dCfg.frozen ? 'Retomar' : 'Pausa'}</button>
+                <button type="button" class="mq-btn mini {dCfg.showMask ? 'gold-active' : ''}" onclick={() => derivaCmd('setConfig', { showMask: !dCfg.showMask })} title="Mostrar máscara"><MqIcon name="eye" size={11} /></button>
               </div>
             </div>
 
-            <!-- Hero Speed Control (0.00× glacial .. 4.00× turbo!) -->
+            <!-- Hero Speed Control -->
             <div class="deriva-speed-strip">
               <div class="mq-row" style="justify-content:space-between; gap:6px;">
                 <button
                   type="button"
                   class="mq-param-lbl {speedParam && selectedInfo?.paramMods?.[speedParam.key] ? 'is-mod' : ''}"
-                  style="color:var(--blue); font-weight:700;"
+                  style="color:var(--gold); font-weight:700;"
                   onclick={(e) => speedParam && onOpenMod?.(e, speedParam.key, 'Velocidade Deriva', selectedNode.id, scope, { min: 0, max: 4, step: 0.02, value: curSpeed })}
-                  title="Clique para modular a Velocidade com Áudio, BPM, LFO ou ML"
-                >⚡ VELOCIDADE DESLOC.</button>
-                <span class="st-mono" style="font-size:12px; font-weight:700; color:var(--ink);">{curSpeed.toFixed(2)}×</span>
+                  title="Modular velocidade"
+                >VELOCIDADE</button>
+                <span class="st-mono" style="font-size:11.5px; font-weight:700; color:var(--ink);">{curSpeed.toFixed(2)}×</span>
               </div>
               <input
                 type="range"
@@ -886,7 +883,7 @@
                 {#each DERIVA_SPEED_PRESETS as sp (sp.v)}
                   <button
                     type="button"
-                    class="mq-btn mini {Math.abs(curSpeed - sp.v) < 0.05 ? 'pvw-active' : ''}"
+                    class="mq-btn mini {Math.abs(curSpeed - sp.v) < 0.05 ? 'gold-active' : ''}"
                     style="flex:1;"
                     onclick={() => speedParam && send('ltSetNodeSourceParam', { scope, id: selectedNode.id, key: speedParam.key, value: sp.v })}
                   >{sp.lbl}</button>
@@ -894,7 +891,7 @@
               </div>
             </div>
 
-            <div class="insp-sec-lbl" style="margin:2px 0 0;">PRESETS RÁPIDOS</div>
+            <div class="insp-sec-lbl" style="margin:2px 0 0;">PRESETS</div>
             <div class="mq-row" style="gap:4px; flex-wrap:wrap;">
               {#each DERIVA_PRESET_BTNS as pr (pr.id)}
                 <button
@@ -906,7 +903,7 @@
             </div>
 
             <div class="mq-row" style="justify-content:space-between; margin-top:2px;">
-              <span class="insp-sec-lbl" style="margin:0; color:var(--gold);">1 · MÁSCARA DE POPULAÇÃO (10 FORMAS)</span>
+              <span class="insp-sec-lbl" style="margin:0; color:var(--gold);">MÁSCARA</span>
               <button
                 type="button"
                 class="mq-btn mini"
@@ -915,8 +912,8 @@
                   send('ltSetNodeSourceParam', { scope, id: selectedNode.id, key: 'scene:maskY', value: 0 });
                   send('ltSetNodeSourceParam', { scope, id: selectedNode.id, key: 'scene:maskRot', value: 0 });
                 }}
-                title="Centralizar posição X/Y e rotação da máscara"
-              >⊕ Centro</button>
+                title="Centralizar X/Y e rotação"
+              ><MqIcon name="mask" size={11} /> Centro</button>
             </div>
             <div class="deriva-pill-grid cols-2">
               {#each DERIVA_MASK_BTNS as mk (mk.id)}
@@ -928,7 +925,7 @@
               {/each}
             </div>
 
-            <div class="insp-sec-lbl" style="margin:2px 0 0; color:var(--gold);">TRAJETÓRIA / DESLOCAMENTO DA MÁSCARA</div>
+            <div class="insp-sec-lbl" style="margin:2px 0 0;">TRAJETÓRIA</div>
             <div class="deriva-pill-grid">
               {#each DERIVA_MASK_PATH_BTNS as mp (mp.id)}
                 <button
@@ -939,18 +936,18 @@
               {/each}
             </div>
 
-            <div class="insp-sec-lbl" style="margin:2px 0 0; color:var(--blue);">2 · ALGORITMO DE DESLOCAMENTO (ASENDORF)</div>
+            <div class="insp-sec-lbl" style="margin:2px 0 0;">ALGORITMO</div>
             <div class="deriva-pill-grid">
               {#each DERIVA_MODE_BTNS as md (md.id)}
                 <button
                   type="button"
-                  class="mq-btn mini {Number(dCfg.mode) === md.id ? 'pvw-active' : ''}"
+                  class="mq-btn mini {Number(dCfg.mode) === md.id ? 'gold-active' : ''}"
                   onclick={() => derivaCmd('setConfig', { mode: md.id })}
                 >{md.label}</button>
               {/each}
             </div>
 
-            <div class="insp-sec-lbl" style="margin:2px 0 0;">3 · FONTE (SEED) &amp; BORDA</div>
+            <div class="insp-sec-lbl" style="margin:2px 0 0;">FONTE &amp; BORDA</div>
             <div class="mq-row" style="gap:4px; flex-wrap:wrap;">
               {#each DERIVA_SEED_BTNS as sd (sd.id)}
                 <button
@@ -961,7 +958,7 @@
               {/each}
             </div>
             <div class="mq-row" style="justify-content:space-between; gap:4px;">
-              <span class="st-mono" style="font-size:9.5px; color:var(--dim);">BORDA:</span>
+              <span class="st-mono" style="font-size:9.5px; color:var(--dim);">BORDA</span>
               <div class="mq-row" style="gap:4px;">
                 {#each DERIVA_WRAP_BTNS as wp (wp.id)}
                   <button
@@ -974,31 +971,28 @@
             </div>
           </div>
 
-          <!-- CARD 2: 🖱 MOUSE NO PREVIEW + 🎨 COR DA DERIVAÇÃO (RGB / PICKER) -->
-          <div class="insp-box" style="border-color:rgba(176,138,247,0.34); gap:8px;">
+          <!-- CARD 2: PONTEIRO + COR RGB -->
+          <div class="insp-box" style="gap:8px;">
             <div class="mq-row" style="justify-content:space-between; gap:4px;">
-              <span class="insp-sec-lbl" style="margin:0; color:var(--purple);">🖱 MOUSE / TOUCH NO PREVIEW</span>
-              <span class="st-mono" style="font-size:9px; color:var(--gold);">Botão Dir. ou Alt = Mover Máscara</span>
+              <span class="insp-sec-lbl" style="margin:0; color:var(--gold);">PONTEIRO</span>
+              <span class="st-mono" style="font-size:9px; color:var(--dim);">DIR / ALT = MÁSCARA</span>
             </div>
             <div class="deriva-pill-grid cols-2">
               {#each DERIVA_MOUSE_BTNS as mb (mb.id)}
                 <button
                   type="button"
-                  class="mq-btn mini {Number(dCfg.mouseMode ?? 0) === mb.id ? (mb.id === 4 ? 'gold-active' : 'purple-active') : ''}"
+                  class="mq-btn mini {Number(dCfg.mouseMode ?? 0) === mb.id ? 'gold-active' : ''}"
                   style={mb.id === 4 ? 'grid-column: span 2;' : ''}
                   title={mb.tip}
                   onclick={() => derivaCmd('setConfig', { mouseMode: mb.id })}
-                >{mb.label}</button>
+                ><MqIcon name={mb.icon} size={11} /> {mb.label}</button>
               {/each}
-            </div>
-            <div class="st-muted" style="font-size:9.5px; line-height:1.35;">
-              Sem conflito: <strong>Botão Esq.</strong> usa o pincel ativo · <strong>Botão Dir.</strong> (ou <strong>Alt+Arrastar</strong>) reposiciona a máscara · <strong>Alt+Scroll</strong> ajusta a abertura.
             </div>
 
             <div style="height:1px; background:var(--line); margin:1px 0;"></div>
 
             <div class="mq-row" style="justify-content:space-between; gap:6px;">
-              <span class="insp-sec-lbl" style="margin:0; color:var(--gold);">🎨 COR DA DERIVAÇÃO (RGB / PICKER)</span>
+              <span class="insp-sec-lbl" style="margin:0; color:var(--gold);">COR RGB</span>
               <span class="st-mono" style="font-size:10px; color:var(--muted);">{(dCfg.tintColor || '#dfb06a').toUpperCase()}</span>
             </div>
 
@@ -1141,8 +1135,8 @@
           <div class="mq-row" style="justify-content:space-between;">
             <span class="st-mono" style="font-size:10px; color:var(--gold);">CONTROLES LEGADOS (_cc)</span>
             <div class="mq-row" style="gap:3px;">
-              <button type="button" class="mq-btn mini gold-active" onclick={() => send('ltWakeNodeCCs', { scope, id: selectedNode.id })}>⚡ Ativar _cc</button>
-              <button type="button" class="mq-btn mini" onclick={() => send('ltResetNodeCCs', { scope, id: selectedNode.id })}>↺ Zerar</button>
+              <button type="button" class="mq-btn mini gold-active" onclick={() => send('ltWakeNodeCCs', { scope, id: selectedNode.id })}>Ativar _cc</button>
+              <button type="button" class="mq-btn mini" onclick={() => send('ltResetNodeCCs', { scope, id: selectedNode.id })}><MqIcon name="reset" size={11} /> Zerar</button>
             </div>
           </div>
         {/if}
@@ -1228,8 +1222,8 @@
         ]}
         <div class="insp-box">
           <div class="mq-row" style="justify-content:space-between;">
-            <span class="insp-sec-lbl" style="margin:0; color:var(--purple);">✦ XY MORPH PAD · {selectedNode.name}</span>
-            <span class="st-mono" style="font-size:9.5px; color:var(--muted);">{morphSlots.length} parâmetros</span>
+            <span class="insp-sec-lbl" style="margin:0; color:var(--gold); display:inline-flex; align-items:center; gap:5px;"><MqIcon name="morph" size={12} /> XY MORPH · {selectedNode.name}</span>
+            <span class="st-mono" style="font-size:9.5px; color:var(--muted);">{morphSlots.length} params</span>
           </div>
           <XyMorphPad
             contextKey={`${scope}:${selectedNode.id}`}
@@ -1254,10 +1248,10 @@
         {#if selectedNode.kind === 'camera'}
           <div class="insp-box">
             <div class="mq-row" style="justify-content:space-between;">
-              <span class="insp-sec-lbl" style="margin:0;">📷 CÂMERA UVC AO VIVO</span>
+              <span class="insp-sec-lbl" style="margin:0; display:inline-flex; align-items:center; gap:5px;"><MqIcon name="camera" size={11} /> CÂMERA UVC</span>
               <div class="mq-row" style="gap:4px;">
-                <button type="button" class="mq-btn mini {selectedNode.flipX ? 'pvw-active' : ''}" onclick={() => patchNode({ flipX: !selectedNode.flipX })}>⇄ Espelhar</button>
-                <button type="button" class="mq-btn mini" onclick={() => send('cameraRefreshDevices')}>↻</button>
+                <button type="button" class="mq-btn mini {selectedNode.flipX ? 'gold-active' : ''}" onclick={() => patchNode({ flipX: !selectedNode.flipX })}><MqIcon name="mirror" size={11} /> Espelho</button>
+                <button type="button" class="mq-btn mini" onclick={() => send('cameraRefreshDevices')}><MqIcon name="reset" size={11} /></button>
               </div>
             </div>
             <div class="mq-row" style="gap:4px;">
@@ -1276,12 +1270,12 @@
                   <option value={cam.deviceId}>{cam.label}</option>
                 {/each}
               </select>
-              <button type="button" class="mq-btn mini primary" onclick={() => send('cameraSelectDevice', selectedNode.cameraDeviceId || '')}>▶ Abrir</button>
+              <button type="button" class="mq-btn mini primary" onclick={() => send('cameraSelectDevice', selectedNode.cameraDeviceId || '')}><MqIcon name="play" size={11} /> Abrir</button>
             </div>
           </div>
         {:else if selectedNode.kind === 'text'}
           <div class="insp-box">
-            <div class="insp-sec-lbl" style="margin:0;">✎ TIPOGRAFIA AO VIVO (23 FONTES)</div>
+            <div class="insp-sec-lbl" style="margin:0; display:inline-flex; align-items:center; gap:5px;"><MqIcon name="text" size={11} /> TIPOGRAFIA</div>
             <input class="mq-input" value={selectedNode.text || ''} placeholder="Texto no telão (use | para nova linha)…" oninput={(e) => patchNode({ text: (e.currentTarget as HTMLInputElement).value })} />
             <div class="insp-grid-2">
               <select class="mq-select" value={selectedNode.textFont || 'auto'} onchange={(e) => patchNode({ textFont: (e.currentTarget as HTMLSelectElement).value })}>
@@ -1315,9 +1309,9 @@
           <div class="insp-box">
             <div class="mq-row" style="justify-content:space-between;">
               <button type="button" class="mq-btn mini {selectedNode.playing !== false ? 'gold-active' : ''}" onclick={() => patchNode({ playing: selectedNode.playing === false })}>
-                {selectedNode.playing !== false ? '⏸ Pausar' : '▶ Tocar'}
+                <MqIcon name={selectedNode.playing !== false ? 'pause' : 'play'} size={11} /> {selectedNode.playing !== false ? 'Pausar' : 'Tocar'}
               </button>
-              <button type="button" class="mq-btn mini {selectedNode.loop !== false ? 'pvw-active' : ''}" onclick={() => patchNode({ loop: selectedNode.loop === false })}>↺ Loop</button>
+              <button type="button" class="mq-btn mini {selectedNode.loop !== false ? 'gold-active' : ''}" onclick={() => patchNode({ loop: selectedNode.loop === false })}>Loop</button>
               <span class="st-mono" style="font-size:10px;">Vel: {Number(selectedNode.speed ?? 1).toFixed(2)}×</span>
               <input type="range" class="st-range" style="flex:1; max-width:120px;" min="0.1" max="3" step="0.05" value={selectedNode.speed ?? 1} oninput={(e) => patchNode({ speed: Number((e.currentTarget as HTMLInputElement).value) })} />
             </div>
@@ -1375,7 +1369,7 @@
             {selectedInfo?.error || `Motor: ${selectedNode.kind.toUpperCase()} · Camada isolada`}
           </span>
           <button type="button" class="mq-btn primary" onclick={() => send('ltSetNodeLiveCode', { scope, id: selectedNode.id, code: liveCodeDraft })}>
-            ▶ Aplicar na Camada
+            <MqIcon name="play" size={11} /> Aplicar
           </button>
         </div>
       {/if}
@@ -1388,16 +1382,16 @@
         <span class="mq-pill {editTarget === 'B' ? 'pvw' : 'pgm'}">{(activeDeck?.engineType || 'CENA').toUpperCase()}</span>
         <strong class="insp-title">{activeDeck?.name || '—'}</strong>
       </div>
-      <button type="button" class="mq-btn mini gold-active" onclick={() => send('ltMigrateActive')} title="Converter para Camada Independente com Blend, Modulate e FX próprio">
-        ✦ Modo Árvore
+      <button type="button" class="mq-btn mini gold-active" onclick={() => send('ltMigrateActive')}>
+        Modo Árvore
       </button>
     </div>
 
     <div class="insp-tabs">
-      <button type="button" class="insp-tab {subTab === 'controls' ? 'active' : ''}" onclick={() => (subTab = 'controls')}>🎛 Controles ({(activeDeck?.sceneParams?.length || 0) + (activeDeck?.scriptCCs?.length || 0)})</button>
-      <button type="button" class="insp-tab {subTab === 'fx' ? 'active' : ''}" onclick={() => (subTab = 'fx')}>✦ Post-FX Cena</button>
+      <button type="button" class="insp-tab {subTab === 'controls' ? 'active' : ''}" onclick={() => (subTab = 'controls')}><MqIcon name="knobs" size={11} /> Controles ({(activeDeck?.sceneParams?.length || 0) + (activeDeck?.scriptCCs?.length || 0)})</button>
+      <button type="button" class="insp-tab {subTab === 'fx' ? 'active' : ''}" onclick={() => (subTab = 'fx')}><MqIcon name="fx" size={11} /> Post-FX</button>
       {#if st?.liveCode?.supported}
-        <button type="button" class="insp-tab {subTab === 'code' ? 'active' : ''}" onclick={() => (subTab = 'code')}>&lt;&gt; Live Code</button>
+        <button type="button" class="insp-tab {subTab === 'code' ? 'active' : ''}" onclick={() => (subTab = 'code')}><MqIcon name="code" size={11} /> Código</button>
       {/if}
     </div>
 
@@ -1405,21 +1399,21 @@
       {#if subTab === 'controls'}
         {#if (activeDeck?.scriptCCs?.length || 0) > 0}
           <div class="mq-row" style="justify-content:flex-end; gap:4px;">
-            <button type="button" class="mq-btn mini gold-active" onclick={() => send('scriptCCWake', { deck: editTarget })}>⚡ Ativar _cc</button>
-            <button type="button" class="mq-btn mini" onclick={() => send('scriptCCReset', { deck: editTarget })}>↺ Zerar</button>
+            <button type="button" class="mq-btn mini gold-active" onclick={() => send('scriptCCWake', { deck: editTarget })}>Ativar _cc</button>
+            <button type="button" class="mq-btn mini" onclick={() => send('scriptCCReset', { deck: editTarget })}>Zerar</button>
           </div>
         {/if}
         {#if (activeDeck?.sceneParams?.length || 0) === 0 && (activeDeck?.scriptCCs?.length || 0) === 0}
-          <div class="st-muted">Esta cena não declara <code>vj.param</code> nem <code>_cc()</code>. Use <strong>Post-FX Cena</strong> ou <strong>Live Code</strong>.</div>
+          <div class="st-muted">Sem parâmetros declarados.</div>
         {:else}
           {#each activeDeck?.sceneParams || [] as sp (sp.key)}
             <div class="mq-param-row">
               <button type="button" class="mq-param-lbl {st?.paramMods?.[sp.key] ? 'is-mod' : ''}" onclick={(e) => onOpenMod?.(e, sp.key, sp.label || sp.name, '', 'scene', { min: sp.min, max: sp.max, step: sp.step, value: sp.value })}>
-                {st?.paramMods?.[sp.key] ? `⚡ ${sp.label || sp.name}` : (sp.label || sp.name)}
+                {st?.paramMods?.[sp.key] ? `• ${sp.label || sp.name}` : (sp.label || sp.name)}
               </button>
               <input type="range" class="st-range" min={sp.min} max={sp.max} step={sp.step || 0.01} value={sp.value} oninput={(e) => send('setSceneParam', { deck: editTarget, key: sp.key, value: Number((e.currentTarget as HTMLInputElement).value) })} />
               <span class="st-mono" style="text-align:right; color:var(--muted);">{Number(sp.liveValue ?? sp.value).toFixed(2)}</span>
-              <button type="button" class="mq-btn mini {st?.midi?.learningKey === sp.key ? 'purple-active' : ''}" onclick={() => send('midiLearnStart', { targetKey: sp.key, label: sp.label || sp.name })}>+CC</button>
+              <button type="button" class="mq-btn mini {st?.midi?.learningKey === sp.key ? 'gold-active' : ''}" onclick={() => send('midiLearnStart', { targetKey: sp.key, label: sp.label || sp.name })}>+CC</button>
             </div>
           {/each}
           {#each activeDeck?.scriptCCs || [] as sc (sc.cc)}
@@ -1437,7 +1431,7 @@
         <textarea class="st-textarea" rows="9" bind:value={liveCodeDraft} placeholder="Código Hydra / p5.js / Three.js…"></textarea>
         <div class="mq-row" style="justify-content:space-between;">
           <span class="st-muted" style="color:{st?.liveCode?.error ? 'var(--red)' : 'var(--muted)'};">{st?.liveCode?.error || `Deck ${editTarget}`}</span>
-          <button type="button" class="mq-btn primary" onclick={() => send('liveCodeApply', liveCodeDraft)}>▶ Aplicar no Deck {editTarget}</button>
+          <button type="button" class="mq-btn primary" onclick={() => send('liveCodeApply', liveCodeDraft)}><MqIcon name="play" size={11} /> Aplicar Deck {editTarget}</button>
         </div>
       {:else}
         {@render renderPostFxEditor()}
@@ -1445,7 +1439,6 @@
     </div>
 
   {:else}
-    <!-- ═══ ROOT NODE INSPECTOR (◉ SAÍDA DA CENA / ★ SAÍDA MASTER) ═════════ -->
     <div class="insp-body">
       {@render renderPostFxEditor()}
     </div>
@@ -1469,7 +1462,7 @@
     border-bottom: 1px solid var(--line);
   }
   .insp-title {
-    font-size: 12px;
+    font-size: 11.5px;
     color: var(--ink);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1482,14 +1475,19 @@
   }
   .insp-tab {
     appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
     flex: 1;
-    min-width: 78px;
-    padding: 4px 7px;
-    border-radius: 5px;
+    min-width: 70px;
+    padding: 4px 6px;
+    border-radius: 2px;
     border: 1px solid var(--line);
     background: var(--void);
     color: var(--muted);
-    font-size: 10.5px;
+    font-family: var(--mono);
+    font-size: 10px;
     font-weight: 600;
     cursor: pointer;
   }
@@ -1513,7 +1511,7 @@
     flex-direction: column;
     gap: 6px;
     padding: 7px 8px;
-    border-radius: 6px;
+    border-radius: 2px;
     background: var(--void);
     border: 1px solid var(--line);
   }
@@ -1532,7 +1530,7 @@
   }
   .insp-err {
     padding: 6px 8px;
-    border-radius: 5px;
+    border-radius: 2px;
     background: var(--red-bg);
     border: 1px solid var(--red);
     color: var(--red);
@@ -1544,9 +1542,9 @@
     flex-direction: column;
     gap: 6px;
     padding: 8px 9px;
-    border-radius: 7px;
-    background: linear-gradient(180deg, rgba(120, 156, 245, 0.1), rgba(20, 18, 16, 0.4));
-    border: 1px solid rgba(120, 156, 245, 0.34);
+    border-radius: 2px;
+    background: rgba(223, 176, 106, 0.06);
+    border: 1px solid rgba(223, 176, 106, 0.32);
   }
   .deriva-pill-grid {
     display: grid;
@@ -1557,18 +1555,18 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .deriva-swatch {
-    width: 18px;
-    height: 18px;
-    border-radius: 5px;
-    border: 1.5px solid rgba(255, 255, 255, 0.18);
+    width: 17px;
+    height: 17px;
+    border-radius: 1px;
+    border: 1px solid rgba(237, 231, 220, 0.2);
     cursor: pointer;
     padding: 0;
-    transition: transform 90ms ease, border-color 90ms ease;
+    transition: border-color 90ms ease;
   }
-  .deriva-swatch:hover { transform: scale(1.12); border-color: var(--ink); }
+  .deriva-swatch:hover { border-color: var(--ink); }
   .deriva-swatch.active {
     border-color: var(--ink);
-    box-shadow: 0 0 0 2px var(--gold);
+    box-shadow: 0 0 0 1px var(--gold);
   }
   .deriva-rgb-grid {
     display: flex;

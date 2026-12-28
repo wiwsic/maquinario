@@ -12,6 +12,7 @@
   //     e Picker unificado (+ Motores, + Catálogo de Scripts, + Acervo Visual).
   // ═══════════════════════════════════════════════════════════════════════════
   import { stageBridge } from '$lib/apofenia/bridge.svelte';
+  import MqIcon from './MqIcon.svelte';
 
   let {
     scope = 'scene',
@@ -61,17 +62,17 @@
   let mappingFolder = $state(false);
 
   const KIND_META: Record<string, { icon: string; badge: string; color: string }> = {
-    group:    { icon: '📁', badge: 'GRUPO',    color: 'var(--gold)' },
-    hydra:    { icon: '⚡', badge: 'HYDRA',    color: 'var(--blue)' },
-    physarum: { icon: '🧬', badge: 'PHYSARUM', color: 'var(--red)' },
-    p5:       { icon: '🎨', badge: 'P5.JS',    color: 'var(--purple)' },
-    three:    { icon: '🧊', badge: '3D / TD',  color: 'var(--blue)' },
-    deriva:   { icon: '🌊', badge: 'DERIVA',   color: 'var(--gold)' },
-    camera:   { icon: '📷', badge: 'CÂMERA',   color: 'var(--red)' },
-    video:    { icon: '🎬', badge: 'VÍDEO',    color: 'var(--gold)' },
-    gif:      { icon: '✦',  badge: 'GIF',      color: 'var(--purple)' },
-    image:    { icon: '🖼', badge: 'IMG',      color: 'var(--muted)' },
-    text:     { icon: '✎',  badge: 'TEXTO',    color: 'var(--ink)' },
+    group:    { icon: 'group',    badge: 'GRUPO',    color: 'var(--gold)' },
+    hydra:    { icon: 'hydra',    badge: 'HYDRA',    color: 'var(--ink)' },
+    physarum: { icon: 'physarum', badge: 'PHYSARUM', color: 'var(--ink)' },
+    p5:       { icon: 'p5',       badge: 'P5.JS',    color: 'var(--ink)' },
+    three:    { icon: 'three',    badge: '3D / TD',  color: 'var(--ink)' },
+    deriva:   { icon: 'deriva',   badge: 'DERIVA',   color: 'var(--gold)' },
+    camera:   { icon: 'camera',   badge: 'CÂMERA',   color: 'var(--red)' },
+    video:    { icon: 'video',    badge: 'VÍDEO',    color: 'var(--muted)' },
+    gif:      { icon: 'gif',      badge: 'GIF',      color: 'var(--muted)' },
+    image:    { icon: 'image',    badge: 'IMG',      color: 'var(--muted)' },
+    text:     { icon: 'text',     badge: 'TEXTO',    color: 'var(--ink)' },
   };
 
   const BLEND_SHORT: Record<string, string> = {
@@ -394,11 +395,12 @@
   <div class="lt-top">
     <div class="lt-top-left">
       <span class="mq-pill {scope === 'master' ? 'hdr' : editTarget === 'B' ? 'pvw' : 'pgm'}">
-        {scope === 'master' ? '★ MASTER' : `DECK ${editTarget}`}
+        <span class="mq-led {scope === 'master' ? 'on' : editTarget === 'B' ? 'ink' : 'air'}"></span>
+        {scope === 'master' ? 'MASTER' : `DECK ${editTarget}`}
       </span>
-      <span class="st-mono lt-tel" title="Motores generativos ativos na árvore e VRAM dos FBOs sob demanda">
+      <span class="st-mono lt-tel" title="Motores ativos e VRAM FBO">
         {#if tree.length > 0}
-          {telemetry.generativeActive} mot · {telemetry.fboVramMb || 0} MB FBO
+          {telemetry.generativeActive} mot · {telemetry.fboVramMb || 0} MB
         {:else if scope === 'master'}
           {legacyGlobalLayers.length > 0 ? `${legacyGlobalLayers.length} cam` : 'Limpo'}
         {:else}
@@ -411,36 +413,36 @@
         type="button"
         class="mq-btn mini {addOpen ? 'gold-active' : 'primary'}"
         onclick={() => (addOpen = !addOpen)}
-        title="Adicionar camada (Hydra, Physarum, p5.js, 3D, Catálogo, Acervo, Câmera ou Texto)"
-      >{addOpen ? '✕ Fechar' : '+ Camada'}</button>
+        title="Adicionar camada"
+      >{addOpen ? 'Fechar' : '+ Camada'}</button>
       <button
         type="button"
         class="mq-btn mini"
         onclick={createGroupFromSelection}
-        title={checkedIds.length > 0 ? `Agrupar ${checkedIds.length} camadas selecionadas` : 'Criar Grupo (ou agrupar camada ativa)'}
-      >📁 {checkedIds.length > 0 ? `Agrupar (${checkedIds.length})` : '+ Grupo'}</button>
+        title={checkedIds.length > 0 ? `Agrupar ${checkedIds.length} camadas` : 'Criar grupo'}
+      ><MqIcon name="group" size={12} /> {checkedIds.length > 0 ? `Agrupar (${checkedIds.length})` : '+ Grupo'}</button>
     </div>
   </div>
 
-  <!-- ═══ UNIFIED ADD LAYER DRAWER (+ MOTORES · + CATÁLOGO · + ACERVO) ═════ -->
+  <!-- ═══ UNIFIED ADD LAYER DRAWER ═════════════════════════════════════════ -->
   {#if addOpen}
     <div class="lt-add-drawer">
       <div class="lt-add-tabs">
-        <button type="button" class="lt-subtab {addTab === 'engines' ? 'active' : ''}" onclick={() => (addTab = 'engines')}>⚡ Motores &amp; Ao Vivo</button>
-        <button type="button" class="lt-subtab {addTab === 'catalog' ? 'active' : ''}" onclick={() => (addTab = 'catalog')}>📜 Catálogo ({catalogItems.length})</button>
-        <button type="button" class="lt-subtab {addTab === 'acervo' ? 'active' : ''}" onclick={() => (addTab = 'acervo')}>🖼 Acervo ({acervoImages.length + acervoVideos.length})</button>
+        <button type="button" class="lt-subtab {addTab === 'engines' ? 'active' : ''}" onclick={() => (addTab = 'engines')}>Motores</button>
+        <button type="button" class="lt-subtab {addTab === 'catalog' ? 'active' : ''}" onclick={() => (addTab = 'catalog')}>Catálogo ({catalogItems.length})</button>
+        <button type="button" class="lt-subtab {addTab === 'acervo' ? 'active' : ''}" onclick={() => (addTab = 'acervo')}>Acervo ({acervoImages.length + acervoVideos.length})</button>
       </div>
 
       {#if addTab === 'engines'}
         <div class="lt-eng-grid">
-          <button type="button" class="lt-eng-btn" onclick={() => quickAddEngine('hydra')}><span>⚡</span><strong>Hydra</strong><small>Live Shader</small></button>
-          <button type="button" class="lt-eng-btn" onclick={() => quickAddEngine('physarum')}><span>🧬</span><strong>Physarum</strong><small>Agentes GPU</small></button>
-          <button type="button" class="lt-eng-btn" onclick={() => quickAddEngine('p5')}><span>🎨</span><strong>p5.js</strong><small>Sketch 2D</small></button>
-          <button type="button" class="lt-eng-btn" onclick={() => quickAddEngine('three')}><span>🧊</span><strong>Three.js 3D</strong><small>TD Point Cloud</small></button>
-          <button type="button" class="lt-eng-btn gold" onclick={() => quickAddEngine('deriva')}><span>🌊</span><strong>DERIVA</strong><small>Pixels + Máscara</small></button>
-          <button type="button" class="lt-eng-btn" onclick={() => quickAddEngine('camera')}><span>📷</span><strong>Câmera + ML</strong><small>UVC · 18 ML</small></button>
-          <button type="button" class="lt-eng-btn" onclick={() => quickAddEngine('text')}><span>✎</span><strong>Texto</strong><small>23 Fontes</small></button>
-          <button type="button" class="lt-eng-btn gold" onclick={() => quickAddEngine('group')}><span>📁</span><strong>Novo Grupo</strong><small>Pasta c/ FX</small></button>
+          <button type="button" class="lt-eng-btn" onclick={() => quickAddEngine('hydra')}><MqIcon name="hydra" size={15} /><strong>Hydra</strong><small>Live Shader</small></button>
+          <button type="button" class="lt-eng-btn" onclick={() => quickAddEngine('physarum')}><MqIcon name="physarum" size={15} /><strong>Physarum</strong><small>Agentes GPU</small></button>
+          <button type="button" class="lt-eng-btn" onclick={() => quickAddEngine('p5')}><MqIcon name="p5" size={15} /><strong>p5.js</strong><small>Sketch 2D</small></button>
+          <button type="button" class="lt-eng-btn" onclick={() => quickAddEngine('three')}><MqIcon name="three" size={15} /><strong>Three 3D</strong><small>Point Cloud</small></button>
+          <button type="button" class="lt-eng-btn gold" onclick={() => quickAddEngine('deriva')}><MqIcon name="deriva" size={15} /><strong>DERIVA</strong><small>Pixels + Máscara</small></button>
+          <button type="button" class="lt-eng-btn" onclick={() => quickAddEngine('camera')}><MqIcon name="camera" size={15} /><strong>Câmera</strong><small>UVC · 18 ML</small></button>
+          <button type="button" class="lt-eng-btn" onclick={() => quickAddEngine('text')}><MqIcon name="text" size={15} /><strong>Texto</strong><small>23 Fontes</small></button>
+          <button type="button" class="lt-eng-btn gold" onclick={() => quickAddEngine('group')}><MqIcon name="group" size={15} /><strong>Grupo</strong><small>Pasta c/ FX</small></button>
         </div>
       {:else if addTab === 'catalog'}
         <div class="mq-row" style="gap:4px;">
@@ -464,14 +466,14 @@
         <div class="mq-row" style="justify-content:space-between; gap:4px;">
           <div class="mq-row" style="gap:4px;">
             <button type="button" class="mq-btn mini gold-active" disabled={mappingFolder} onclick={mapMediaFolder}>
-              📁 {mappingFolder ? 'Mapeando…' : 'Mapear Pasta…'}
+              <MqIcon name="group" size={12} /> {mappingFolder ? 'Mapeando…' : 'Mapear Pasta'}
             </button>
             <label class="mq-btn mini" style="cursor:pointer;">
-              ⬆ {uploading ? 'Enviando…' : 'Upload'}
+              <MqIcon name="upload" size={12} /> {uploading ? 'Enviando…' : 'Upload'}
               <input type="file" accept="image/*,video/*" style="display:none;" onchange={uploadMediaFile} />
             </label>
           </div>
-          <button type="button" class="mq-btn mini" onclick={() => send('mediaRefreshAssets')} title="Recarregar acervo">↻</button>
+          <button type="button" class="mq-btn mini" onclick={() => send('mediaRefreshAssets')} title="Recarregar acervo"><MqIcon name="reset" size={11} /></button>
         </div>
         {#if acervoFolders.length > 0}
           <div class="st-mono" style="font-size:9.5px; color:var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
@@ -479,13 +481,13 @@
           </div>
         {/if}
         {#if acervoImages.length === 0 && acervoVideos.length === 0}
-          <div class="st-muted" style="padding:10px; text-align:center;">Nenhuma imagem/GIF/vídeo mapeado ainda. Clique em <strong>📁 Mapear Pasta…</strong></div>
+          <div class="st-muted" style="padding:10px; text-align:center;">Nenhum arquivo mapeado. Use <strong>Mapear Pasta</strong> ou <strong>Upload</strong>.</div>
         {:else}
           <div class="lt-acervo-grid">
             {#each [...acervoImages, ...acervoVideos].slice(0, 48) as asset (asset.src)}
               <button type="button" class="lt-asset-card" onclick={() => addAcervoAsLayer(asset)} title={asset.name}>
                 {#if asset.kind === 'video'}
-                  <div class="lt-asset-vid">🎬 VÍDEO</div>
+                  <div class="lt-asset-vid"><MqIcon name="video" size={14} /></div>
                 {:else}
                   <img src={asset.src} alt={asset.name} loading="lazy" />
                 {/if}
@@ -498,21 +500,21 @@
     </div>
   {/if}
 
-  <!-- ═══ ROOT COMPOSITION NODE (SAÍDA DA CENA / ★ SAÍDA MASTER) ══════════ -->
+  <!-- ═══ ROOT COMPOSITION NODE ═════════════════════════════════════════════ -->
   <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
   <div
     class="lt-node lt-root {selectedId === 'root' ? 'is-selected' : ''} {scope === 'master' ? 'is-master' : ''}"
     onclick={() => selectNode('root')}
   >
-    <span class="lt-root-icon">{scope === 'master' ? '★' : '◉'}</span>
+    <span class="lt-root-icon"><MqIcon name={scope === 'master' ? 'master' : 'create'} size={13} /></span>
     <div class="lt-node-main">
       <div class="lt-node-title">
-        <strong>{scope === 'master' ? 'Saída Master (Pós-Mixer)' : `Saída da Cena · ${activeDeck?.name || '—'}`}</strong>
+        <strong>{scope === 'master' ? 'Saída Master' : `Saída · ${activeDeck?.name || '—'}`}</strong>
       </div>
       <div class="lt-node-meta">
-        <span>{scope === 'master' ? 'Post-FX Master + Dimmer' : 'Post-FX Final da Cena'}</span>
+        <span>{scope === 'master' ? 'Post-FX Master + Dimmer' : 'Post-FX Final'}</span>
         {#if rootFxCount > 0}
-          <span class="lt-badge fx">FX ({rootFxCount})</span>
+          <span class="lt-badge fx">FX·{rootFxCount}</span>
         {/if}
         {#if rootColorFilter !== 'off'}
           <span class="lt-badge mod">{rootColorFilter}</span>
@@ -558,13 +560,13 @@
             class="lt-icon-btn {n.visible !== false ? 'on' : ''}"
             onclick={(e) => { e.stopPropagation(); send('ltUpdateNode', { scope, id: n.id, patch: { visible: n.visible === false } }); }}
             title={n.visible !== false ? 'Ocultar (0% GPU)' : 'Mostrar camada'}
-          >{n.visible !== false ? '👁' : '○'}</button>
+          ><MqIcon name={n.visible !== false ? 'eye' : 'eye-off'} size={12} /></button>
 
           <button
             type="button"
             class="lt-icon-btn solo {n.solo ? 'on' : ''}"
             onclick={(e) => { e.stopPropagation(); send('ltUpdateNode', { scope, id: n.id, patch: { solo: !n.solo } }); }}
-            title="Solo (exibir apenas esta camada)"
+            title="Solo"
           >S</button>
 
           {#if n.kind === 'group'}
@@ -576,7 +578,7 @@
             >{n.collapsed ? '▸' : '▾'}</button>
           {/if}
 
-          <span class="lt-kind-tag" style="color:{meta.color}; border-color:{meta.color}44;">{meta.icon} {meta.badge}</span>
+          <span class="lt-kind-tag" style="color:{meta.color};"><MqIcon name={meta.icon} size={11} /> {meta.badge}</span>
 
           <div class="lt-node-main">
             {#if renamingId === n.id}
@@ -588,7 +590,7 @@
                 onkeydown={(e) => { if (e.key === 'Enter') commitRename(n.id); if (e.key === 'Escape') renamingId = null; }}
               />
             {:else}
-              <div class="lt-node-title" ondblclick={(e) => startRename(n, e)} title="Duplo clique para renomear · Arraste para reordenar">
+              <div class="lt-node-title" ondblclick={(e) => startRename(n, e)} title="Duplo clique renomeia · Arraste reordena">
                 <span>{n.name}</span>
                 {#if n.kind === 'group'}
                   <span class="st-mono" style="font-size:9px; color:var(--dim);">({(n.children || []).length})</span>
@@ -607,24 +609,24 @@
                 <span class="lt-badge fx">FX·{fxCount}</span>
               {/if}
               {#if hasColorGrade(n)}
-                <span class="lt-badge fx">◐ COR</span>
+                <span class="lt-badge fx">COR</span>
               {/if}
               {#if n.mlEffect && n.mlEffect !== 'none'}
-                <span class="lt-badge ml">🧠 ML</span>
+                <span class="lt-badge ml">ML</span>
               {/if}
             </div>
           </div>
 
           <div class="lt-node-actions" onclick={(e) => e.stopPropagation()}>
-            <button type="button" class="lt-act" disabled={row.indexInParent >= row.siblingsCount - 1} onclick={() => moveRow(row, -1)} title="Subir camada">↑</button>
-            <button type="button" class="lt-act" disabled={row.indexInParent <= 0} onclick={() => moveRow(row, 1)} title="Descer camada">↓</button>
+            <button type="button" class="lt-act" disabled={row.indexInParent >= row.siblingsCount - 1} onclick={() => moveRow(row, -1)} title="Subir"><MqIcon name="up" size={10} /></button>
+            <button type="button" class="lt-act" disabled={row.indexInParent <= 0} onclick={() => moveRow(row, 1)} title="Descer"><MqIcon name="down" size={10} /></button>
             {#if n.kind === 'group'}
-              <button type="button" class="lt-act" onclick={() => send('ltUngroup', { scope, id: n.id })} title="Desagrupar (soltar filhos)">⇪</button>
+              <button type="button" class="lt-act" onclick={() => send('ltUngroup', { scope, id: n.id })} title="Desagrupar">⇪</button>
             {:else if scope === 'scene'}
-              <button type="button" class="lt-act" onclick={() => send('ltPromoteToMaster', { id: n.id })} title="Copiar camada para ★ Master">★</button>
+              <button type="button" class="lt-act" onclick={() => send('ltPromoteToMaster', { id: n.id })} title="Enviar para Master"><MqIcon name="master" size={10} /></button>
             {/if}
-            <button type="button" class="lt-act" onclick={() => send('ltDuplicateNode', { scope, id: n.id })} title="Duplicar">⧉</button>
-            <button type="button" class="lt-act danger" onclick={() => send('ltRemoveNode', { scope, id: n.id })} title="Remover camada">×</button>
+            <button type="button" class="lt-act" onclick={() => send('ltDuplicateNode', { scope, id: n.id })} title="Duplicar"><MqIcon name="duplicate" size={10} /></button>
+            <button type="button" class="lt-act danger" onclick={() => send('ltRemoveNode', { scope, id: n.id })} title="Remover"><MqIcon name="close" size={10} /></button>
           </div>
         </div>
       {/each}
@@ -659,8 +661,8 @@
             send('ltSelectNode', { scope, id: '__legacy_base__' });
           }}
         >
-          <span class="lt-icon-btn on" aria-hidden="true">👁</span>
-          <span class="lt-kind-tag" style="color:{meta.color}; border-color:{meta.color}44;">{meta.icon} {meta.badge}</span>
+          <span class="lt-icon-btn on" aria-hidden="true"><MqIcon name="eye" size={12} /></span>
+          <span class="lt-kind-tag" style="color:{meta.color};"><MqIcon name={meta.icon} size={11} /> {meta.badge}</span>
           <div class="lt-node-main">
             <div class="lt-node-title">
               <strong>{activeDeck.name}</strong>
@@ -686,9 +688,9 @@
     {:else}
       <div class="lt-empty">
         {#if scope === 'master'}
-          ★ Canal Master sem camadas extras. Adicione <strong>Texto</strong> (nome da banda), <strong>Logo/GIF</strong>, <strong>Câmera+ML</strong> ou um <strong>Grupo</strong> que fica fixo acima de todas as cenas!
+          Master sem camadas. Use <strong>+ Camada</strong> para adicionar texto, mídia, câmera ou grupo fixo acima das cenas.
         {:else}
-          Clique em <strong>+ Camada</strong> para empilhar fontes visuais nesta cena.
+          Sem camadas. Clique em <strong>+ Camada</strong>.
         {/if}
       </div>
     {/if}
@@ -716,7 +718,7 @@
     gap: 6px;
   }
   .lt-tel {
-    font-size: 10px;
+    font-size: 9.5px;
     color: var(--muted);
   }
 
@@ -724,7 +726,7 @@
   .lt-add-drawer {
     background: var(--void);
     border: 1px solid var(--gold);
-    border-radius: 7px;
+    border-radius: 2px;
     padding: 7px;
     display: flex;
     flex-direction: column;
@@ -742,10 +744,13 @@
     background: var(--card);
     border: 1px solid var(--line);
     color: var(--muted);
+    font-family: var(--mono);
     font-size: 10px;
     font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
     padding: 4px 6px;
-    border-radius: 5px;
+    border-radius: 2px;
     cursor: pointer;
   }
   .lt-subtab.active {
@@ -763,20 +768,19 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 1px;
+    gap: 3px;
     padding: 6px 7px;
     background: var(--card);
     border: 1px solid var(--line-strong);
-    border-radius: 6px;
+    border-radius: 2px;
     color: var(--ink);
     cursor: pointer;
     text-align: left;
   }
   .lt-eng-btn:hover { background: var(--card-hi); border-color: var(--gold); }
   .lt-eng-btn.gold { border-color: rgba(223, 176, 106, 0.55); background: var(--gold-bg); }
-  .lt-eng-btn span { font-size: 13px; line-height: 1; }
-  .lt-eng-btn strong { font-size: 11px; }
-  .lt-eng-btn small { font-size: 9.5px; color: var(--muted); }
+  .lt-eng-btn strong { font-size: 10.5px; }
+  .lt-eng-btn small { font-size: 9px; color: var(--muted); }
 
   .lt-catalog-list {
     max-height: 185px;
@@ -793,9 +797,9 @@
     padding: 4px 7px;
     background: var(--card);
     border: 1px solid var(--line);
-    border-radius: 5px;
+    border-radius: 2px;
     color: var(--ink);
-    font-size: 11px;
+    font-size: 10.5px;
     cursor: pointer;
     text-align: left;
   }
@@ -818,15 +822,15 @@
     padding: 3px;
     background: var(--card);
     border: 1px solid var(--line);
-    border-radius: 5px;
+    border-radius: 2px;
     cursor: pointer;
     overflow: hidden;
   }
   .lt-asset-card:hover { border-color: var(--gold); }
-  .lt-asset-card img { width: 100%; height: 42px; object-fit: cover; border-radius: 3px; background: #000; }
+  .lt-asset-card img { width: 100%; height: 42px; object-fit: cover; border-radius: 1px; background: #000; }
   .lt-asset-vid {
     width: 100%; height: 42px; display: flex; align-items: center; justify-content: center;
-    background: #141210; color: var(--gold); font-family: var(--mono); font-size: 9.5px; border-radius: 3px;
+    background: #141210; color: var(--gold); font-family: var(--mono); font-size: 9.5px; border-radius: 1px;
   }
   .lt-asset-card span {
     font-size: 9px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; width: 100%;
@@ -846,46 +850,50 @@
     align-items: center;
     gap: 5px;
     padding: 5px 7px;
-    border-radius: 6px;
+    border-radius: 2px;
     background: var(--void);
     border: 1px solid var(--line);
     cursor: pointer;
-    transition: border-color 110ms ease, background 110ms ease;
+    transition: border-color 90ms ease, background 90ms ease;
     position: relative;
   }
-  .lt-node:hover { border-color: var(--line-strong); background: #1d1a17; }
-  .lt-node.is-group { background: rgba(223, 176, 106, 0.06); border-color: rgba(223, 176, 106, 0.25); }
+  .lt-node:hover { border-color: var(--line-strong); background: #1a1816; }
+  .lt-node.is-group { background: rgba(223, 176, 106, 0.05); border-color: rgba(223, 176, 106, 0.25); }
   .lt-node.is-selected {
     border-color: var(--gold);
-    background: rgba(223, 176, 106, 0.13);
-    box-shadow: inset 3px 0 0 var(--gold);
+    background: rgba(223, 176, 106, 0.11);
+    box-shadow: inset 2px 0 0 var(--gold);
   }
-  .lt-node.is-muted { opacity: 0.5; }
+  .lt-node.is-muted { opacity: 0.45; }
   .lt-node.lt-root { background: var(--card); border-color: var(--line-strong); }
   .lt-node.lt-root.is-master { border-color: rgba(223, 176, 106, 0.45); }
   .lt-node.drop-before { border-top: 2px solid var(--gold); }
   .lt-node.drop-after { border-bottom: 2px solid var(--gold); }
-  .lt-node.drop-inside { outline: 1.5px dashed var(--gold); background: rgba(223, 176, 106, 0.18); }
+  .lt-node.drop-inside { outline: 1px dashed var(--gold); background: rgba(223, 176, 106, 0.16); }
 
-  .lt-root-icon { font-size: 13px; color: var(--gold); width: 18px; text-align: center; flex-shrink: 0; }
+  .lt-root-icon { color: var(--gold); width: 18px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
   .lt-branch { color: var(--dim); font-family: var(--mono); font-size: 11px; margin-right: -2px; }
   .lt-chk { accent-color: var(--gold); cursor: pointer; margin: 0; }
   .lt-icon-btn {
     appearance: none; background: transparent; border: 1px solid transparent; color: var(--dim);
-    border-radius: 4px; width: 20px; height: 20px; padding: 0; font-size: 10.5px; cursor: pointer;
+    border-radius: 2px; width: 20px; height: 20px; padding: 0; font-size: 10px; cursor: pointer;
     display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
   }
   .lt-icon-btn.on { color: var(--ink); }
   .lt-icon-btn.solo { font-family: var(--mono); font-weight: 700; font-size: 9.5px; }
-  .lt-icon-btn.solo.on { background: var(--gold); color: #141210; border-color: var(--gold); }
+  .lt-icon-btn.solo.on { background: var(--gold); color: var(--inv-ink); border-color: var(--gold); }
   .lt-icon-btn:hover { border-color: var(--line-strong); color: var(--gold); }
 
   .lt-kind-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     font-family: var(--mono);
-    font-size: 9px;
+    font-size: 8.5px;
     font-weight: 700;
-    padding: 1px 5px;
-    border-radius: 4px;
+    letter-spacing: 0.04em;
+    padding: 2px 5px;
+    border-radius: 2px;
     border: 1px solid var(--line);
     background: var(--card);
     white-space: nowrap;
@@ -902,7 +910,7 @@
     display: flex;
     align-items: center;
     gap: 5px;
-    font-size: 11px;
+    font-size: 10.5px;
     font-weight: 600;
     color: var(--ink);
     overflow: hidden;
@@ -914,19 +922,20 @@
     align-items: center;
     gap: 4px;
     flex-wrap: wrap;
-    font-size: 9.5px;
+    font-size: 9px;
     color: var(--muted);
   }
   .lt-badge {
     font-family: var(--mono);
-    font-size: 8.5px;
+    font-size: 8px;
     font-weight: 700;
+    letter-spacing: 0.04em;
     padding: 0 4px;
-    border-radius: 3px;
+    border-radius: 1px;
     border: 1px solid var(--line);
   }
-  .lt-badge.blend { color: var(--blue); border-color: rgba(120, 156, 245, 0.45); background: var(--blue-bg); }
-  .lt-badge.mod { color: var(--purple); border-color: rgba(176, 138, 247, 0.45); background: rgba(176, 138, 247, 0.14); }
+  .lt-badge.blend { color: var(--ink); border-color: var(--line-strong); background: var(--card); }
+  .lt-badge.mod { color: var(--gold); border-color: rgba(223, 176, 106, 0.45); background: var(--gold-bg); }
   .lt-badge.fx { color: var(--gold); border-color: rgba(223, 176, 106, 0.45); background: var(--gold-bg); }
   .lt-badge.ml { color: var(--red); border-color: rgba(217, 98, 76, 0.45); background: var(--red-bg); }
 
@@ -938,20 +947,20 @@
   }
   .lt-act {
     appearance: none; background: var(--card); border: 1px solid var(--line); color: var(--muted);
-    border-radius: 4px; width: 20px; height: 20px; padding: 0; font-size: 10px; cursor: pointer;
+    border-radius: 2px; width: 20px; height: 20px; padding: 0; font-size: 10px; cursor: pointer;
     display: inline-flex; align-items: center; justify-content: center;
   }
   .lt-act:hover:not(:disabled) { border-color: var(--gold); color: var(--ink); }
   .lt-act.danger:hover:not(:disabled) { border-color: var(--red); color: var(--red); }
   .lt-act:disabled { opacity: 0.3; cursor: not-allowed; }
-  .lt-rename-input { padding: 2px 5px; font-size: 11px; width: 100%; }
+  .lt-rename-input { padding: 2px 5px; font-size: 10.5px; width: 100%; }
   .lt-empty {
-    padding: 14px 10px;
+    padding: 12px 10px;
     border: 1px dashed var(--line-strong);
-    border-radius: 6px;
+    border-radius: 2px;
     color: var(--muted);
-    font-size: 11px;
+    font-size: 10.5px;
     text-align: center;
-    line-height: 1.5;
+    line-height: 1.45;
   }
 </style>
