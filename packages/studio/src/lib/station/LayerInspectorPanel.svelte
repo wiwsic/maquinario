@@ -26,6 +26,7 @@
   import MlEffectPicker from './MlEffectPicker.svelte';
   import ParamControlDeck, { type ParamItem, type ParamSection } from './ParamControlDeck.svelte';
   import XyMorphPad, { type MorphParamSlot } from './XyMorphPad.svelte';
+  import DerivaPanel from './DerivaPanel.svelte';
   import MqIcon from './MqIcon.svelte';
 
   let {
@@ -70,133 +71,6 @@
   let isGenerative = $derived(selectedNode && ['hydra', 'physarum', 'p5', 'three', 'deriva'].includes(selectedNode.kind));
   let isDeriva = $derived(selectedNode?.kind === 'deriva');
   let isGroup = $derived(selectedNode?.kind === 'group');
-
-  const DERIVA_PRESET_BTNS = [
-    { id: 'chaos-portal',   label: 'Portal · Sort' },
-    { id: 'below-portal',   label: 'Abaixo · Sort' },
-    { id: 'chaos-5layers',  label: '5 Portais · Espiral' },
-    { id: 'halo-melt',      label: 'Anel · Melt' },
-    { id: 'cross-monogrid', label: 'Cruz · Monogrid' },
-    { id: 'blinds-sort',    label: 'Persiana · Sort' },
-    { id: 'star-curl',      label: 'Estrela · Curl' },
-    { id: 'asendorf-full',  label: 'Asendorf Cheio' },
-  ];
-  const DERIVA_MASK_BTNS = [
-    { id: 1, label: 'Portal' },
-    { id: 2, label: '5 Portais' },
-    { id: 6, label: 'Anel / Halo' },
-    { id: 7, label: 'Cruz / Mira' },
-    { id: 3, label: 'Fenda Slit' },
-    { id: 8, label: 'Persiana' },
-    { id: 9, label: 'Estrela' },
-    { id: 4, label: 'Ilhas Ruído' },
-    { id: 0, label: 'Tela Cheia' },
-    { id: 5, label: 'Só Pincel' },
-  ];
-  const DERIVA_MASK_PATH_BTNS = [
-    { id: 0, label: 'Órbita' },
-    { id: 1, label: 'Fixo X/Y' },
-    { id: 2, label: 'Varre H' },
-    { id: 3, label: 'Varre V' },
-    { id: 4, label: 'Espiral' },
-    { id: 5, label: 'Errático' },
-  ];
-  const DERIVA_MODE_BTNS = [
-    { id: 0, label: 'ASDF Sort' },
-    { id: 1, label: 'Melt' },
-    { id: 2, label: 'Monogrid' },
-    { id: 3, label: 'CHAOS' },
-    { id: 4, label: 'Areia' },
-    { id: 5, label: 'Curl' },
-  ];
-  const DERIVA_SEED_BTNS = [
-    { id: 'below',     label: 'Abaixo' },
-    { id: 'chaos',     label: 'CHAOS' },
-    { id: 'editorial', label: 'Editorial' },
-    { id: 'brutalist', label: 'Brutal' },
-    { id: 'typo',      label: 'Tipo' },
-    { id: 'rings',     label: 'Anéis' },
-    { id: 'camera',    label: 'Câmera' },
-  ];
-  const DERIVA_WRAP_BTNS = [
-    { id: 0, label: 'Wrap' },
-    { id: 1, label: 'Espelho' },
-    { id: 2, label: 'Preto' },
-  ];
-  const DERIVA_MOUSE_BTNS = [
-    { id: 0, icon: 'push',   label: 'Empurrar',      tip: 'Empurrar e deformar pixels no preview' },
-    { id: 1, icon: 'stamp',  label: 'Carimbar',      tip: 'Carimbar matéria da fonte' },
-    { id: 2, icon: 'return', label: 'Retorno',       tip: 'Puxar pixels de volta à origem' },
-    { id: 3, icon: 'erase',  label: 'Apagar',        tip: 'Escavar vazio sob o cursor' },
-    { id: 4, icon: 'mask',   label: 'Mover Máscara', tip: 'Arrastar máscara (ou Botão Dir./Alt)' },
-  ];
-  const DERIVA_TINT_BTNS = [
-    { id: 0, label: 'Original',  tip: 'Cores originais da fonte' },
-    { id: 1, label: 'Tingir',    tip: 'Coloriza toda a camada com sua cor RGB' },
-    { id: 2, label: 'Duotone',   tip: 'Mapeia sombras (fundo) → luzes (cor RGB)' },
-    { id: 3, label: 'Só Rastro', tip: 'Pixels nascem originais e viram sua cor RGB conforme derivam!' },
-  ];
-  const DERIVA_RGB_SWATCHES = [
-    { label: 'Ouro',     hex: '#dfb06a' },
-    { label: 'Carmim',   hex: '#d9624c' },
-    { label: 'Cobalto',  hex: '#789cf5' },
-    { label: 'Violeta',  hex: '#b08af7' },
-    { label: 'Ciano',    hex: '#4dc9e6' },
-    { label: 'Magenta',  hex: '#f054b8' },
-    { label: 'Rubi',     hex: '#ff384c' },
-    { label: 'Papel',    hex: '#ede7dc' },
-  ];
-  const DERIVA_SPEED_PRESETS = [
-    { v: 0.15, lbl: '0.15×' },
-    { v: 0.5,  lbl: '0.5×' },
-    { v: 1.0,  lbl: '1×' },
-    { v: 2.0,  lbl: '2×' },
-    { v: 3.5,  lbl: '3.5×' },
-  ];
-
-  function hexToRgb255(hex: string): { r: number; g: number; b: number } {
-    const clean = String(hex || '#dfb06a').replace('#', '');
-    if (!/^[0-9a-fA-F]{6}$/.test(clean)) return { r: 223, g: 176, b: 106 };
-    return {
-      r: parseInt(clean.slice(0, 2), 16),
-      g: parseInt(clean.slice(2, 4), 16),
-      b: parseInt(clean.slice(4, 6), 16),
-    };
-  }
-
-  function rgb255ToHex(r: number, g: number, b: number): string {
-    const ch = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
-    return `#${ch(r)}${ch(g)}${ch(b)}`;
-  }
-
-  function buildDerivaSections(sParams: any[]): ParamSection[] {
-    const toItem = (sp: any, accent: string): ParamItem => ({
-      key: sp.key,
-      name: sp.name,
-      label: sp.label || sp.name,
-      min: sp.min,
-      max: sp.max,
-      step: sp.step || 0.01,
-      value: sp.value,
-      liveValue: sp.liveValue,
-      defaultVal: sp.defaultVal,
-      accent,
-    });
-    const byName = new Map(sParams.map((p: any) => [p.name, p]));
-    const pick = (names: string[], accent: string) =>
-      names.map((n) => byName.get(n)).filter(Boolean).map((sp) => toItem(sp, accent));
-    return [
-      { id: 'drift',  title: '01 · Velocidade & Deslocamento', accent: 'var(--gold)', items: pick(['speed', 'strength', 'steps', 'angleDeg', 'threshMin', 'threshMax', 'scaleDiv'], 'var(--gold)') },
-      { id: 'mask',   title: '02 · Máscara, Posição & Rotação', accent: 'var(--gold)', items: pick(['maskSize', 'maskX', 'maskY', 'maskRot', 'maskSides', 'maskPix', 'maskMove', 'inject'], 'var(--gold)') },
-      { id: 'global', title: '03 · Forças Globais',             accent: 'var(--ink)',  items: pick(['scrollX', 'scrollY', 'zoom', 'rotate'], 'var(--ink)') },
-      { id: 'memory', title: '04 · Memória, Ponteiro & Cor',    accent: 'var(--gold)', items: pick(['returnAmt', 'decay', 'mouseRadius', 'tintAmt'], 'var(--gold)') },
-    ];
-  }
-
-  function derivaCmd(action: string, data?: any) {
-    if (!selectedNode) return;
-    send('ltDerivaAction', { scope, id: selectedNode.id, action, data });
-  }
   let isMediaNode = $derived(selectedNode && ['video', 'image', 'gif', 'camera', 'text'].includes(selectedNode.kind));
   let isLegacyBase = $derived(scope === 'scene' && tree.length === 0 && selectedId === '__legacy_base__');
 
@@ -837,354 +711,71 @@
         {@const sParams = selectedInfo?.sceneParams || []}
         {@const sCCs = selectedInfo?.scriptCCs || []}
         {#if isDeriva}
-          {@const dCfg = selectedInfo?.derivaConfig || selectedNode.source?.derivaConfig || { seed: 'chaos', maskType: 1, mode: 0, wrapMode: 0, showMask: false, frozen: false, preset: 'chaos-portal', mouseMode: 0, tintMode: 0, tintColor: '#dfb06a', tintBg: '#12100e' }}
-          {@const speedParam = sParams.find((p: any) => p.name === 'speed')}
-          {@const curSpeed = Number(speedParam?.value ?? 1.0)}
-          {@const tintAmtParam = sParams.find((p: any) => p.name === 'tintAmt')}
-          {@const curTintAmt = Number(tintAmtParam?.value ?? 0)}
-          {@const rgb = hexToRgb255(dCfg.tintColor || '#dfb06a')}
-
-          <!-- CARD 1: DERIVA · MÁSCARA · MOTOR · FONTE -->
-          <div class="insp-box" style="border-color:rgba(223,176,106,0.34); gap:8px;">
-            <div class="mq-row" style="justify-content:space-between; gap:5px;">
-              <span class="insp-sec-lbl" style="margin:0; color:var(--gold); display:inline-flex; align-items:center; gap:5px;"><MqIcon name="deriva" size={12} /> DERIVA</span>
-              <div class="mq-row" style="gap:4px;">
-                <button type="button" class="mq-btn mini primary" onclick={() => derivaCmd('clear')} title="Popular canvas do zero"><MqIcon name="seed-void" size={11} /> Popular</button>
-                <button type="button" class="mq-btn mini" onclick={() => derivaCmd('stampFull')} title="Carimbar fonte cheia"><MqIcon name="seed-full" size={11} /> Cheio</button>
-                <button type="button" class="mq-btn mini {dCfg.frozen ? 'danger' : ''}" onclick={() => derivaCmd('setConfig', { frozen: !dCfg.frozen })}><MqIcon name={dCfg.frozen ? 'play' : 'pause'} size={11} /> {dCfg.frozen ? 'Retomar' : 'Pausa'}</button>
-                <button type="button" class="mq-btn mini {dCfg.showMask ? 'gold-active' : ''}" onclick={() => derivaCmd('setConfig', { showMask: !dCfg.showMask })} title="Mostrar máscara"><MqIcon name="eye" size={11} /></button>
-              </div>
-            </div>
-
-            <!-- Hero Speed Control -->
-            <div class="deriva-speed-strip">
-              <div class="mq-row" style="justify-content:space-between; gap:6px;">
-                <button
-                  type="button"
-                  class="mq-param-lbl {speedParam && selectedInfo?.paramMods?.[speedParam.key] ? 'is-mod' : ''}"
-                  style="color:var(--gold); font-weight:700;"
-                  onclick={(e) => speedParam && onOpenMod?.(e, speedParam.key, 'Velocidade Deriva', selectedNode.id, scope, { min: 0, max: 4, step: 0.02, value: curSpeed })}
-                  title="Modular velocidade"
-                >VELOCIDADE</button>
-                <span class="st-mono" style="font-size:11.5px; font-weight:700; color:var(--ink);">{curSpeed.toFixed(2)}×</span>
-              </div>
-              <input
-                type="range"
-                class="st-range"
-                aria-label="Velocidade do deslocamento de pixels"
-                min="0"
-                max="4"
-                step="0.02"
-                value={curSpeed}
-                oninput={(e) => speedParam && send('ltSetNodeSourceParam', { scope, id: selectedNode.id, key: speedParam.key, value: Number((e.currentTarget as HTMLInputElement).value) })}
-                ondblclick={() => speedParam && send('ltSetNodeSourceParam', { scope, id: selectedNode.id, key: speedParam.key, value: 1.0 })}
-              />
-              <div class="mq-row" style="gap:4px;">
-                {#each DERIVA_SPEED_PRESETS as sp (sp.v)}
-                  <button
-                    type="button"
-                    class="mq-btn mini {Math.abs(curSpeed - sp.v) < 0.05 ? 'gold-active' : ''}"
-                    style="flex:1;"
-                    onclick={() => speedParam && send('ltSetNodeSourceParam', { scope, id: selectedNode.id, key: speedParam.key, value: sp.v })}
-                  >{sp.lbl}</button>
-                {/each}
-              </div>
-            </div>
-
-            <div class="insp-sec-lbl" style="margin:2px 0 0;">PRESETS</div>
-            <div class="mq-row" style="gap:4px; flex-wrap:wrap;">
-              {#each DERIVA_PRESET_BTNS as pr (pr.id)}
-                <button
-                  type="button"
-                  class="mq-btn mini {dCfg.preset === pr.id ? 'gold-active' : ''}"
-                  onclick={() => derivaCmd('applyPreset', pr.id)}
-                >{pr.label}</button>
-              {/each}
-            </div>
-
-            <div class="mq-row" style="justify-content:space-between; margin-top:2px;">
-              <span class="insp-sec-lbl" style="margin:0; color:var(--gold);">MÁSCARA</span>
-              <button
-                type="button"
-                class="mq-btn mini"
-                onclick={() => {
-                  send('ltSetNodeSourceParam', { scope, id: selectedNode.id, key: 'scene:maskX', value: 0 });
-                  send('ltSetNodeSourceParam', { scope, id: selectedNode.id, key: 'scene:maskY', value: 0 });
-                  send('ltSetNodeSourceParam', { scope, id: selectedNode.id, key: 'scene:maskRot', value: 0 });
-                }}
-                title="Centralizar X/Y e rotação"
-              ><MqIcon name="mask" size={11} /> Centro</button>
-            </div>
-            <div class="deriva-pill-grid cols-2">
-              {#each DERIVA_MASK_BTNS as mk (mk.id)}
-                <button
-                  type="button"
-                  class="mq-btn mini {Number(dCfg.maskType) === mk.id ? 'gold-active' : ''}"
-                  onclick={() => derivaCmd('setConfig', { maskType: mk.id })}
-                >{mk.label}</button>
-              {/each}
-            </div>
-
-            <div class="insp-sec-lbl" style="margin:2px 0 0;">TRAJETÓRIA</div>
-            <div class="deriva-pill-grid">
-              {#each DERIVA_MASK_PATH_BTNS as mp (mp.id)}
-                <button
-                  type="button"
-                  class="mq-btn mini {Number(dCfg.maskPath ?? 0) === mp.id ? 'gold-active' : ''}"
-                  onclick={() => derivaCmd('setConfig', { maskPath: mp.id })}
-                >{mp.label}</button>
-              {/each}
-            </div>
-
-            <div class="insp-sec-lbl" style="margin:2px 0 0;">ALGORITMO</div>
-            <div class="deriva-pill-grid">
-              {#each DERIVA_MODE_BTNS as md (md.id)}
-                <button
-                  type="button"
-                  class="mq-btn mini {Number(dCfg.mode) === md.id ? 'gold-active' : ''}"
-                  onclick={() => derivaCmd('setConfig', { mode: md.id })}
-                >{md.label}</button>
-              {/each}
-            </div>
-
-            <div class="insp-sec-lbl" style="margin:2px 0 0;">FONTE &amp; BORDA</div>
-            <div class="mq-row" style="gap:4px; flex-wrap:wrap;">
-              {#each DERIVA_SEED_BTNS as sd (sd.id)}
-                <button
-                  type="button"
-                  class="mq-btn mini {dCfg.seed === sd.id ? 'gold-active' : ''}"
-                  onclick={() => derivaCmd('setConfig', { seed: sd.id })}
-                >{sd.label}</button>
-              {/each}
-            </div>
-            <div class="mq-row" style="justify-content:space-between; gap:4px;">
-              <span class="st-mono" style="font-size:9.5px; color:var(--dim);">BORDA</span>
-              <div class="mq-row" style="gap:4px;">
-                {#each DERIVA_WRAP_BTNS as wp (wp.id)}
-                  <button
-                    type="button"
-                    class="mq-btn mini {Number(dCfg.wrapMode) === wp.id ? 'gold-active' : ''}"
-                    onclick={() => derivaCmd('setConfig', { wrapMode: wp.id })}
-                  >{wp.label}</button>
-                {/each}
-              </div>
-            </div>
-          </div>
-
-          <!-- CARD 2: PONTEIRO + COR RGB -->
-          <div class="insp-box" style="gap:8px;">
-            <div class="mq-row" style="justify-content:space-between; gap:4px;">
-              <span class="insp-sec-lbl" style="margin:0; color:var(--gold);">PONTEIRO</span>
-              <span class="st-mono" style="font-size:9px; color:var(--dim);">DIR / ALT = MÁSCARA</span>
-            </div>
-            <div class="deriva-pill-grid cols-2">
-              {#each DERIVA_MOUSE_BTNS as mb (mb.id)}
-                <button
-                  type="button"
-                  class="mq-btn mini {Number(dCfg.mouseMode ?? 0) === mb.id ? 'gold-active' : ''}"
-                  style={mb.id === 4 ? 'grid-column: span 2;' : ''}
-                  title={mb.tip}
-                  onclick={() => derivaCmd('setConfig', { mouseMode: mb.id })}
-                ><MqIcon name={mb.icon} size={11} /> {mb.label}</button>
-              {/each}
-            </div>
-
-            <div style="height:1px; background:var(--line); margin:1px 0;"></div>
-
-            <div class="mq-row" style="justify-content:space-between; gap:6px;">
-              <span class="insp-sec-lbl" style="margin:0; color:var(--gold);">COR RGB</span>
-              <span class="st-mono" style="font-size:10px; color:var(--muted);">{(dCfg.tintColor || '#dfb06a').toUpperCase()}</span>
-            </div>
-
-            <div class="deriva-pill-grid cols-2">
-              {#each DERIVA_TINT_BTNS as tm (tm.id)}
-                <button
-                  type="button"
-                  class="mq-btn mini {Number(dCfg.tintMode ?? 0) === tm.id ? 'gold-active' : ''}"
-                  title={tm.tip}
-                  onclick={() => derivaCmd('setConfig', { tintMode: tm.id })}
-                >{tm.label}</button>
-              {/each}
-            </div>
-
-            <!-- Color Picker + Duotone Bg Picker + Swatches -->
-            <div class="mq-row" style="gap:6px; align-items:center;">
-              <label class="mq-color-chip" style="padding:3px 7px; cursor:pointer;" title="Escolher cor principal da derivação">
-                <input
-                  type="color"
-                  aria-label="Cor principal da derivação"
-                  value={dCfg.tintColor || '#dfb06a'}
-                  oninput={(e) => {
-                    const hex = (e.currentTarget as HTMLInputElement).value;
-                    derivaCmd('setConfig', {
-                      tintColor: hex,
-                      ...(Number(dCfg.tintMode ?? 0) === 0 ? { tintMode: 1 } : {}),
-                    });
-                  }}
-                />
-                <span>Cor</span>
-              </label>
-              {#if Number(dCfg.tintMode ?? 0) === 2}
-                <label class="mq-color-chip" style="padding:3px 7px; cursor:pointer;" title="Cor de fundo/sombra para Duotone">
-                  <input
-                    type="color"
-                    aria-label="Cor de sombra Duotone"
-                    value={dCfg.tintBg || '#12100e'}
-                    oninput={(e) => derivaCmd('setConfig', { tintBg: (e.currentTarget as HTMLInputElement).value })}
-                  />
-                  <span>Fundo</span>
-                </label>
-              {/if}
-              <div class="mq-row" style="gap:4px; flex:1; justify-content:flex-end;">
-                {#each DERIVA_RGB_SWATCHES as sw (sw.hex)}
-                  <button
-                    type="button"
-                    class="deriva-swatch {(dCfg.tintColor || '').toLowerCase() === sw.hex ? 'active' : ''}"
-                    style="background:{sw.hex};"
-                    title="{sw.label} ({sw.hex})"
-                    onclick={() => derivaCmd('setConfig', {
-                      tintColor: sw.hex,
-                      ...(Number(dCfg.tintMode ?? 0) === 0 ? { tintMode: 1 } : {}),
-                    })}
-                  ></button>
-                {/each}
-              </div>
-            </div>
-
-            <!-- RGB 0..255 Fine Sliders -->
-            <div class="deriva-rgb-grid">
-              <div class="deriva-rgb-row">
-                <span class="st-mono" style="color:var(--red); font-weight:700;">R</span>
-                <input
-                  type="range"
-                  class="st-range"
-                  aria-label="Canal Vermelho (R)"
-                  min="0"
-                  max="255"
-                  step="1"
-                  value={rgb.r}
-                  oninput={(e) => derivaCmd('setConfig', {
-                    tintColor: rgb255ToHex(Number((e.currentTarget as HTMLInputElement).value), rgb.g, rgb.b),
-                    ...(Number(dCfg.tintMode ?? 0) === 0 ? { tintMode: 1 } : {}),
-                  })}
-                />
-                <span class="st-mono">{rgb.r}</span>
-              </div>
-              <div class="deriva-rgb-row">
-                <span class="st-mono" style="color:var(--gold); font-weight:700;">G</span>
-                <input
-                  type="range"
-                  class="st-range"
-                  aria-label="Canal Verde (G)"
-                  min="0"
-                  max="255"
-                  step="1"
-                  value={rgb.g}
-                  oninput={(e) => derivaCmd('setConfig', {
-                    tintColor: rgb255ToHex(rgb.r, Number((e.currentTarget as HTMLInputElement).value), rgb.b),
-                    ...(Number(dCfg.tintMode ?? 0) === 0 ? { tintMode: 1 } : {}),
-                  })}
-                />
-                <span class="st-mono">{rgb.g}</span>
-              </div>
-              <div class="deriva-rgb-row">
-                <span class="st-mono" style="color:var(--blue); font-weight:700;">B</span>
-                <input
-                  type="range"
-                  class="st-range"
-                  aria-label="Canal Azul (B)"
-                  min="0"
-                  max="255"
-                  step="1"
-                  value={rgb.b}
-                  oninput={(e) => derivaCmd('setConfig', {
-                    tintColor: rgb255ToHex(rgb.r, rgb.g, Number((e.currentTarget as HTMLInputElement).value)),
-                    ...(Number(dCfg.tintMode ?? 0) === 0 ? { tintMode: 1 } : {}),
-                  })}
-                />
-                <span class="st-mono">{rgb.b}</span>
-              </div>
-            </div>
-
-            {#if Number(dCfg.tintMode ?? 0) !== 0 && tintAmtParam}
-              <div class="mq-param-row" style="grid-template-columns:96px 1fr 42px;">
-                <button
-                  type="button"
-                  class="mq-param-lbl {selectedInfo?.paramMods?.[tintAmtParam.key] ? 'is-mod' : ''}"
-                  onclick={(e) => onOpenMod?.(e, tintAmtParam.key, 'Cor · Intensidade', selectedNode.id, scope, { min: 0, max: 1, step: 0.02, value: curTintAmt })}
-                >FORÇA COR</button>
-                <input
-                  type="range"
-                  class="st-range"
-                  min="0"
-                  max="1"
-                  step="0.02"
-                  value={curTintAmt}
-                  oninput={(e) => send('ltSetNodeSourceParam', { scope, id: selectedNode.id, key: tintAmtParam.key, value: Number((e.currentTarget as HTMLInputElement).value) })}
-                />
-                <span class="st-mono" style="text-align:right;">{Math.round(curTintAmt * 100)}%</span>
-              </div>
-            {/if}
-          </div>
-        {/if}
-
-        {#if selectedInfo?.error}
-          <div class="insp-err">{selectedInfo.error}</div>
-        {/if}
-        {#if sCCs.length > 0}
-          <div class="mq-row" style="justify-content:space-between;">
-            <span class="st-mono" style="font-size:10px; color:var(--gold);">CONTROLES LEGADOS (_cc)</span>
-            <div class="mq-row" style="gap:3px;">
-              <button type="button" class="mq-btn mini gold-active" onclick={() => send('ltWakeNodeCCs', { scope, id: selectedNode.id })}>Ativar _cc</button>
-              <button type="button" class="mq-btn mini" onclick={() => send('ltResetNodeCCs', { scope, id: selectedNode.id })}><MqIcon name="reset" size={11} /> Zerar</button>
-            </div>
-          </div>
-        {/if}
-        {#if sParams.length === 0 && sCCs.length === 0}
-          <div class="st-muted">Esta camada generativa não declara <code>vj.param</code> nem <code>_cc()</code>. Use <strong>Blend &amp; Mod</strong>, <strong>Post-FX</strong> ou <strong>Código</strong>!</div>
+          <DerivaPanel
+            {scope}
+            node={selectedNode}
+            {selectedInfo}
+            {onOpenMod}
+          />
         {:else}
-          {#if sParams.length > 0}
-            {@const deckItems = sParams.map((sp: any) => ({
-              key: sp.key,
-              name: sp.name,
-              label: sp.label || sp.name,
-              min: sp.min,
-              max: sp.max,
-              step: sp.step || 0.01,
-              value: sp.value,
-              liveValue: sp.liveValue,
-              defaultVal: sp.defaultVal,
-              accent: 'var(--gold)',
-            }))}
-            <ParamControlDeck
-              title="PARÂMETROS DA CAMADA"
-              items={deckItems}
-              sections={isDeriva ? buildDerivaSections(sParams) : null}
-              paramMods={selectedInfo?.paramMods || {}}
-              learningKey={st?.midi?.learningKey || ''}
-              onChange={(k, v) => send('ltSetNodeSourceParam', { scope, id: selectedNode.id, key: k, value: v })}
-              onOpenMod={(e, item) => onOpenMod?.(e, item.key, item.label, selectedNode.id, scope, { min: item.min, max: item.max, step: item.step, value: item.value })}
-              onMidiLearn={(item) => send('midiLearnStart', { targetKey: item.key, label: item.label })}
-            />
+          {#if selectedInfo?.error}
+            <div class="insp-err">{selectedInfo.error}</div>
           {/if}
-          {#each sCCs as sc (sc.cc)}
-            <div class="mq-param-row">
-              <span class="mq-param-lbl" style="cursor:default; color:var(--ink);">
-                <span class="st-mono" style="color:var(--gold); font-size:9.5px;">CC{sc.cc}</span> {sc.label}
-              </span>
-              <input
-                type="range"
-                class="st-range"
-                min="0"
-                max="127"
-                step="1"
-                value={sc.value127}
-                oninput={(e) => send('ltSetNodeCC', { scope, id: selectedNode.id, cc: sc.cc, value: Number((e.currentTarget as HTMLInputElement).value) })}
-              />
-              <span class="st-mono" style="text-align:right; color:var(--muted);">{Math.round(sc.norm * 100)}%</span>
-              <button type="button" class="mq-btn mini" onclick={() => send('midiLearnStart', { targetKey: `cc:${sc.cc}`, label: sc.label })}>+CC</button>
+          {#if sCCs.length > 0}
+            <div class="mq-row" style="justify-content:space-between;">
+              <span class="st-mono" style="font-size:10px; color:var(--gold);">CONTROLES LEGADOS (_cc)</span>
+              <div class="mq-row" style="gap:3px;">
+                <button type="button" class="mq-btn mini gold-active" onclick={() => send('ltWakeNodeCCs', { scope, id: selectedNode.id })}>Ativar _cc</button>
+                <button type="button" class="mq-btn mini" onclick={() => send('ltResetNodeCCs', { scope, id: selectedNode.id })}><MqIcon name="reset" size={11} /> Zerar</button>
+              </div>
             </div>
-          {/each}
+          {/if}
+          {#if sParams.length === 0 && sCCs.length === 0}
+            <div class="st-muted">Esta camada generativa não declara <code>vj.param</code> nem <code>_cc()</code>. Use <strong>Blend</strong>, <strong>Post-FX</strong> ou <strong>Código</strong>.</div>
+          {:else}
+            {#if sParams.length > 0}
+              {@const deckItems = sParams.map((sp: any) => ({
+                key: sp.key,
+                name: sp.name,
+                label: sp.label || sp.name,
+                min: sp.min,
+                max: sp.max,
+                step: sp.step || 0.01,
+                value: sp.value,
+                liveValue: sp.liveValue,
+                defaultVal: sp.defaultVal,
+                accent: 'var(--gold)',
+              }))}
+              <ParamControlDeck
+                title="PARÂMETROS DA CAMADA"
+                items={deckItems}
+                sections={null}
+                paramMods={selectedInfo?.paramMods || {}}
+                learningKey={st?.midi?.learningKey || ''}
+                onChange={(k, v) => send('ltSetNodeSourceParam', { scope, id: selectedNode.id, key: k, value: v })}
+                onOpenMod={(e, item) => onOpenMod?.(e, item.key, item.label, selectedNode.id, scope, { min: item.min, max: item.max, step: item.step, value: item.value })}
+                onMidiLearn={(item) => send('midiLearnStart', { targetKey: item.key, label: item.label })}
+              />
+            {/if}
+            {#each sCCs as sc (sc.cc)}
+              <div class="mq-param-row">
+                <span class="mq-param-lbl" style="cursor:default; color:var(--ink);">
+                  <span class="st-mono" style="color:var(--gold); font-size:9.5px;">CC{sc.cc}</span> {sc.label}
+                </span>
+                <input
+                  type="range"
+                  class="st-range"
+                  min="0"
+                  max="127"
+                  step="1"
+                  value={sc.value127}
+                  oninput={(e) => send('ltSetNodeCC', { scope, id: selectedNode.id, cc: sc.cc, value: Number((e.currentTarget as HTMLInputElement).value) })}
+                />
+                <span class="st-mono" style="text-align:right; color:var(--muted);">{Math.round(sc.norm * 100)}%</span>
+                <button type="button" class="mq-btn mini" onclick={() => send('midiLearnStart', { targetKey: `cc:${sc.cc}`, label: sc.label })}>+CC</button>
+              </div>
+            {/each}
+          {/if}
         {/if}
 
       {:else if subTab === 'morph' && isGenerative}

@@ -1,20 +1,21 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // packages/engine/src/decks/deriva-runner.js
 //
-// Motor Generativo #5 do Maquinário: DERIVA (Deslocamento de Pixels + Máscara CHAOS)
-//   - Inspirado em Kim Asendorf (ASDF Pixel Sort / Monogrid) + DNA CHAOS (máscaras
-//     pixeladas que semeiam e populam o canvas do zero, frame a frame).
+// Motor Generativo #5 do Maquinário: DERIVA v2
 //   - Ping-Pong GPU (`stateA <-> stateB`) com `THREE.NearestFilter` (pixels 100%
 //     nítidos mesmo após milhares de frames — zero borrão!).
-//   - 10 Formas de Máscara (Portal, 5 Portais, Fenda Slit, Ilhas Ruído, Anel/Halo,
-//     Cruz/Mira, Persiana/Grade, Estrela, Tela Cheia, Só Pincel).
-//   - 6 Padrões de Movimento da Máscara (Órbita, Fixo X/Y, Varredura H/V, Espiral,
-//     Errático) + Posição X/Y & Rotação movíveis sem conflito por Botão Direito /
-//     Alt+Arrastar ou modo dedicado `⊕ Mover Máscara`!
-//   - Controle amplo de Velocidade (`speed` 0.00×..4.00× + até 24 passadas GPU).
-//   - Cor da Derivação (RGB / Color Picker + Original, Tingir, Duotone, Só Rastro).
-//   - 23 parâmetros contínuos registrados no `SignalBus` → Click-to-Modulate
-//     (Áudio FFT/BPM/LFO/ML), MIDI Learn (`+CC`), XY Morph Pad e Cues nativos!
+//   - 14 Formas de Máscara (Quadrado, Triângulo, Redondo, Cubo 3D Multi-Borda,
+//     Portal, 5 Portais, Anel/Halo, Cruz, Fenda Slit, Persiana, Estrela, Ilhas,
+//     Tela Cheia, Só Pincel).
+//   - 6 Perfis de Borda Universais (Cheio, Contorno, Dupla Borda, Tracejado,
+//     Serrilhado, Borda Suave) + espessura contínua (`borderWidth`).
+//   - 7 Modos de Derivação Direcional por Borda (`edgeDrift`: Uniforme, Radial,
+//     Implosão, Tangencial, Cubo 3-Eixos, Split 4-Bordas, Borda ⊥ Miolo) + `edgeForce`.
+//   - Sistema de Fontes Multi-Slot (`sourceSlots[]` + `activeSlotId`):
+//     Abaixo (camadas inferiores), Vídeo, GIF animado, Imagem, Câmera UVC,
+//     Texto ao vivo e Geradores Internos — com troca instantânea sem limpar o rastro!
+//   - 25 parâmetros contínuos no `SignalBus` → Modulação Áudio/BPM/LFO/ML,
+//     MIDI Learn (`+CC`), XY Morph Pad e Cues nativos.
 // ═══════════════════════════════════════════════════════════════════════════
 import * as THREE from "three"
 
@@ -27,7 +28,7 @@ void main() {
 `
 
 export const DERIVA_MODES = [
-  { id: 0, key: "sort",     label: "ASDF Pixel Sort", short: "Pixel Sort", desc: "Ordenação real GPU Odd-Even por luminância (Kim Asendorf)." },
+  { id: 0, key: "sort",     label: "ASDF Pixel Sort", short: "Pixel Sort", desc: "Ordenação GPU Odd-Even por luminância (Kim Asendorf)." },
   { id: 1, key: "melt",     label: "Derretimento",    short: "Melt",       desc: "Pixels claros e escuros escorrem em velocidades opostas." },
   { id: 2, key: "monogrid", label: "Monogrid Faixas", short: "Monogrid",   desc: "Faixas horizontais/verticais deslizam carregando a matéria." },
   { id: 3, key: "chaos",    label: "CHAOS Órbita",    short: "CHAOS",      desc: "Modulação harmônica + scroll + zoom + rotação contínua." },
@@ -36,76 +37,136 @@ export const DERIVA_MODES = [
 ]
 
 export const DERIVA_MASKS = [
-  { id: 1, key: "portal",  label: "◎ Portal",     desc: "Polígono/círculo pixelado clássico (DNA CHAOS)." },
-  { id: 2, key: "portals", label: "✦ 5 Portais",  desc: "5 janelas orbitando ao redor da âncora com desvio cromático." },
-  { id: 6, key: "ring",    label: "◯ Anel / Halo",desc: "Borda oca — pixels escorrem para dentro e para fora!" },
-  { id: 7, key: "cross",   label: "✚ Cruz / Mira",desc: "Duas faixas perpendiculares rotacionáveis (estética suíça)." },
-  { id: 3, key: "slit",    label: "║ Fenda Slit", desc: "Fenda varredora que imprime fitas ao cruzar o canvas." },
-  { id: 8, key: "blinds",  label: "▤ Persiana",   desc: "Múltiplas fendas paralelas que semeiam colunas inteiras." },
-  { id: 9, key: "star",    label: "★ Estrela",    desc: "Estrela/flor geométrica de N pontas com borda pixelada." },
-  { id: 4, key: "islands", label: "❖ Ilhas Ruído",desc: "Ilhas celulares pixeladas brotando em manchas." },
-  { id: 0, key: "full",    label: "◻ Tela Cheia", desc: "Semeia toda a imagem e desloca o quadro inteiro." },
-  { id: 5, key: "manual",  label: "✎ Só Pincel",  desc: "Sem auto-carimbo — pinte com o mouse ou evolua os pixels." },
+  { id: 10, key: "square",   label: "Quadrado",    desc: "Moldura/bloco quadrado com 4 bordas ortogonais precisas." },
+  { id: 11, key: "triangle", label: "Triângulo",   desc: "Triângulo equilátero com 3 arestas de corte nítidas." },
+  { id: 12, key: "circle",   label: "Redondo",     desc: "Disco/anel circular puro com normal radial 360°." },
+  { id: 13, key: "cube",     label: "Cubo 3D",     desc: "Cubo isométrico 3D com 3 faces e arestas Y-rib independentes." },
+  { id: 1,  key: "portal",   label: "Portal",      desc: "Polígono parametrizável de N lados (DNA CHAOS)." },
+  { id: 2,  key: "portals",  label: "5 Portais",   desc: "5 janelas orbitando ao redor da âncora." },
+  { id: 6,  key: "ring",     label: "Anel / Halo", desc: "Borda oca — pixels escorrem para dentro e para fora." },
+  { id: 7,  key: "cross",    label: "Cruz / Mira", desc: "Duas faixas perpendiculares rotacionáveis." },
+  { id: 3,  key: "slit",     label: "Fenda Slit",  desc: "Fenda varredora que imprime fitas ao cruzar o canvas." },
+  { id: 8,  key: "blinds",   label: "Persiana",    desc: "Múltiplas fendas paralelas que semeiam colunas inteiras." },
+  { id: 9,  key: "star",     label: "Estrela",     desc: "Estrela geométrica de N pontas com bordas radiais." },
+  { id: 4,  key: "islands",  label: "Ilhas Ruído", desc: "Ilhas celulares pixeladas brotando em manchas." },
+  { id: 0,  key: "full",     label: "Tela Cheia",  desc: "Semeia toda a imagem e desloca o quadro inteiro." },
+  { id: 5,  key: "manual",   label: "Só Pincel",   desc: "Sem auto-carimbo — pinte com o mouse ou evolua os pixels." },
+]
+
+export const DERIVA_BORDER_MODES = [
+  { id: 0, key: "solid",     label: "Cheio",      desc: "Interior preenchido + borda limpa." },
+  { id: 1, key: "outline",   label: "Contorno",   desc: "Apenas a borda carimba pixels — interior vazado." },
+  { id: 2, key: "double",    label: "Dupla Borda",desc: "Dois contornos concêntricos geram onda dupla." },
+  { id: 3, key: "dashed",    label: "Tracejado",  desc: "Segmentos animados girando pelo perímetro." },
+  { id: 4, key: "serrated",  label: "Serrilhado", desc: "Borda denteada que rasga pixels em faixas." },
+  { id: 5, key: "feathered", label: "Suave",      desc: "Gradiente contínuo a partir da borda." },
+]
+
+export const DERIVA_EDGE_DRIFTS = [
+  { id: 0, key: "uniform",   label: "Uniforme",     desc: "Todas as bordas derivam no ângulo global." },
+  { id: 1, key: "radial",    label: "Radial (Fora)",desc: "Cada borda empurra pixels para fora do centro." },
+  { id: 2, key: "implode",   label: "Implosão",     desc: "Bordas sugam pixels em direção ao centro." },
+  { id: 3, key: "tangent",   label: "Tangencial",   desc: "Bordas cisalham em vórtice ao redor da forma." },
+  { id: 4, key: "cube3",     label: "Cubo 3-Eixos", desc: "3 faces/bordas em 90°, 210° e 330° simultâneos." },
+  { id: 5, key: "split4",    label: "Split 4-Bordas",desc: "Norte ↑, Sul ↓, Leste → e Oeste ← independentes." },
+  { id: 6, key: "ortho",     label: "Borda ⊥ Miolo",desc: "Borda deriva a +90° do restante do canvas." },
 ]
 
 export const DERIVA_MASK_PATHS = [
-  { id: 0, key: "orbit",   label: "∞ Órbita",     desc: "Trajetória Lissajous suave ao redor de X/Y." },
-  { id: 1, key: "fixed",   label: "⊕ Fixo (X/Y)", desc: "Ancorado exatamente na posição X/Y (ideal p/ mover com mouse)." },
-  { id: 2, key: "sweep-h", label: "↔ Varre H",    desc: "Varredura horizontal contínua pela tela." },
-  { id: 3, key: "sweep-v", label: "↕ Varre V",    desc: "Varredura vertical contínua pela tela." },
-  { id: 4, key: "spiral",  label: "◎ Espiral",    desc: "Abre e fecha em espiral ao redor da âncora." },
-  { id: 5, key: "drift",   label: "〰 Errático",  desc: "Deriva orgânica pseudo-aleatória contínua." },
+  { id: 0, key: "orbit",   label: "Órbita",     desc: "Trajetória Lissajous suave ao redor de X/Y." },
+  { id: 1, key: "fixed",   label: "Fixo X/Y",   desc: "Ancorado na posição X/Y (ideal p/ mover com mouse)." },
+  { id: 2, key: "sweep-h", label: "Varre H",    desc: "Varredura horizontal contínua." },
+  { id: 3, key: "sweep-v", label: "Varre V",    desc: "Varredura vertical contínua." },
+  { id: 4, key: "spiral",  label: "Espiral",    desc: "Abre e fecha em espiral ao redor da âncora." },
+  { id: 5, key: "drift",   label: "Errático",   desc: "Deriva orgânica contínua." },
 ]
 
 export const DERIVA_SEEDS = [
-  { id: "below",     label: "⬇ Camadas Abaixo", desc: "Captura ao vivo o resultado das camadas abaixo no Layer Tree." },
-  { id: "chaos",     label: "⚡ CHAOS Osc",      desc: "Osciladores cromáticos vivos de alto contraste." },
-  { id: "editorial", label: "◈ Editorial",      desc: "Horizonte gráfico com colunas e disco luminoso." },
-  { id: "brutalist", label: "▦ Brutalista",     desc: "Grade geométrica modular de alto contraste." },
-  { id: "typo",      label: "T Tipografia",     desc: "Cartaz tipográfico DERIVA para derreter letras." },
-  { id: "rings",     label: "◎ Anéis",          desc: "Círculos concêntricos ouro/carmim." },
-  { id: "camera",    label: "📷 Câmera",        desc: "Feed ao vivo da câmera conectada no Maquinário." },
+  { id: "below",     label: "Abaixo",    desc: "Captura ao vivo das camadas abaixo no Layer Tree." },
+  { id: "chaos",     label: "CHAOS",     desc: "Osciladores cromáticos vivos de alto contraste." },
+  { id: "editorial", label: "Editorial", desc: "Horizonte gráfico com colunas e disco luminoso." },
+  { id: "brutalist", label: "Brutal",    desc: "Grade geométrica modular de alto contraste." },
+  { id: "typo",      label: "Tipo",      desc: "Cartaz tipográfico DERIVA para derreter letras." },
+  { id: "rings",     label: "Anéis",     desc: "Círculos concêntricos ouro/carmim." },
+  { id: "camera",    label: "Câmera",    desc: "Feed ao vivo da câmera conectada." },
+]
+
+export const DERIVA_SLOT_KINDS = [
+  "below", "chaos", "editorial", "brutalist", "typo", "rings", "camera", "video", "gif", "image", "text",
 ]
 
 export const DERIVA_WRAP_MODES = [
-  { id: 0, label: "∞ Wrap" },
-  { id: 1, label: "⇄ Espelho" },
-  { id: 2, label: "⇥ Preto" },
+  { id: 0, label: "Wrap" },
+  { id: 1, label: "Espelho" },
+  { id: 2, label: "Preto" },
 ]
 
 export const DERIVA_MOUSE_MODES = [
-  { id: 0, key: "push",   label: "↗ Empurrar",     desc: "Botão esquerdo empurra pixels · Botão direito/Alt move a máscara." },
-  { id: 1, key: "stamp",  label: "✎ Carimbar",     desc: "Botão esquerdo pinta matéria nova · Botão direito/Alt move a máscara." },
-  { id: 2, key: "return", label: "🧲 Retorno",     desc: "Botão esquerdo puxa pixels de volta à origem · Botão direito/Alt move máscara." },
-  { id: 3, key: "erase",  label: "✕ Apagar",       desc: "Botão esquerdo escava vazio · Botão direito/Alt move a máscara." },
-  { id: 4, key: "mask",   label: "⊕ Mover Máscara",desc: "Arraste com botão esquerdo p/ posicionar a máscara · Scroll muda abertura!" },
+  { id: 0, key: "push",   label: "Empurrar",      desc: "Botão esquerdo empurra pixels · Dir./Alt move máscara." },
+  { id: 1, key: "stamp",  label: "Carimbar",      desc: "Botão esquerdo pinta matéria da fonte ativa." },
+  { id: 2, key: "return", label: "Retorno",       desc: "Botão esquerdo puxa pixels de volta à origem." },
+  { id: 3, key: "erase",  label: "Apagar",        desc: "Botão esquerdo escava vazio." },
+  { id: 4, key: "mask",   label: "Mover Máscara", desc: "Arraste para posicionar a máscara · Scroll muda abertura." },
 ]
 
 export const DERIVA_TINT_MODES = [
   { id: 0, key: "orig",    label: "Original",  desc: "Mantém as cores originais da fonte." },
   { id: 1, key: "tint",    label: "Tingir",    desc: "Coloriza toda a derivação com a cor RGB escolhida." },
-  { id: 2, key: "duotone", label: "Duotone",   desc: "Mapeia sombras (cor fundo) e luzes (cor principal)." },
-  { id: 3, key: "trail",   label: "Só Rastro", desc: "Pixels nascem originais e viram sua cor RGB conforme derivam!" },
+  { id: 2, key: "duotone", label: "Duotone",   desc: "Mapeia sombras (fundo) e luzes (cor RGB)." },
+  { id: 3, key: "trail",   label: "Só Rastro", desc: "Pixels nascem originais e viram sua cor RGB conforme derivam." },
 ]
 
 export const DERIVA_PRESETS = [
   {
     id: "chaos-portal",
-    label: "Portal CHAOS + Sort",
-    config: { seed: "chaos", maskType: 1, maskPath: 0, mode: 0, wrapMode: 0, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
+    label: "Portal · Sort",
+    config: { seed: "chaos", maskType: 1, maskBorderMode: 0, edgeDrift: 0, maskPath: 0, mode: 0, wrapMode: 0, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
     params: {
-      speed: 1.0, maskSize: 0.22, maskSides: 32, maskPix: 0.58, maskMove: 0.45, maskX: 0, maskY: 0, maskRot: 0, inject: 0.92,
+      speed: 1.0, maskSize: 0.22, borderWidth: 0.035, edgeForce: 0.85, maskSides: 32, maskPix: 0.58, maskMove: 0.45, maskX: 0, maskY: 0, maskRot: 0, inject: 0.92,
       strength: 0.80, steps: 9, angleDeg: 90, threshMin: 0.08, threshMax: 0.96, scaleDiv: 16,
       scrollX: 0.002, scrollY: -0.0025, zoom: 1.005, rotate: 0.003, returnAmt: 0, decay: 0,
       mouseRadius: 0.18, tintAmt: 0.0,
     },
   },
   {
-    id: "below-portal",
-    label: "Abaixo → Portal Sort",
-    config: { seed: "below", maskType: 1, maskPath: 0, mode: 0, wrapMode: 0, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
+    id: "cube-3axis",
+    label: "Cubo 3D · 3 Eixos",
+    config: { seed: "chaos", maskType: 13, maskBorderMode: 1, edgeDrift: 4, maskPath: 0, mode: 0, wrapMode: 0, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
     params: {
-      speed: 1.0, maskSize: 0.26, maskSides: 32, maskPix: 0.52, maskMove: 0.40, maskX: 0, maskY: 0, maskRot: 0, inject: 0.95,
+      speed: 1.15, maskSize: 0.30, borderWidth: 0.028, edgeForce: 1.0, maskSides: 6, maskPix: 0.22, maskMove: 0.35, maskX: 0, maskY: 0, maskRot: 0, inject: 0.96,
+      strength: 0.88, steps: 10, angleDeg: 90, threshMin: 0.06, threshMax: 0.97, scaleDiv: 16,
+      scrollX: 0, scrollY: 0, zoom: 1.003, rotate: 0.001, returnAmt: 0, decay: 0,
+      mouseRadius: 0.18, tintAmt: 0.0,
+    },
+  },
+  {
+    id: "square-split4",
+    label: "Quadrado · 4 Bordas",
+    config: { seed: "brutalist", maskType: 10, maskBorderMode: 2, edgeDrift: 5, maskPath: 1, mode: 1, wrapMode: 0, showMask: false, frozen: false, mouseMode: 4, tintMode: 0 },
+    params: {
+      speed: 1.1, maskSize: 0.28, borderWidth: 0.024, edgeForce: 1.0, maskSides: 4, maskPix: 0.18, maskMove: 0.3, maskX: 0, maskY: 0, maskRot: 0, inject: 0.95,
+      strength: 0.84, steps: 7, angleDeg: 0, threshMin: 0.05, threshMax: 0.97, scaleDiv: 18,
+      scrollX: 0, scrollY: 0, zoom: 1.002, rotate: 0, returnAmt: 0, decay: 0,
+      mouseRadius: 0.18, tintAmt: 0.0,
+    },
+  },
+  {
+    id: "triangle-radial",
+    label: "Triângulo · Radial",
+    config: { seed: "editorial", maskType: 11, maskBorderMode: 3, edgeDrift: 1, maskPath: 4, mode: 3, wrapMode: 1, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
+    params: {
+      speed: 1.15, maskSize: 0.30, borderWidth: 0.032, edgeForce: 0.92, maskSides: 3, maskPix: 0.25, maskMove: 0.48, maskX: 0, maskY: 0, maskRot: 15, inject: 0.94,
+      strength: 0.78, steps: 6, angleDeg: 90, threshMin: 0.06, threshMax: 0.96, scaleDiv: 16,
+      scrollX: 0, scrollY: 0, zoom: 1.005, rotate: 0.002, returnAmt: 0, decay: 0,
+      mouseRadius: 0.18, tintAmt: 0.0,
+    },
+  },
+  {
+    id: "below-portal",
+    label: "Abaixo · Sort",
+    config: { seed: "below", maskType: 1, maskBorderMode: 0, edgeDrift: 0, maskPath: 0, mode: 0, wrapMode: 0, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
+    params: {
+      speed: 1.0, maskSize: 0.26, borderWidth: 0.035, edgeForce: 0.85, maskSides: 32, maskPix: 0.52, maskMove: 0.40, maskX: 0, maskY: 0, maskRot: 0, inject: 0.95,
       strength: 0.82, steps: 8, angleDeg: 90, threshMin: 0.06, threshMax: 0.96, scaleDiv: 16,
       scrollX: 0.0015, scrollY: -0.002, zoom: 1.004, rotate: 0.002, returnAmt: 0, decay: 0,
       mouseRadius: 0.18, tintAmt: 0.0,
@@ -113,10 +174,10 @@ export const DERIVA_PRESETS = [
   },
   {
     id: "chaos-5layers",
-    label: "5 Portais + Espiral",
-    config: { seed: "chaos", maskType: 2, maskPath: 0, mode: 3, wrapMode: 0, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
+    label: "5 Portais · Espiral",
+    config: { seed: "chaos", maskType: 2, maskBorderMode: 0, edgeDrift: 3, maskPath: 0, mode: 3, wrapMode: 0, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
     params: {
-      speed: 1.15, maskSize: 0.24, maskSides: 32, maskPix: 0.65, maskMove: 0.72, maskX: 0, maskY: 0, maskRot: 0, inject: 0.95,
+      speed: 1.15, maskSize: 0.24, borderWidth: 0.03, edgeForce: 0.65, maskSides: 32, maskPix: 0.65, maskMove: 0.72, maskX: 0, maskY: 0, maskRot: 0, inject: 0.95,
       strength: 0.55, steps: 4, angleDeg: 45, threshMin: 0.08, threshMax: 0.96, scaleDiv: 16,
       scrollX: 0.0015, scrollY: 0.0015, zoom: 1.006, rotate: 0.005, returnAmt: 0, decay: 0,
       mouseRadius: 0.18, tintAmt: 0.0,
@@ -124,54 +185,21 @@ export const DERIVA_PRESETS = [
   },
   {
     id: "halo-melt",
-    label: "Anel Halo + Melt",
-    config: { seed: "editorial", maskType: 6, maskPath: 4, mode: 1, wrapMode: 0, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
+    label: "Anel · Melt",
+    config: { seed: "editorial", maskType: 12, maskBorderMode: 1, edgeDrift: 1, maskPath: 4, mode: 1, wrapMode: 0, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
     params: {
-      speed: 1.2, maskSize: 0.28, maskSides: 32, maskPix: 0.35, maskMove: 0.50, maskX: 0, maskY: 0, maskRot: 0, inject: 0.94,
+      speed: 1.2, maskSize: 0.28, borderWidth: 0.036, edgeForce: 0.9, maskSides: 32, maskPix: 0.30, maskMove: 0.50, maskX: 0, maskY: 0, maskRot: 0, inject: 0.94,
       strength: 0.82, steps: 6, angleDeg: 90, threshMin: 0.06, threshMax: 0.96, scaleDiv: 14,
       scrollX: 0, scrollY: -0.0015, zoom: 1.004, rotate: 0.002, returnAmt: 0, decay: 0,
       mouseRadius: 0.18, tintAmt: 0.0,
     },
   },
   {
-    id: "cross-monogrid",
-    label: "Cruz + Monogrid",
-    config: { seed: "brutalist", maskType: 7, maskPath: 1, mode: 2, wrapMode: 0, showMask: false, frozen: false, mouseMode: 4, tintMode: 0 },
-    params: {
-      speed: 1.1, maskSize: 0.24, maskSides: 4, maskPix: 0.28, maskMove: 0.25, maskX: 0, maskY: 0, maskRot: 18, inject: 0.96,
-      strength: 0.76, steps: 5, angleDeg: 0, threshMin: 0.08, threshMax: 0.96, scaleDiv: 18,
-      scrollX: 0.002, scrollY: 0, zoom: 1.0, rotate: 0, returnAmt: 0, decay: 0,
-      mouseRadius: 0.18, tintAmt: 0.0,
-    },
-  },
-  {
-    id: "blinds-sort",
-    label: "Persiana + Sort",
-    config: { seed: "typo", maskType: 8, maskPath: 2, mode: 0, wrapMode: 0, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
-    params: {
-      speed: 1.3, maskSize: 0.26, maskSides: 12, maskPix: 0.22, maskMove: 0.60, maskX: 0, maskY: 0, maskRot: 0, inject: 0.92,
-      strength: 0.85, steps: 10, angleDeg: 90, threshMin: 0.08, threshMax: 0.96, scaleDiv: 16,
-      scrollX: 0.001, scrollY: -0.002, zoom: 1.0, rotate: 0, returnAmt: 0, decay: 0,
-      mouseRadius: 0.18, tintAmt: 0.0,
-    },
-  },
-  {
-    id: "star-curl",
-    label: "Estrela + Curl",
-    config: { seed: "editorial", maskType: 9, maskPath: 0, mode: 5, wrapMode: 1, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
-    params: {
-      speed: 1.05, maskSize: 0.30, maskSides: 6, maskPix: 0.42, maskMove: 0.55, maskX: 0, maskY: 0, maskRot: 0, inject: 0.92,
-      strength: 0.82, steps: 5, angleDeg: 30, threshMin: 0.08, threshMax: 0.96, scaleDiv: 14,
-      scrollX: 0, scrollY: 0, zoom: 1.004, rotate: 0.003, returnAmt: 0, decay: 0.004,
-      mouseRadius: 0.18, tintAmt: 0.0,
-    },
-  },
-  {
     id: "asendorf-full",
-    label: "Asendorf Tela Cheia",
-    config: { seed: "typo", maskType: 0, maskPath: 1, mode: 0, wrapMode: 0, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
+    label: "Asendorf Cheio",
+    config: { seed: "typo", maskType: 0, maskBorderMode: 0, edgeDrift: 0, maskPath: 1, mode: 0, wrapMode: 0, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
     params: {
-      speed: 1.4, maskSize: 0.22, maskSides: 32, maskPix: 0.20, maskMove: 0.20, maskX: 0, maskY: 0, maskRot: 0, inject: 0.06,
+      speed: 1.4, maskSize: 0.22, borderWidth: 0.03, edgeForce: 0.0, maskSides: 32, maskPix: 0.20, maskMove: 0.20, maskX: 0, maskY: 0, maskRot: 0, inject: 0.06,
       strength: 0.88, steps: 12, angleDeg: 90, threshMin: 0.14, threshMax: 0.92, scaleDiv: 16,
       scrollX: 0, scrollY: 0, zoom: 1.0, rotate: 0, returnAmt: 0, decay: 0,
       mouseRadius: 0.18, tintAmt: 0.0,
@@ -179,10 +207,52 @@ export const DERIVA_PRESETS = [
   },
 ]
 
+let _slotSeq = 0
+export function makeDerivaSlotId(prefix = "slot") {
+  _slotSeq = (_slotSeq + 1) % 1_000_000
+  return `${prefix}-${Date.now().toString(36)}-${_slotSeq.toString(36)}-${Math.random().toString(36).slice(2, 5)}`
+}
+
+export function normalizeDerivaSlot(raw = {}, idx = 0) {
+  const s = raw && typeof raw === "object" ? raw : {}
+  const kind = DERIVA_SLOT_KINDS.includes(s.kind) ? s.kind : "chaos"
+  const seedInfo = DERIVA_SEEDS.find(x => x.id === kind)
+  const fallbackName = seedInfo
+    ? seedInfo.label
+    : kind === "text"
+      ? (String(s.text || "DERIVA").slice(0, 18) || "Texto")
+      : (s.src ? decodeURIComponent(String(s.src).split("/").pop().split("?")[0]).slice(0, 24) : `${kind.toUpperCase()} ${idx + 1}`)
+  return {
+    id: typeof s.id === "string" && s.id.trim() ? s.id.trim() : makeDerivaSlotId(kind),
+    kind,
+    name: String(s.name || fallbackName).trim() || fallbackName,
+    src: typeof s.src === "string" ? s.src.trim() : "",
+    text: typeof s.text === "string" ? s.text : (kind === "text" ? "DERIVA" : ""),
+    textColor: normalizeHex(s.textColor, "#ede7dc"),
+    bgColor: normalizeHex(s.bgColor, "#0e0d0c"),
+    font: typeof s.font === "string" && s.font ? s.font : "IBM Plex Mono, monospace",
+  }
+}
+
+export function makeDefaultSourceSlots(initialSeed = "chaos") {
+  const slots = [
+    normalizeDerivaSlot({ id: "slot-below", kind: "below", name: "Camadas Abaixo" }, 0),
+    normalizeDerivaSlot({ id: "slot-chaos", kind: "chaos", name: "CHAOS" }, 1),
+    normalizeDerivaSlot({ id: "slot-typo",  kind: "text",  name: "Texto · DERIVA", text: "DERIVA", textColor: "#ede7dc", bgColor: "#0e0d0c" }, 2),
+  ]
+  if (initialSeed && initialSeed !== "below" && initialSeed !== "chaos" && DERIVA_SLOT_KINDS.includes(initialSeed)) {
+    const info = DERIVA_SEEDS.find(x => x.id === initialSeed)
+    slots.push(normalizeDerivaSlot({ id: `slot-${initialSeed}`, kind: initialSeed, name: info ? info.label : initialSeed.toUpperCase() }, 3))
+  }
+  return slots
+}
+
 export const DEFAULT_DERIVA_CONFIG = {
   preset: "chaos-portal",
   seed: "chaos",
-  maskType: 1,
+  maskType: 1,           // 0..13 (10=Quadrado, 11=Triângulo, 12=Redondo, 13=Cubo 3D)
+  maskBorderMode: 0,     // 0=Cheio, 1=Contorno, 2=Dupla Borda, 3=Tracejado, 4=Serrilhado, 5=Suave
+  edgeDrift: 0,          // 0=Uniforme, 1=Radial, 2=Implosão, 3=Tangencial, 4=Cubo 3-Eixos, 5=Split 4-Bordas, 6=Borda ⊥ Miolo
   maskPath: 0,           // 0=Órbita, 1=Fixo X/Y, 2=Varre H, 3=Varre V, 4=Espiral, 5=Errático
   mode: 0,
   wrapMode: 0,
@@ -192,6 +262,8 @@ export const DEFAULT_DERIVA_CONFIG = {
   tintMode: 0,           // 0=Original, 1=Tingir RGB, 2=Duotone, 3=Só Rastro
   tintColor: "#dfb06a",
   tintBg: "#12100e",
+  activeSlotId: "slot-chaos",
+  sourceSlots: makeDefaultSourceSlots("chaos"),
 }
 
 export const DERIVA_PARAM_DEFS = [
@@ -203,6 +275,8 @@ export const DERIVA_PARAM_DEFS = [
   { name: "threshMax",   group: "drift",  label: "Limiar Máximo",        min: 0.1,    max: 1.0,   step: 0.01,   value: 0.96   },
   { name: "scaleDiv",    group: "drift",  label: "Escala / Faixas",      min: 2,      max: 48,    step: 1,      value: 16     },
   { name: "maskSize",    group: "mask",   label: "Máscara · Abertura",   min: 0.02,   max: 0.85,  step: 0.01,   value: 0.22   },
+  { name: "borderWidth", group: "mask",   label: "Borda · Espessura",    min: 0.006,  max: 0.16,  step: 0.002,  value: 0.035  },
+  { name: "edgeForce",   group: "mask",   label: "Borda · Força Dir.",   min: 0.0,    max: 1.0,   step: 0.02,   value: 0.85   },
   { name: "maskX",       group: "mask",   label: "Máscara · Pos X",      min: -0.5,   max: 0.5,   step: 0.01,   value: 0.0    },
   { name: "maskY",       group: "mask",   label: "Máscara · Pos Y",      min: -0.5,   max: 0.5,   step: 0.01,   value: 0.0    },
   { name: "maskRot",     group: "mask",   label: "Máscara · Rotação (°)",min: -180,   max: 180,   step: 1,      value: 0      },
@@ -220,7 +294,7 @@ export const DERIVA_PARAM_DEFS = [
   { name: "tintAmt",     group: "color",  label: "Cor · Intensidade",    min: 0.0,    max: 1.0,   step: 0.02,   value: 0.0    },
 ]
 
-// Shared GLSL mask library used by BOTH Step pass and Display Contour HUD!
+// Shared GLSL SDF + Border Profile + Multi-Edge Directional Field Library
 const MASK_GLSL_COMMON = /* glsl */ `
 const float PI = 3.14159265359;
 const float TAU = 6.28318530718;
@@ -261,7 +335,6 @@ vec2 evalMaskAnchor() {
     float r = (0.06 + 0.26 * (0.5 + 0.5 * sin(uTime * 0.45))) * uMaskMove;
     return base + vec2(cos(uTime * 1.15), sin(uTime * 1.15)) * r;
   }
-  // 5: Erratic smooth drift
   vec2 j = vec2(
     noise(vec2(uTime * 0.38, 1.7)) - 0.5,
     noise(vec2(3.1, uTime * 0.38)) - 0.5
@@ -284,13 +357,69 @@ float polyDist(vec2 p, float sides) {
   return cos(floor(0.5 + a / r) * r - a) * length(p);
 }
 
+float sdBox(vec2 p, vec2 b) {
+  vec2 d = abs(p) - b;
+  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+}
+
+float sdEquilateralTriangle(vec2 p, float r) {
+  const float k = 1.7320508;
+  p.x = abs(p.x) - r;
+  p.y = p.y + r / k;
+  if (p.x + k * p.y > 0.0) p = vec2(p.x - k * p.y, -k * p.x - p.y) * 0.5;
+  p.x -= clamp(p.x, -2.0 * r, 0.0);
+  return -length(p) * sign(p.y);
+}
+
+float sdHexagon(vec2 p, float r) {
+  const vec3 k = vec3(-0.8660254, 0.5, 0.57735027);
+  p = abs(p);
+  p -= 2.0 * min(dot(k.xy, p), 0.0) * k.xy;
+  p -= vec2(clamp(p.x, -k.z * r, k.z * r), r);
+  return length(p) * sign(p.y);
+}
+
+float sdSegment(vec2 p, vec2 a, vec2 b) {
+  vec2 pa = p - a, ba = b - a;
+  float h = clamp(dot(pa, ba) / max(0.00001, dot(ba, ba)), 0.0, 1.0);
+  return length(pa - ba * h);
+}
+
+// Universal Border Profile (applied to ANY shape SDF: sdf < 0 inside, sdf == 0 border)
+float applyBorderProfile(float sdf, vec2 p) {
+  float bw = max(0.005, uBorderWidth);
+  if (uBorderMode == 0) {
+    return 1.0 - smoothstep(-0.007, 0.007, sdf);
+  }
+  if (uBorderMode == 1) {
+    return 1.0 - smoothstep(bw - 0.005, bw + 0.005, abs(sdf));
+  }
+  if (uBorderMode == 2) {
+    float b1 = 1.0 - smoothstep(bw * 0.55 - 0.004, bw * 0.55 + 0.004, abs(sdf));
+    float b2 = 1.0 - smoothstep(bw * 0.45 - 0.004, bw * 0.45 + 0.004, abs(sdf + bw * 2.15));
+    return max(b1, b2);
+  }
+  if (uBorderMode == 3) {
+    float ring = 1.0 - smoothstep(bw - 0.005, bw + 0.005, abs(sdf));
+    float dash = smoothstep(-0.06, 0.06, sin(atan(p.y, p.x) * 12.0 + uTime * 3.0));
+    return ring * dash;
+  }
+  if (uBorderMode == 4) {
+    float saw = abs(fract(atan(p.y, p.x) * 2.54648 + uTime * 0.25) - 0.5) * 2.0 - 0.5;
+    float jSdf = sdf + saw * bw * 1.45;
+    return 1.0 - smoothstep(bw * 0.8 - 0.005, bw * 0.8 + 0.005, abs(jSdf));
+  }
+  // 5: Soft feathered edge
+  return 1.0 - smoothstep(-bw * 2.1, bw * 1.6, sdf);
+}
+
 float hydraShapeMask(vec2 uv, vec2 center, float radius, float sides, float pixAmt, float rotRad, float seedOff) {
   float asp = uRes.x / max(1.0, uRes.y);
   vec2 p = (uv - center) * vec2(asp, 1.0);
   p = rot2(p, rotRad);
   p = applyChaosPix(p, uv, pixAmt, seedOff);
-  float d = polyDist(p, sides);
-  return 1.0 - smoothstep(radius - 0.008, radius + 0.008, d);
+  float sdf = polyDist(p, sides) - radius;
+  return applyBorderProfile(sdf, p);
 }
 
 vec2 evalPopulationMask(vec2 uv) {
@@ -302,12 +431,10 @@ vec2 evalPopulationMask(vec2 uv) {
     return vec2(uInject * 0.12, 0.0);
   }
   if (uMaskType == 1) {
-    // 1 · Portal CHAOS
     float rad = max(0.015, uMaskSize * (0.76 + 0.28 * sin(uTime * 1.4)) * pulse);
     return vec2(hydraShapeMask(uv, ctr, rad, uMaskSides, uMaskPix, uMaskRot, 0.0), 0.0);
   }
   if (uMaskType == 2) {
-    // 2 · 5 Portais orbitando ao redor da âncora
     float bestM = 0.0;
     float bestHue = 0.0;
     for (int i = 0; i < 5; i++) {
@@ -326,7 +453,6 @@ vec2 evalPopulationMask(vec2 uv) {
     return vec2(bestM, bestHue);
   }
   if (uMaskType == 3) {
-    // 3 · Fenda Slit-Scan
     float ang = uAngle + uMaskRot + PI * 0.5;
     vec2 dir = vec2(cos(ang), sin(ang));
     float proj = dot(uv - ctr, dir);
@@ -334,63 +460,149 @@ vec2 evalPopulationMask(vec2 uv) {
       ? (noise(floor(uv * mix(80.0, 16.0, uMaskPix)) * 0.25 + uTime) - 0.5) * uMaskPix * 0.18
       : 0.0;
     float halfW = max(0.006, uMaskSize * 0.18 * pulse);
-    float m = 1.0 - smoothstep(halfW - 0.004, halfW + 0.004, abs(proj + jitter));
-    return vec2(m, 0.0);
+    float sdf = abs(proj + jitter) - halfW;
+    return vec2(applyBorderProfile(sdf, (uv - ctr) * vec2(asp, 1.0)), 0.0);
   }
   if (uMaskType == 4) {
-    // 4 · Ilhas Celulares Pixeladas
     float cells = mix(56.0, 10.0, uMaskPix);
     vec2 shifted = uv - (ctr - 0.5);
     vec2 q = floor(shifted * cells) / cells;
     float n = noise(q * (5.0 + uMaskSides * 0.25) + vec2(uTime * (0.25 + uMaskMove * 0.8), -uTime * 0.2));
     float cut = clamp(1.0 - uMaskSize * 1.05 * pulse, 0.12, 0.96);
-    return vec2(smoothstep(cut, cut + 0.03, n), 0.0);
+    float sdf = cut - n;
+    return vec2(applyBorderProfile(sdf, shifted), 0.0);
   }
   if (uMaskType == 6) {
-    // 6 · Anel / Halo Oco (pixels nascem na borda e escorrem pra dentro e pra fora!)
     vec2 p = rot2((uv - ctr) * vec2(asp, 1.0), uMaskRot);
     p = applyChaosPix(p, uv, uMaskPix, 2.3);
     float rad = max(0.04, uMaskSize * (0.82 + 0.20 * sin(uTime * 1.25)) * pulse);
     float d = polyDist(p, uMaskSides);
-    float thick = max(0.014, rad * 0.24);
+    float thick = max(0.010, max(uBorderWidth, rad * 0.20));
     float m = 1.0 - smoothstep(thick - 0.006, thick + 0.006, abs(d - rad));
     return vec2(m, 0.0);
   }
   if (uMaskType == 7) {
-    // 7 · Cruz / Mira Suíça (duas faixas perpendiculares rotacionáveis!)
     vec2 p = rot2((uv - ctr) * vec2(asp, 1.0), uMaskRot + uTime * 0.18 * uMaskMove);
     p = applyChaosPix(p, uv, uMaskPix, 4.1);
     float barW = max(0.012, uMaskSize * 0.22 * pulse);
     float armLen = max(0.14, uMaskSize * 1.95 * pulse);
-    float crossD = min(abs(p.x), abs(p.y));
-    float boxD = max(abs(p.x), abs(p.y));
-    float m = (1.0 - smoothstep(barW - 0.006, barW + 0.006, crossD)) *
-              (1.0 - smoothstep(armLen - 0.01, armLen + 0.01, boxD));
-    return vec2(m, 0.0);
+    float dH = sdBox(p, vec2(armLen, barW));
+    float dV = sdBox(p, vec2(barW, armLen));
+    float sdf = min(dH, dV);
+    return vec2(applyBorderProfile(sdf, p), 0.0);
   }
   if (uMaskType == 8) {
-    // 8 · Persiana / Grade de Fendas Paralelas
     vec2 p = rot2((uv - ctr) * vec2(asp, 1.0), uMaskRot);
     p = applyChaosPix(p, uv, uMaskPix * 0.6, 6.2);
     float bands = max(2.0, floor(uMaskSides * 0.45));
     float phase = p.x * bands + uTime * 0.35 * uMaskMove;
     float stripe = abs(fract(phase) - 0.5);
     float duty = clamp(uMaskSize * 0.52 * pulse, 0.04, 0.44);
-    float m = 1.0 - smoothstep(duty - 0.015, duty + 0.015, stripe);
-    return vec2(m, 0.0);
+    float sdf = (stripe - duty) / bands;
+    return vec2(applyBorderProfile(sdf, p), 0.0);
   }
   if (uMaskType == 9) {
-    // 9 · Estrela / Raio Geométrico de N Pontas
     vec2 p = rot2((uv - ctr) * vec2(asp, 1.0), uMaskRot + uTime * 0.22 * uMaskMove);
     p = applyChaosPix(p, uv, uMaskPix, 8.7);
     float a = atan(p.y, p.x);
     float pts = max(3.0, min(16.0, floor(uMaskSides)));
     float rad = max(0.03, uMaskSize * (0.85 + 0.18 * sin(uTime * 1.3)) * pulse);
     float starR = rad * (0.50 + 0.50 * cos(a * pts));
-    float m = 1.0 - smoothstep(starR - 0.009, starR + 0.009, length(p));
-    return vec2(m, 0.0);
+    float sdf = length(p) - starR;
+    return vec2(applyBorderProfile(sdf, p), 0.0);
+  }
+  if (uMaskType == 10) {
+    // 10 · Quadrado Ortogonal
+    vec2 p = rot2((uv - ctr) * vec2(asp, 1.0), uMaskRot);
+    p = applyChaosPix(p, uv, uMaskPix, 1.5);
+    float rad = max(0.02, uMaskSize * (0.82 + 0.16 * sin(uTime * 1.1)) * pulse);
+    float sdf = sdBox(p, vec2(rad));
+    return vec2(applyBorderProfile(sdf, p), 0.0);
+  }
+  if (uMaskType == 11) {
+    // 11 · Triângulo Equilátero
+    vec2 p = rot2((uv - ctr) * vec2(asp, 1.0), uMaskRot);
+    p = applyChaosPix(p, uv, uMaskPix, 3.7);
+    float rad = max(0.02, uMaskSize * (0.95 + 0.18 * sin(uTime * 1.2)) * pulse);
+    float sdf = sdEquilateralTriangle(p, rad);
+    return vec2(applyBorderProfile(sdf, p), 0.0);
+  }
+  if (uMaskType == 12) {
+    // 12 · Redondo (Círculo Puro)
+    vec2 p = rot2((uv - ctr) * vec2(asp, 1.0), uMaskRot);
+    p = applyChaosPix(p, uv, uMaskPix, 5.2);
+    float rad = max(0.02, uMaskSize * (0.82 + 0.18 * sin(uTime * 1.3)) * pulse);
+    float sdf = length(p) - rad;
+    return vec2(applyBorderProfile(sdf, p), 0.0);
+  }
+  if (uMaskType == 13) {
+    // 13 · Cubo Isométrico 3D (Hexágono externo + 3 arestas internas Y-rib!)
+    vec2 p = rot2((uv - ctr) * vec2(asp, 1.0), uMaskRot);
+    p = applyChaosPix(p, uv, uMaskPix * 0.75, 9.1);
+    float rad = max(0.03, uMaskSize * (0.86 + 0.14 * sin(uTime * 1.0)) * pulse);
+    // Rotate 90deg so flat hex edges stand vertically (classic isometric cube silhouette!)
+    vec2 ph = vec2(p.y, -p.x);
+    float hexSdf = sdHexagon(ph, rad * 0.8660254);
+    // 3 interior Y-ribs from center (0,0) to (0,-rad), (+0.866r,+0.5r), (-0.866r,+0.5r)
+    vec2 v0 = vec2(0.0, -rad);
+    vec2 v1 = vec2(rad * 0.8660254, rad * 0.5);
+    vec2 v2 = vec2(-rad * 0.8660254, rad * 0.5);
+    float dRib = min(sdSegment(p, vec2(0.0), v0), min(sdSegment(p, vec2(0.0), v1), sdSegment(p, vec2(0.0), v2)));
+    float bw = max(0.005, uBorderWidth);
+    float outerM = applyBorderProfile(hexSdf, p);
+    float ribM = (uBorderMode >= 1 && uBorderMode <= 4)
+      ? (1.0 - smoothstep(bw * 0.72 - 0.004, bw * 0.72 + 0.004, dRib))
+      : 0.0;
+    float m = max(outerM, ribM);
+    // Face hue hint (subtle chromatic face separation on the 3 isometric faces!)
+    float a = atan(p.y, p.x);
+    float faceHue = (a >= 0.5236 && a < 2.6180) ? 0.0 : ((a >= -1.5708 && a < 0.5236) ? 0.18 : -0.18);
+    return vec2(m, faceHue * 0.35);
   }
   return vec2(0.0);
+}
+
+// Per-pixel Multi-Edge Directional Drift Vector (permite múltiplas bordas com direções distintas!)
+vec2 evalLocalDriftDir(vec2 uv, vec2 baseDir, float maskVal) {
+  if (uEdgeDrift == 0 || uEdgeForce <= 0.005) return baseDir;
+  float asp = uRes.x / max(1.0, uRes.y);
+  vec2 ctr = evalMaskAnchor();
+  vec2 p = (uv - ctr) * vec2(asp, 1.0);
+  float lenP = length(p);
+  vec2 edgeDir = baseDir;
+
+  if (uEdgeDrift == 1) {
+    // Radial outward from mask center/borders
+    edgeDir = lenP > 0.001 ? (p / lenP) : baseDir;
+  } else if (uEdgeDrift == 2) {
+    // Implosion inward
+    edgeDir = lenP > 0.001 ? -(p / lenP) : baseDir;
+  } else if (uEdgeDrift == 3) {
+    // Tangential vortex shear around borders
+    edgeDir = lenP > 0.001 ? vec2(-p.y, p.x) / lenP : baseDir;
+  } else if (uEdgeDrift == 4) {
+    // Cubo 3-Eixos: 3 zonas isométricas (Topo 90°, Esq-Baixo 210°, Dir-Baixo 330°)
+    vec2 pr = rot2(p, uMaskRot);
+    float a = atan(pr.y, pr.x);
+    vec2 axis = (a >= 0.5236 && a < 2.6180)
+      ? vec2(0.0, 1.0)
+      : ((a >= -1.5708 && a < 0.5236) ? vec2(0.8660254, -0.5) : vec2(-0.8660254, -0.5));
+    edgeDir = rot2(axis, -uMaskRot);
+  } else if (uEdgeDrift == 5) {
+    // Split 4-Bordas: Norte, Sul, Leste, Oeste (4 lados do Quadrado / Cruz)
+    vec2 pr = rot2(p, uMaskRot);
+    vec2 axis = abs(pr.x) > abs(pr.y)
+      ? vec2(pr.x >= 0.0 ? 1.0 : -1.0, 0.0)
+      : vec2(0.0, pr.y >= 0.0 ? 1.0 : -1.0);
+    edgeDir = rot2(axis, -uMaskRot);
+  } else if (uEdgeDrift == 6) {
+    // Borda perpendicular ao miolo/fundo
+    edgeDir = maskVal > 0.15 ? vec2(-baseDir.y, baseDir.x) : baseDir;
+  }
+
+  vec2 blended = mix(baseDir, edgeDir, clamp(uEdgeForce, 0.0, 1.0));
+  float bl = length(blended);
+  return bl > 0.001 ? (blended / bl) : edgeDir;
 }
 `
 
@@ -416,6 +628,10 @@ uniform float uZoom;
 uniform float uRotate;
 uniform int uWrapMode;
 uniform int uMaskType;
+uniform int uBorderMode;
+uniform float uBorderWidth;
+uniform int uEdgeDrift;
+uniform float uEdgeForce;
 uniform int uMaskPath;
 uniform vec2 uMaskPos;
 uniform float uMaskRot;
@@ -465,7 +681,10 @@ ${MASK_GLSL_COMMON}
 
 void main() {
   vec2 texel = 1.0 / max(vec2(1.0), uRes);
-  vec2 dir = vec2(cos(uAngle), sin(uAngle));
+  vec2 baseDir = vec2(cos(uAngle), sin(uAngle));
+  // Single evaluation of evalPopulationMask per pixel (avoids 3x GLSL inlining & speeds up compilation!)
+  vec2 mInfo = (uIsFirstSub == 1 || uEdgeDrift == 6) ? evalPopulationMask(vUv) : vec2(0.0);
+  vec2 dir = evalLocalDriftDir(vUv, baseDir, mInfo.x);
   vec2 uv = vUv;
   float asp = uRes.x / max(1.0, uRes.y);
   float spdMul = max(0.0, uSpeed);
@@ -574,14 +793,12 @@ void main() {
 
     if (uReturn > 0.001) {
       vec4 origSample = texture2D(uOrigin, vUv);
-      vec2 mInfo = evalPopulationMask(vUv);
       vec4 targetHome = (uMaskType == 0)
         ? vec4(origSample.rgb, 1.0)
         : mix(vec4(0.0, 0.0, 0.0, 0.0), vec4(origSample.rgb, 1.0), mInfo.x);
       res = mix(res, targetHome, clamp(uReturn * 0.75, 0.0, 1.0));
     }
 
-    vec2 mInfo = evalPopulationMask(vUv);
     float stamp = clamp(mInfo.x * uInject, 0.0, 1.0);
     if (stamp > 0.001) {
       vec3 srcCol = texture2D(uOrigin, vUv).rgb;
@@ -589,7 +806,6 @@ void main() {
       res = mix(res, vec4(srcCol, 1.0), stamp);
     }
 
-    // Mouse Interactive Brush Tools (Carimbar=1 / Retorno=2 / Apagar=3; 0=Push; 4=MoveMask)
     if (uPtrDown > 0.5 && uPtrMode >= 1 && uPtrMode <= 3) {
       float bMask = hydraShapeMask(vUv, uPointer.xy, max(0.02, uPtrRadius), uMaskSides, uMaskPix * 0.75, uMaskRot, 3.1);
       if (bMask > 0.005) {
@@ -618,6 +834,10 @@ uniform float uTime;
 uniform float uBeat;
 uniform float uAngle;
 uniform int uMaskType;
+uniform int uBorderMode;
+uniform float uBorderWidth;
+uniform int uEdgeDrift;
+uniform float uEdgeForce;
 uniform int uMaskPath;
 uniform vec2 uMaskPos;
 uniform float uMaskRot;
@@ -658,18 +878,16 @@ void main() {
     }
   }
 
-  // Universal Mask Contour HUD (works for ALL 10 mask shapes + shows while dragging mask!)
   if ((uShowMask == 1 || uPtrMaskDrag > 0.5) && uMaskType != 0 && uMaskType != 5) {
-    vec2 stepUv = vec2(2.0) / max(vec2(1.0), uRes);
     float mC = evalPopulationMask(vUv).x;
-    float mR = evalPopulationMask(vUv + vec2(stepUv.x, 0.0)).x;
-    float mU = evalPopulationMask(vUv + vec2(0.0, stepUv.y)).x;
-    float edge = clamp((abs(mC - mR) + abs(mC - mU)) * 1.6, 0.0, 1.0);
+    // Crisp contour from single mask evaluation (zero 3x shader inlining!)
+    float rim = smoothstep(0.04, 0.46, mC) * (1.0 - smoothstep(0.54, 0.96, mC)) * 2.4;
+    float fillHint = (uBorderMode >= 1 && uBorderMode <= 4) ? (mC * 0.65) : (mC * 0.14);
+    float edge = clamp(max(rim, fillHint), 0.0, 1.0);
     if (edge > 0.02) {
-      col = mix(col, vec3(0.875, 0.69, 0.416), edge * 0.88);
-      alpha = max(alpha, edge * 0.88);
+      col = mix(col, vec3(0.875, 0.69, 0.416), edge * 0.92);
+      alpha = max(alpha, edge * 0.92);
     }
-    // Anchor crosshair ⊕ at (0.5 + uMaskPos)
     vec2 anc = vec2(0.5 + uMaskPos.x, 0.5 + uMaskPos.y);
     vec2 da = abs((vUv - anc) * vec2(asp, 1.0));
     float ch = ((da.x < 0.0025 && da.y < 0.022) || (da.y < 0.0025 && da.x < 0.022)) ? 1.0 : 0.0;
@@ -679,7 +897,6 @@ void main() {
     }
   }
 
-  // Brush ring when interacting with pixels (not when dragging mask!)
   if (uPtrActive > 0.5 && uPtrMaskDrag < 0.5) {
     float dPtr = length((vUv - uPointer.xy) * vec2(asp, 1.0));
     float ring = 1.0 - smoothstep(0.003, 0.009, abs(dPtr - max(0.02, uPtrRadius)));
@@ -740,17 +957,43 @@ function hexToRgbVec(hex, outVec) {
 export function normalizeDerivaConfig(raw = {}) {
   const cfg = raw && typeof raw === "object" ? raw : {}
   const validSeeds = new Set(DERIVA_SEEDS.map(s => s.id))
+  const seed = validSeeds.has(cfg.seed) ? cfg.seed : DEFAULT_DERIVA_CONFIG.seed
   const modeNum = Number(cfg.mode)
   const maskNum = Number(cfg.maskType)
+  const borderNum = Number(cfg.maskBorderMode)
+  const edgeDriftNum = Number(cfg.edgeDrift)
   const pathNum = Number(cfg.maskPath)
   const wrapNum = Number(cfg.wrapMode)
   const mouseNum = Number(cfg.mouseMode)
   const tintNum = Number(cfg.tintMode)
+
+  const rawSlots = Array.isArray(cfg.sourceSlots) && cfg.sourceSlots.length > 0
+    ? cfg.sourceSlots.map((s, i) => normalizeDerivaSlot(s, i))
+    : makeDefaultSourceSlots(seed)
+
+  // Dedupe slot IDs
+  const seenIds = new Set()
+  const sourceSlots = rawSlots.map((s, i) => {
+    if (seenIds.has(s.id)) return { ...s, id: makeDerivaSlotId(s.kind) }
+    seenIds.add(s.id)
+    return s
+  })
+
+  let activeSlotId = typeof cfg.activeSlotId === "string" && seenIds.has(cfg.activeSlotId)
+    ? cfg.activeSlotId
+    : ""
+  if (!activeSlotId) {
+    const match = sourceSlots.find(s => s.kind === seed)
+    activeSlotId = match ? match.id : sourceSlots[0].id
+  }
+
   return {
     preset: typeof cfg.preset === "string" ? cfg.preset : DEFAULT_DERIVA_CONFIG.preset,
-    seed: validSeeds.has(cfg.seed) ? cfg.seed : DEFAULT_DERIVA_CONFIG.seed,
+    seed,
     mode: Number.isFinite(modeNum) ? Math.max(0, Math.min(5, Math.round(modeNum))) : DEFAULT_DERIVA_CONFIG.mode,
-    maskType: Number.isFinite(maskNum) ? Math.max(0, Math.min(9, Math.round(maskNum))) : DEFAULT_DERIVA_CONFIG.maskType,
+    maskType: Number.isFinite(maskNum) ? Math.max(0, Math.min(13, Math.round(maskNum))) : DEFAULT_DERIVA_CONFIG.maskType,
+    maskBorderMode: Number.isFinite(borderNum) ? Math.max(0, Math.min(5, Math.round(borderNum))) : DEFAULT_DERIVA_CONFIG.maskBorderMode,
+    edgeDrift: Number.isFinite(edgeDriftNum) ? Math.max(0, Math.min(6, Math.round(edgeDriftNum))) : DEFAULT_DERIVA_CONFIG.edgeDrift,
     maskPath: Number.isFinite(pathNum) ? Math.max(0, Math.min(5, Math.round(pathNum))) : DEFAULT_DERIVA_CONFIG.maskPath,
     wrapMode: Number.isFinite(wrapNum) ? Math.max(0, Math.min(2, Math.round(wrapNum))) : DEFAULT_DERIVA_CONFIG.wrapMode,
     showMask: Boolean(cfg.showMask),
@@ -759,7 +1002,19 @@ export function normalizeDerivaConfig(raw = {}) {
     tintMode: Number.isFinite(tintNum) ? Math.max(0, Math.min(3, Math.round(tintNum))) : DEFAULT_DERIVA_CONFIG.tintMode,
     tintColor: normalizeHex(cfg.tintColor, DEFAULT_DERIVA_CONFIG.tintColor),
     tintBg: normalizeHex(cfg.tintBg, DEFAULT_DERIVA_CONFIG.tintBg),
+    activeSlotId,
+    sourceSlots,
   }
+}
+
+function drawCover(ctx, srcEl, sw, sh, W, H) {
+  if (!sw || !sh) return
+  const scale = Math.max(W / sw, H / sh)
+  const dw = sw * scale
+  const dh = sh * scale
+  const dx = (W - dw) * 0.5
+  const dy = (H - dh) * 0.5
+  ctx.drawImage(srcEl, dx, dy, dw, dh)
 }
 
 export function createDerivaRunner({
@@ -788,10 +1043,10 @@ export function createDerivaRunner({
   let pendingStampFull = false
   let paritySeq = 0
   let stepAccum = 0
-  let lastStaticSeedDrawn = ""
+  let lastStaticSeedKey = ""
 
   const pointer = { x: 0.5, y: 0.5, vx: 0, vy: 0, down: false, active: false, maskDrag: false }
-  const config = { ...DEFAULT_DERIVA_CONFIG }
+  const config = normalizeDerivaConfig(DEFAULT_DERIVA_CONFIG)
   const paramValues = {}
   for (const def of DERIVA_PARAM_DEFS) paramValues[def.name] = def.value
 
@@ -800,6 +1055,9 @@ export function createDerivaRunner({
   let seedCanvas = null
   let seedCtx = null
   let seedTex = null
+
+  // Cached media elements per slot (video / gif / image)
+  const mediaSlotCache = new Map() // slotKey -> { kind, el, ready, gifFrames, gifIdx, gifNextAt, dispose }
 
   function ensureSeedCanvas() {
     if (seedTex) return true
@@ -833,6 +1091,186 @@ export function createDerivaRunner({
     return paramValues[name] ?? fallback
   }
 
+  function getActiveSlot() {
+    const list = config.sourceSlots || []
+    return list.find(s => s.id === config.activeSlotId) || list[0] || { id: "slot-chaos", kind: config.seed || "chaos", name: "CHAOS" }
+  }
+
+  function getOrCreateMediaSlot(slot) {
+    const cacheKey = `${slot.kind}:${slot.src}`
+    if (mediaSlotCache.has(cacheKey)) return mediaSlotCache.get(cacheKey)
+    if (typeof document === "undefined" || !slot.src) return null
+
+    const entry = {
+      kind: slot.kind,
+      src: slot.src,
+      el: null,
+      ready: false,
+      gifFrames: null,
+      gifIdx: 0,
+      gifNextAt: 0,
+      dispose() {
+        try {
+          if (this.el && this.kind === "video") {
+            this.el.pause()
+            this.el.removeAttribute("src")
+            this.el.load()
+          }
+          if (Array.isArray(this.gifFrames)) {
+            for (const f of this.gifFrames) try { f.bmp?.close?.() } catch {}
+          }
+        } catch {}
+      },
+    }
+
+    if (slot.kind === "video") {
+      const v = document.createElement("video")
+      v.crossOrigin = "anonymous"
+      v.muted = true
+      v.loop = true
+      v.playsInline = true
+      v.autoplay = true
+      v.src = slot.src
+      v.onloadeddata = () => {
+        entry.ready = true
+        v.play().catch(() => {})
+      }
+      v.play().catch(() => {})
+      entry.el = v
+    } else if (slot.kind === "gif") {
+      const img = new Image()
+      img.crossOrigin = "anonymous"
+      img.onload = () => { entry.ready = true }
+      img.src = slot.src
+      entry.el = img
+      // Decode animated GIF frames via WebCodecs ImageDecoder when available
+      if (typeof ImageDecoder !== "undefined" && typeof fetch !== "undefined") {
+        fetch(slot.src)
+          .then(r => r.ok ? r.arrayBuffer() : null)
+          .then(async buf => {
+            if (!buf) return
+            const dec = new ImageDecoder({ data: buf, type: "image/gif" })
+            await dec.tracks.ready
+            const count = Math.min(180, dec.tracks.selectedTrack?.frameCount || 0)
+            if (count <= 1) return
+            const frames = []
+            for (let i = 0; i < count; i++) {
+              const res = await dec.decode({ frameIndex: i })
+              const bmp = await createImageBitmap(res.image)
+              const durMs = Math.max(30, Math.round((res.image.duration || 80000) / 1000))
+              res.image.close()
+              frames.push({ bmp, durMs })
+            }
+            entry.gifFrames = frames
+            entry.gifIdx = 0
+            entry.gifNextAt = performance.now() + (frames[0]?.durMs || 80)
+            entry.ready = true
+            dec.close()
+          })
+          .catch(() => {})
+      }
+    } else {
+      const img = new Image()
+      img.crossOrigin = "anonymous"
+      img.onload = () => { entry.ready = true }
+      img.src = slot.src
+      entry.el = img
+    }
+
+    mediaSlotCache.set(cacheKey, entry)
+    return entry
+  }
+
+  function drawSlotToSeedCanvas(slot, tSec) {
+    if (!ensureSeedCanvas() || !seedCtx) return false
+    const W = seedW
+    const H = seedH
+    const ctx = seedCtx
+
+    if (slot.kind === "video") {
+      const entry = getOrCreateMediaSlot(slot)
+      if (!entry || !entry.el || entry.el.readyState < 2) return false
+      if (entry.el.paused) entry.el.play().catch(() => {})
+      ctx.fillStyle = "#000000"
+      ctx.fillRect(0, 0, W, H)
+      drawCover(ctx, entry.el, entry.el.videoWidth, entry.el.videoHeight, W, H)
+      seedTex.needsUpdate = true
+      lastStaticSeedKey = ""
+      return true
+    }
+
+    if (slot.kind === "gif") {
+      const entry = getOrCreateMediaSlot(slot)
+      if (!entry || !entry.ready) return false
+      if (Array.isArray(entry.gifFrames) && entry.gifFrames.length > 0) {
+        const now = performance.now()
+        if (now >= entry.gifNextAt) {
+          entry.gifIdx = (entry.gifIdx + 1) % entry.gifFrames.length
+          entry.gifNextAt = now + (entry.gifFrames[entry.gifIdx]?.durMs || 80)
+        }
+        const f = entry.gifFrames[entry.gifIdx]
+        if (f && f.bmp) {
+          ctx.fillStyle = "#000000"
+          ctx.fillRect(0, 0, W, H)
+          drawCover(ctx, f.bmp, f.bmp.width, f.bmp.height, W, H)
+          seedTex.needsUpdate = true
+          lastStaticSeedKey = ""
+          return true
+        }
+      }
+      if (entry.el && entry.el.naturalWidth > 0) {
+        ctx.fillStyle = "#000000"
+        ctx.fillRect(0, 0, W, H)
+        drawCover(ctx, entry.el, entry.el.naturalWidth, entry.el.naturalHeight, W, H)
+        seedTex.needsUpdate = true
+        lastStaticSeedKey = ""
+        return true
+      }
+      return false
+    }
+
+    if (slot.kind === "image") {
+      const entry = getOrCreateMediaSlot(slot)
+      if (!entry || !entry.ready || !entry.el || !entry.el.naturalWidth) return false
+      const key = `img:${slot.src}`
+      if (lastStaticSeedKey === key) return true
+      lastStaticSeedKey = key
+      ctx.fillStyle = "#000000"
+      ctx.fillRect(0, 0, W, H)
+      drawCover(ctx, entry.el, entry.el.naturalWidth, entry.el.naturalHeight, W, H)
+      seedTex.needsUpdate = true
+      return true
+    }
+
+    if (slot.kind === "text") {
+      const txt = String(slot.text || "DERIVA").trim() || "DERIVA"
+      const fg = slot.textColor || "#ede7dc"
+      const bg = slot.bgColor || "#0e0d0c"
+      const font = slot.font || "IBM Plex Mono, monospace"
+      const key = `txt:${txt}|${fg}|${bg}|${font}`
+      if (lastStaticSeedKey === key) return true
+      lastStaticSeedKey = key
+      ctx.fillStyle = bg
+      ctx.fillRect(0, 0, W, H)
+      const lines = txt.split("|").map(l => l.trim()).filter(Boolean)
+      const maxLen = Math.max(1, ...lines.map(l => l.length))
+      const fontSize = Math.max(44, Math.min(185, Math.floor((W * 0.84) / Math.max(3, maxLen * 0.62))))
+      ctx.font = `700 ${fontSize}px ${font}`
+      ctx.textAlign = "center"
+      ctx.textBaseline = "middle"
+      ctx.fillStyle = fg
+      const lineH = fontSize * 1.12
+      const startY = H * 0.5 - ((lines.length - 1) * lineH) * 0.5
+      lines.forEach((line, i) => {
+        ctx.fillText(line, W * 0.5, startY + i * lineH)
+      })
+      seedTex.needsUpdate = true
+      return true
+    }
+
+    return false
+  }
+
   function drawProceduralSeed(seedId, tSec) {
     if (!ensureSeedCanvas() || !seedCtx) return
     const W = seedW
@@ -858,12 +1296,13 @@ export function createDerivaRunner({
         ctx.fill()
       }
       seedTex.needsUpdate = true
-      lastStaticSeedDrawn = ""
+      lastStaticSeedKey = ""
       return
     }
 
-    if (lastStaticSeedDrawn === seedId) return
-    lastStaticSeedDrawn = seedId
+    const key = `proc:${seedId}`
+    if (lastStaticSeedKey === key) return
+    lastStaticSeedKey = key
 
     if (seedId === "editorial") {
       const g = ctx.createLinearGradient(0, 0, 0, H)
@@ -921,9 +1360,15 @@ export function createDerivaRunner({
   }
 
   function resolveOriginTexture(tSec, baseTex) {
-    if (config.seed === "below" && baseTex) return baseTex
-    if (config.seed === "camera" && cameraAdapter && cameraAdapter.texture) return cameraAdapter.texture
-    const fallbackSeed = config.seed === "below" || config.seed === "camera" ? "chaos" : config.seed
+    const slot = getActiveSlot()
+    if (slot.kind === "below" && baseTex) return baseTex
+    if (slot.kind === "camera" && cameraAdapter && cameraAdapter.texture) return cameraAdapter.texture
+    if (slot.kind === "video" || slot.kind === "gif" || slot.kind === "image" || slot.kind === "text") {
+      if (drawSlotToSeedCanvas(slot, tSec)) return seedTex || dummyTex
+    }
+    const fallbackSeed = (slot.kind === "below" || slot.kind === "camera" || !DERIVA_SEEDS.some(x => x.id === slot.kind))
+      ? "chaos"
+      : slot.kind
     drawProceduralSeed(fallbackSeed, tSec)
     return seedTex || dummyTex
   }
@@ -942,43 +1387,47 @@ export function createDerivaRunner({
       vertexShader: DERIVA_QUAD_VS,
       fragmentShader: DERIVA_STEP_FRAG,
       uniforms: {
-        uStatePrev:  { value: dummyTex },
-        uOrigin:     { value: dummyTex },
-        uRes:        { value: new THREE.Vector2(simW, simH) },
-        uTime:       { value: 0 },
-        uBeat:       { value: 0 },
-        uMode:       { value: 0 },
-        uStepParity: { value: 0 },
-        uIsFirstSub: { value: 1 },
-        uDoDisplace: { value: 1 },
-        uSpeed:      { value: 1.0 },
-        uStrength:   { value: 0.8 },
-        uAngle:      { value: Math.PI * 0.5 },
-        uThreshMin:  { value: 0.08 },
-        uThreshMax:  { value: 0.96 },
-        uScaleDiv:   { value: 16 },
-        uScroll:     { value: new THREE.Vector2(0.002, -0.0025) },
-        uZoom:       { value: 1.005 },
-        uRotate:     { value: 0.003 },
-        uWrapMode:   { value: 0 },
-        uMaskType:   { value: 1 },
-        uMaskPath:   { value: 0 },
-        uMaskPos:    { value: new THREE.Vector2(0, 0) },
-        uMaskRot:    { value: 0 },
-        uMaskSize:   { value: 0.22 },
-        uMaskSides:  { value: 32 },
-        uMaskPix:    { value: 0.58 },
-        uMaskMove:   { value: 0.45 },
-        uInject:     { value: 0.92 },
-        uReturn:     { value: 0.0 },
-        uDecay:      { value: 0.0 },
-        uPointer:    { value: new THREE.Vector4(0.5, 0.5, 0, 0) },
-        uPtrDown:    { value: 0.0 },
-        uPtrMode:    { value: 0 },
-        uPtrRadius:  { value: 0.18 },
-        uTintMode:   { value: 0 },
-        uTintColor:  { value: new THREE.Vector3(0.875, 0.69, 0.416) },
-        uTintAmt:    { value: 0.0 },
+        uStatePrev:   { value: dummyTex },
+        uOrigin:      { value: dummyTex },
+        uRes:         { value: new THREE.Vector2(simW, simH) },
+        uTime:        { value: 0 },
+        uBeat:        { value: 0 },
+        uMode:        { value: 0 },
+        uStepParity:  { value: 0 },
+        uIsFirstSub:  { value: 1 },
+        uDoDisplace:  { value: 1 },
+        uSpeed:       { value: 1.0 },
+        uStrength:    { value: 0.8 },
+        uAngle:       { value: Math.PI * 0.5 },
+        uThreshMin:   { value: 0.08 },
+        uThreshMax:   { value: 0.96 },
+        uScaleDiv:    { value: 16 },
+        uScroll:      { value: new THREE.Vector2(0.002, -0.0025) },
+        uZoom:        { value: 1.005 },
+        uRotate:      { value: 0.003 },
+        uWrapMode:    { value: 0 },
+        uMaskType:    { value: 1 },
+        uBorderMode:  { value: 0 },
+        uBorderWidth: { value: 0.035 },
+        uEdgeDrift:   { value: 0 },
+        uEdgeForce:   { value: 0.85 },
+        uMaskPath:    { value: 0 },
+        uMaskPos:     { value: new THREE.Vector2(0, 0) },
+        uMaskRot:     { value: 0 },
+        uMaskSize:    { value: 0.22 },
+        uMaskSides:   { value: 32 },
+        uMaskPix:     { value: 0.58 },
+        uMaskMove:    { value: 0.45 },
+        uInject:      { value: 0.92 },
+        uReturn:      { value: 0.0 },
+        uDecay:       { value: 0.0 },
+        uPointer:     { value: new THREE.Vector4(0.5, 0.5, 0, 0) },
+        uPtrDown:     { value: 0.0 },
+        uPtrMode:     { value: 0 },
+        uPtrRadius:   { value: 0.18 },
+        uTintMode:    { value: 0 },
+        uTintColor:   { value: new THREE.Vector3(0.875, 0.69, 0.416) },
+        uTintAmt:     { value: 0.0 },
       },
       depthTest: false,
       depthWrite: false,
@@ -996,6 +1445,10 @@ export function createDerivaRunner({
         uBeat:        { value: 0 },
         uAngle:       { value: Math.PI * 0.5 },
         uMaskType:    { value: 1 },
+        uBorderMode:  { value: 0 },
+        uBorderWidth: { value: 0.035 },
+        uEdgeDrift:   { value: 0 },
+        uEdgeForce:   { value: 0.85 },
         uMaskPath:    { value: 0 },
         uMaskPos:     { value: new THREE.Vector2(0, 0) },
         uMaskRot:     { value: 0 },
@@ -1067,11 +1520,36 @@ export function createDerivaRunner({
     pendingStampFull = config.maskType === 0
   }
 
+  function cloneConfig() {
+    return {
+      ...config,
+      sourceSlots: (config.sourceSlots || []).map(s => ({ ...s })),
+    }
+  }
+
   function applyConfig(patch = {}, opts = {}) {
     const prevTintMode = config.tintMode
-    const next = normalizeDerivaConfig({ ...config, ...patch })
+    const merged = { ...cloneConfig(), ...patch }
+    // If legacy `seed` was explicitly patched without `activeSlotId`, sync active slot!
+    if (patch && typeof patch.seed === "string" && !patch.activeSlotId && !patch.sourceSlots) {
+      const existing = merged.sourceSlots.find(s => s.kind === patch.seed)
+      if (existing) {
+        merged.activeSlotId = existing.id
+      } else {
+        const info = DERIVA_SEEDS.find(x => x.id === patch.seed)
+        const created = normalizeDerivaSlot({ kind: patch.seed, name: info ? info.label : patch.seed.toUpperCase() }, merged.sourceSlots.length)
+        merged.sourceSlots = [...merged.sourceSlots, created]
+        merged.activeSlotId = created.id
+      }
+    }
+    const next = normalizeDerivaConfig(merged)
+    const activeSlot = next.sourceSlots.find(s => s.id === next.activeSlotId)
+    if (activeSlot && DERIVA_SEEDS.some(x => x.id === activeSlot.kind)) {
+      next.seed = activeSlot.kind
+    }
     const maskChangedToFull = next.maskType === 0 && config.maskType !== 0
     Object.assign(config, next)
+    lastStaticSeedKey = ""
     if (prevTintMode === 0 && next.tintMode !== 0 && pVal("tintAmt", 0) < 0.02) {
       paramValues.tintAmt = 0.85
       if (signalBus) signalBus.setSceneParamValue("tintAmt", 0.85)
@@ -1083,23 +1561,94 @@ export function createDerivaRunner({
       pendingStampFull = true
       pendingClear = false
     }
-    return { ...config }
+    return cloneConfig()
+  }
+
+  // ── Multi-Slot Source Switcher API ────────────────────────────────────────
+  function selectSlot(idOrIndex) {
+    const list = config.sourceSlots || []
+    if (!list.length) return cloneConfig()
+    let target = null
+    if (typeof idOrIndex === "number" && Number.isFinite(idOrIndex)) {
+      const idx = ((Math.round(idOrIndex) % list.length) + list.length) % list.length
+      target = list[idx]
+    } else if (typeof idOrIndex === "string") {
+      target = list.find(s => s.id === idOrIndex)
+    }
+    if (target) {
+      config.activeSlotId = target.id
+      if (DERIVA_SEEDS.some(x => x.id === target.kind)) config.seed = target.kind
+      lastStaticSeedKey = ""
+    }
+    return cloneConfig()
+  }
+
+  function stepSlot(delta = 1) {
+    const list = config.sourceSlots || []
+    if (list.length <= 1) return cloneConfig()
+    const curIdx = Math.max(0, list.findIndex(s => s.id === config.activeSlotId))
+    return selectSlot(curIdx + delta)
+  }
+
+  function randomSlot() {
+    const list = config.sourceSlots || []
+    if (list.length <= 1) return cloneConfig()
+    const curIdx = list.findIndex(s => s.id === config.activeSlotId)
+    let pick = Math.floor(Math.random() * list.length)
+    if (pick === curIdx) pick = (pick + 1) % list.length
+    return selectSlot(pick)
+  }
+
+  function addSlot(rawSlot = {}, selectNow = true) {
+    const slot = normalizeDerivaSlot(rawSlot, (config.sourceSlots || []).length)
+    config.sourceSlots = [...(config.sourceSlots || []), slot]
+    if (selectNow) {
+      config.activeSlotId = slot.id
+      if (DERIVA_SEEDS.some(x => x.id === slot.kind)) config.seed = slot.kind
+      lastStaticSeedKey = ""
+    }
+    return cloneConfig()
+  }
+
+  function updateSlot(id, patch = {}) {
+    const list = config.sourceSlots || []
+    const idx = list.findIndex(s => s.id === id)
+    if (idx < 0) return cloneConfig()
+    const next = normalizeDerivaSlot({ ...list[idx], ...patch, id: list[idx].id }, idx)
+    const copy = [...list]
+    copy[idx] = next
+    config.sourceSlots = copy
+    lastStaticSeedKey = ""
+    return cloneConfig()
+  }
+
+  function removeSlot(id) {
+    const list = config.sourceSlots || []
+    if (list.length <= 1) return cloneConfig()
+    const nextList = list.filter(s => s.id !== id)
+    if (!nextList.length) return cloneConfig()
+    config.sourceSlots = nextList
+    if (config.activeSlotId === id) {
+      config.activeSlotId = nextList[0].id
+      if (DERIVA_SEEDS.some(x => x.id === nextList[0].kind)) config.seed = nextList[0].kind
+      lastStaticSeedKey = ""
+    }
+    return cloneConfig()
   }
 
   function applyPreset(presetId) {
     const found = DERIVA_PRESETS.find(p => p.id === presetId) || DERIVA_PRESETS[0]
-    Object.assign(config, normalizeDerivaConfig({
-      ...config,
+    const nextCfg = applyConfig({
       ...found.config,
       preset: found.id,
-    }))
+    })
     for (const [k, v] of Object.entries(found.params || {})) {
       paramValues[k] = v
       if (signalBus) signalBus.setSceneParamValue(k, v)
     }
     pendingClear = config.maskType !== 0
     pendingStampFull = config.maskType === 0
-    return { config: { ...config }, params: { ...found.params } }
+    return { config: nextCfg, params: { ...found.params } }
   }
 
   function setPointer(p = {}) {
@@ -1113,7 +1662,6 @@ export function createDerivaRunner({
     else if (pointer.down) pointer.active = true
     if (typeof p.maskDrag === "boolean") pointer.maskDrag = p.maskDrag
 
-    // Conflict-free Mask Dragging (Right-Click / Alt+Drag / mouseMode === 4)!
     if (pointer.maskDrag && pointer.down) {
       const mx = Math.max(-0.5, Math.min(0.5, pointer.x - 0.5))
       const my = Math.max(-0.5, Math.min(0.5, pointer.y - 0.5))
@@ -1172,6 +1720,8 @@ export function createDerivaRunner({
 
     const speed       = Math.max(0, pVal("speed", 1.0))
     const maskSize    = pVal("maskSize", 0.22)
+    const borderWidth = pVal("borderWidth", 0.035)
+    const edgeForce   = pVal("edgeForce", 0.85)
     const maskX       = pVal("maskX", 0.0)
     const maskY       = pVal("maskY", 0.0)
     const maskRotRad  = (pVal("maskRot", 0) * Math.PI) / 180
@@ -1239,6 +1789,10 @@ export function createDerivaRunner({
       u.uRotate.value = rotate
       u.uWrapMode.value = config.wrapMode
       u.uMaskType.value = config.maskType
+      u.uBorderMode.value = config.maskBorderMode
+      u.uBorderWidth.value = borderWidth
+      u.uEdgeDrift.value = config.edgeDrift
+      u.uEdgeForce.value = edgeForce
       u.uMaskPath.value = config.maskPath
       u.uMaskPos.value.set(maskX, maskY)
       u.uMaskRot.value = maskRotRad
@@ -1281,6 +1835,10 @@ export function createDerivaRunner({
     du.uBeat.value = beat
     du.uAngle.value = angleRad
     du.uMaskType.value = config.maskType
+    du.uBorderMode.value = config.maskBorderMode
+    du.uBorderWidth.value = borderWidth
+    du.uEdgeDrift.value = config.edgeDrift
+    du.uEdgeForce.value = edgeForce
     du.uMaskPath.value = config.maskPath
     du.uMaskPos.value.set(maskX, maskY)
     du.uMaskRot.value = maskRotRad
@@ -1311,6 +1869,8 @@ export function createDerivaRunner({
 
   function dispose() {
     try {
+      for (const entry of mediaSlotCache.values()) entry.dispose?.()
+      mediaSlotCache.clear()
       if (stateA) stateA.dispose()
       if (stateB) stateB.dispose()
       if (stepMat) stepMat.dispose()
@@ -1328,9 +1888,16 @@ export function createDerivaRunner({
   registerParams()
 
   return {
-    getConfig: () => ({ ...config }),
+    getConfig: cloneConfig,
     applyConfig,
     applyPreset,
+    selectSlot,
+    nextSlot: () => stepSlot(1),
+    prevSlot: () => stepSlot(-1),
+    randomSlot,
+    addSlot,
+    updateSlot,
+    removeSlot,
     setPointer,
     clear: requestClear,
     stampFull: requestStampFull,

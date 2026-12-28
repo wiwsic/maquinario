@@ -306,14 +306,14 @@ try {
   await waitFrames(350)
 
   const corTabBtn = page.locator("button.insp-tab", { hasText: "Cor" }).first()
-  await corTabBtn.click()
+  await corTabBtn.click({ noWaitAfter: true })
   await waitFrames(350)
 
-  // Verify preset button click inside ◐ Cor works via UI
+  // Verify preset button click inside Cor works via UI
   const pbBtn = page.locator("button", { hasText: /^P&B$/ }).first()
-  assert.ok(await pbBtn.isVisible(), "Botão de preset P&B deveria estar visível na aba ◐ Cor")
+  assert.ok(await pbBtn.isVisible(), "Botão de preset P&B deveria estar visível na aba Cor")
   const amberBtn = page.locator("button", { hasText: /Âmbar Tint/ }).first()
-  await amberBtn.click()
+  await amberBtn.click({ noWaitAfter: true })
   await waitFrames(250)
 
   await page.screenshot({ path: `${ART}/qa-v111-layer-color.png` })
@@ -402,26 +402,57 @@ try {
   console.log("  [7] DERIVA Cor RGB (#ff2030) + Mouse:", derivaTintStats)
   assert.ok(derivaTintStats.r > derivaTintStats.g * 1.4 && derivaTintStats.r > derivaTintStats.b * 1.3, `Cor RGB #ff2030 deveria dominar R (R=${derivaTintStats.r.toFixed(1)} G=${derivaTintStats.g.toFixed(1)} B=${derivaTintStats.b.toFixed(1)})`)
 
-  // Voltar p/ cor Ouro elegante + capturar screenshot em Modo Blocos e Modo Knobs!
+  // Voltar p/ Cubo 3D + Contorno + 3 Eixos + testar Live Mask Preview + Fontes Multi-Slot!
   await page.evaluate(id => {
     const mq = window.__MAQUINARIO__
-    mq.dispatch("ltDerivaAction", { scope: "scene", id, action: "setConfig", data: { tintMode: 3, tintColor: "#dfb06a", mouseMode: 0, frozen: true } })
+    mq.dispatch("ltDerivaAction", { scope: "scene", id, action: "applyPreset", data: "cube-3axis" })
+    mq.dispatch("ltDerivaAction", { scope: "scene", id, action: "addSlot", data: { slot: { kind: "text", name: "Texto · WIW", text: "WIW | DERIVA", textColor: "#dfb06a", bgColor: "#100f0e" }, selectNow: false } })
+    mq.dispatch("ltDerivaAction", { scope: "scene", id, action: "addSlot", data: { slot: { kind: "editorial", name: "Editorial" }, selectNow: false } })
     mq.dispatch("ltDerivaAction", { scope: "scene", id, action: "pointer", data: { x: 0.5, y: 0.5, vx: 0, vy: 0, down: false, active: false } })
-    const inspBody = document.querySelector(".insp-body")
-    if (inspBody) inspBody.scrollTop = 360
   }, derivaTintId)
-  await waitFrames(400)
-  await page.screenshot({ path: `${ART}/qa-v131-deriva-blocks.png`, animations: "disabled" })
+  await waitFrames(1400)
 
-  // Alternar para visualização "🎛 Knobs" e capturar QA screenshot!
+  const cubeStats = await readDeckStats("A")
+  console.log("  [7] DERIVA Cubo 3D + Contorno + 3 Eixos:", cubeStats)
+  assert.ok(cubeStats.mean > 5, `DERIVA Cubo 3D + 3 Eixos deveria popular o canvas (obteve ${cubeStats.mean.toFixed(1)})`)
+
+  // Congelar p/ screenshots limpos de QA: 1) Aba Máscara & Bordas com Preview Expandido!
+  await page.evaluate(id => {
+    window.__MAQUINARIO__.dispatch("ltDerivaAction", { scope: "scene", id, action: "setConfig", data: { frozen: true } })
+    const expBtn = Array.from(document.querySelectorAll(".dmp-wrap button")).find(b => b.textContent?.includes("Expandir"))
+    if (expBtn) expBtn.click()
+  }, derivaTintId)
+  await waitFrames(300)
+  await page.screenshot({ path: `${ART}/qa-v160-deriva-mask-preview.png`, animations: "disabled" })
+
+  // 2) Trocar p/ aba Fontes (Slots), clicar num slot e capturar QA screenshot!
+  await page.evaluate(() => {
+    const tabBtn = Array.from(document.querySelectorAll("button.dp-tab")).find(b => b.textContent?.includes("Fontes"))
+    if (tabBtn) tabBtn.click()
+  })
+  await waitFrames(250)
+  await page.evaluate(() => {
+    const slotBtns = Array.from(document.querySelectorAll("button.dp-slot-btn"))
+    const txtSlot = slotBtns.find(b => b.textContent?.includes("WIW"))
+    if (txtSlot) txtSlot.click()
+  })
+  await waitFrames(250)
+  await page.screenshot({ path: `${ART}/qa-v160-deriva-slots.png`, animations: "disabled" })
+
+  // 3) Trocar p/ aba Motor & Vel. + visualização Knobs e validar ParamControlDeck!
+  await page.evaluate(() => {
+    const motorTab = Array.from(document.querySelectorAll("button.dp-tab")).find(b => b.textContent?.includes("Motor"))
+    if (motorTab) motorTab.click()
+  })
+  await waitFrames(200)
   await page.evaluate(() => {
     const kBtn = Array.from(document.querySelectorAll("button.pcd-mode-btn")).find(b => b.textContent?.includes("Knobs"))
     if (kBtn) kBtn.click()
     const inspBody = document.querySelector(".insp-body")
-    if (inspBody) inspBody.scrollTop = 520
+    if (inspBody) inspBody.scrollTop = 480
   })
-  await waitFrames(300)
-  await page.screenshot({ path: `${ART}/qa-v131-deriva-knobs.png`, animations: "disabled" })
+  await waitFrames(250)
+  await page.screenshot({ path: `${ART}/qa-v160-deriva-motor-knobs.png`, animations: "disabled" })
 
   assert.equal(pageErrors.length, 0, `Page errors encontrados: ${pageErrors.join(" | ")}`)
   assert.equal(consoleErrors.length, 0, `Console errors encontrados: ${consoleErrors.join(" | ")}`)

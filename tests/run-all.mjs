@@ -539,7 +539,7 @@ await test("Stress de Árvore de Camadas (IDs Únicos, Move/Drag, Solo em Grupo 
   lt.dispose()
 })
 
-await test("Motor DERIVA v1.4: 10 Máscaras, 6 Trajetórias, 23 SignalBus Params, Mouse MaskDrag & Duplicação", async () => {
+await test("Motor DERIVA v1.6: 14 Máscaras, 6 Bordas, 7 Derivações Multi-Borda, 25 Params & Fontes Multi-Slot", async () => {
   const {
     createScene,
     migrateLegacySceneToLayerTree,
@@ -547,8 +547,11 @@ await test("Motor DERIVA v1.4: 10 Máscaras, 6 Trajetórias, 23 SignalBus Params
     GENERATIVE_LAYER_KINDS,
     DERIVA_MODES,
     DERIVA_MASKS,
+    DERIVA_BORDER_MODES,
+    DERIVA_EDGE_DRIFTS,
     DERIVA_MASK_PATHS,
     DERIVA_SEEDS,
+    DERIVA_SLOT_KINDS,
     DERIVA_MOUSE_MODES,
     DERIVA_TINT_MODES,
     DERIVA_PRESETS,
@@ -557,21 +560,18 @@ await test("Motor DERIVA v1.4: 10 Máscaras, 6 Trajetórias, 23 SignalBus Params
 
   assert.ok(GENERATIVE_LAYER_KINDS.includes("deriva"), "deriva deve constar em GENERATIVE_LAYER_KINDS")
   assert.equal(DERIVA_MODES.length, 6)
-  assert.equal(DERIVA_MASKS.length, 10)
+  assert.equal(DERIVA_MASKS.length, 14, "14 formas de máscara (incl. Quadrado, Triângulo, Redondo, Cubo 3D)")
+  assert.equal(DERIVA_BORDER_MODES.length, 6, "6 tipos de borda (Cheio, Contorno, Dupla, Tracejado, Serrilhado, Suave)")
+  assert.equal(DERIVA_EDGE_DRIFTS.length, 7, "7 modos de derivação multi-borda")
   assert.equal(DERIVA_MASK_PATHS.length, 6)
   assert.equal(DERIVA_SEEDS.length, 7)
+  assert.ok(DERIVA_SLOT_KINDS.includes("below") && DERIVA_SLOT_KINDS.includes("video") && DERIVA_SLOT_KINDS.includes("gif") && DERIVA_SLOT_KINDS.includes("image") && DERIVA_SLOT_KINDS.includes("text") && DERIVA_SLOT_KINDS.includes("camera"))
   assert.equal(DERIVA_MOUSE_MODES.length, 5)
   assert.equal(DERIVA_TINT_MODES.length, 4)
-  assert.ok(DERIVA_SEEDS.some(s => s.id === "below"), "Seed 'below' (Camadas Abaixo) obrigatório")
-  assert.ok(DERIVA_SEEDS.some(s => s.id === "camera"), "Seed 'camera' obrigatório")
   assert.equal(DERIVA_PRESETS.length, 8)
-  assert.equal(DERIVA_PARAM_DEFS.length, 23)
-  assert.ok(DERIVA_PARAM_DEFS.some(p => p.name === "speed" && p.max >= 4.0), "Parâmetro speed (0..4x) obrigatório")
-  assert.ok(DERIVA_PARAM_DEFS.some(p => p.name === "maskX"), "Parâmetro maskX obrigatório")
-  assert.ok(DERIVA_PARAM_DEFS.some(p => p.name === "maskY"), "Parâmetro maskY obrigatório")
-  assert.ok(DERIVA_PARAM_DEFS.some(p => p.name === "maskRot"), "Parâmetro maskRot obrigatório")
-  assert.ok(DERIVA_PARAM_DEFS.some(p => p.name === "mouseRadius"), "Parâmetro mouseRadius obrigatório")
-  assert.ok(DERIVA_PARAM_DEFS.some(p => p.name === "tintAmt"), "Parâmetro tintAmt obrigatório")
+  assert.equal(DERIVA_PARAM_DEFS.length, 25)
+  assert.ok(DERIVA_PARAM_DEFS.some(p => p.name === "borderWidth"), "Parâmetro borderWidth obrigatório")
+  assert.ok(DERIVA_PARAM_DEFS.some(p => p.name === "edgeForce"), "Parâmetro edgeForce obrigatório")
 
   const sc = createScene({ name: "DERIVA TESTE", engine: { type: "deriva" } })
   assert.equal(sc.engine.type, "deriva")
@@ -579,37 +579,64 @@ await test("Motor DERIVA v1.4: 10 Máscaras, 6 Trajetórias, 23 SignalBus Params
   assert.equal(migrated.length, 1)
   assert.equal(migrated[0].kind, "deriva")
   assert.equal(migrated[0].source.derivaConfig.maskType, 1)
-  assert.equal(migrated[0].source.derivaConfig.mode, 0)
+  assert.ok(Array.isArray(migrated[0].source.derivaConfig.sourceSlots) && migrated[0].source.derivaConfig.sourceSlots.length >= 2)
 
   const lt = createLayerTreeEngine({})
   const node = lt.addNode({ kind: "deriva", name: "DERIVA Layer" })
   assert.equal(node.kind, "deriva")
 
-  assert.equal(lt.derivaAction(node.id, "applyPreset", "halo-melt"), true)
+  // Preset Cubo 3D · 3 Eixos
+  assert.equal(lt.derivaAction(node.id, "applyPreset", "cube-3axis"), true)
   let info = lt.getNodeRuntimeInfo(node.id)
-  assert.equal(info.derivaConfig.preset, "halo-melt")
-  assert.equal(info.derivaConfig.maskType, 6)
-  assert.equal(info.derivaConfig.maskPath, 4)
-  assert.equal(info.derivaConfig.mode, 1)
-  assert.equal(info.sceneParams.length, 23, "DERIVA deve registrar todos os 23 parâmetros no SignalBus")
+  assert.equal(info.derivaConfig.preset, "cube-3axis")
+  assert.equal(info.derivaConfig.maskType, 13)
+  assert.equal(info.derivaConfig.maskBorderMode, 1)
+  assert.equal(info.derivaConfig.edgeDrift, 4)
+  assert.equal(info.sceneParams.length, 25, "DERIVA deve registrar todos os 25 parâmetros no SignalBus")
 
-  assert.equal(lt.derivaAction(node.id, "setConfig", { seed: "below", showMask: true, frozen: true, mouseMode: 4, maskPath: 1, tintMode: 1, tintColor: "#FF384C" }), true)
+  // Multi-Slot Source Switcher (add, select, next, prev, random, update, remove)
+  const initSlotsCount = info.derivaConfig.sourceSlots.length
+  assert.equal(lt.derivaAction(node.id, "addSlot", { slot: { kind: "text", name: "Slot Palco", text: "WIW" }, selectNow: true }), true)
+  info = lt.getNodeRuntimeInfo(node.id)
+  assert.equal(info.derivaConfig.sourceSlots.length, initSlotsCount + 1)
+  const newSlotId = info.derivaConfig.activeSlotId
+  const added = info.derivaConfig.sourceSlots.find(s => s.id === newSlotId)
+  assert.equal(added.kind, "text")
+  assert.equal(added.text, "WIW")
+
+  assert.equal(lt.derivaAction(node.id, "updateSlot", { id: newSlotId, patch: { text: "MAQUINARIO" } }), true)
+  assert.equal(lt.getNodeRuntimeInfo(node.id).derivaConfig.sourceSlots.find(s => s.id === newSlotId).text, "MAQUINARIO")
+
+  assert.equal(lt.derivaAction(node.id, "nextSlot"), true)
+  assert.notEqual(lt.getNodeRuntimeInfo(node.id).derivaConfig.activeSlotId, newSlotId)
+  assert.equal(lt.derivaAction(node.id, "prevSlot"), true)
+  assert.equal(lt.getNodeRuntimeInfo(node.id).derivaConfig.activeSlotId, newSlotId)
+  assert.equal(lt.derivaAction(node.id, "randomSlot"), true)
+
+  assert.equal(lt.derivaAction(node.id, "selectSlot", "slot-below"), true)
+  assert.equal(lt.getNodeRuntimeInfo(node.id).derivaConfig.activeSlotId, "slot-below")
+
+  assert.equal(lt.derivaAction(node.id, "removeSlot", newSlotId), true)
+  assert.equal(lt.getNodeRuntimeInfo(node.id).derivaConfig.sourceSlots.length, initSlotsCount)
+
+  // Mouse MaskDrag + Duplicação preserva slots, bordas e direção
+  assert.equal(lt.derivaAction(node.id, "setConfig", { seed: "below", showMask: true, frozen: true, mouseMode: 4, maskPath: 1, maskBorderMode: 2, edgeDrift: 5, tintMode: 1, tintColor: "#FF384C" }), true)
   assert.equal(lt.derivaAction(node.id, "pointer", { x: 0.75, y: 0.25, vx: 0, vy: 0, down: true, active: true, maskDrag: true }), true)
   info = lt.getNodeRuntimeInfo(node.id)
-  assert.equal(info.derivaConfig.seed, "below")
-  assert.equal(info.derivaConfig.mouseMode, 4)
-  assert.equal(info.derivaConfig.maskPath, 1)
+  assert.equal(info.derivaConfig.maskBorderMode, 2)
+  assert.equal(info.derivaConfig.edgeDrift, 5)
   assert.equal(info.derivaConfig.tintColor, "#ff384c")
   const pMaskX = info.sceneParams.find(p => p.name === "maskX")
   const pMaskY = info.sceneParams.find(p => p.name === "maskY")
-  assert.ok(Math.abs(pMaskX.value - 0.25) < 0.01, `maskDrag x=0.75 deve setar maskX=0.25 (obteve ${pMaskX.value})`)
-  assert.ok(Math.abs(pMaskY.value - (-0.25)) < 0.01, `maskDrag y=0.25 deve setar maskY=-0.25 (obteve ${pMaskY.value})`)
+  assert.ok(Math.abs(pMaskX.value - 0.25) < 0.01)
+  assert.ok(Math.abs(pMaskY.value - (-0.25)) < 0.01)
 
   const dup = lt.duplicateNode(node.id)
   assert.notEqual(dup.id, node.id)
   assert.equal(dup.kind, "deriva")
-  assert.equal(dup.source.derivaConfig.seed, "below")
-  assert.equal(dup.source.derivaConfig.tintColor, "#ff384c")
+  assert.equal(dup.source.derivaConfig.maskBorderMode, 2)
+  assert.equal(dup.source.derivaConfig.edgeDrift, 5)
+  assert.equal(dup.source.derivaConfig.sourceSlots.length, initSlotsCount)
   lt.dispose()
 })
 

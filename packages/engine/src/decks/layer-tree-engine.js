@@ -923,6 +923,38 @@ export function createLayerTreeEngine({
       hit.node.sourceParams = { ...(hit.node.sourceParams || {}), ...(applied.params || {}) }
       return true
     }
+    if (action === "selectSlot") {
+      const target = payload && typeof payload === "object" ? (payload.id ?? payload.index) : payload
+      hit.node.source.derivaConfig = rt.deriva.selectSlot(target)
+      return true
+    }
+    if (action === "nextSlot") {
+      hit.node.source.derivaConfig = rt.deriva.nextSlot()
+      return true
+    }
+    if (action === "prevSlot") {
+      hit.node.source.derivaConfig = rt.deriva.prevSlot()
+      return true
+    }
+    if (action === "randomSlot") {
+      hit.node.source.derivaConfig = rt.deriva.randomSlot()
+      return true
+    }
+    if (action === "addSlot" && payload && typeof payload === "object") {
+      const slotRaw = payload.slot || payload
+      const selectNow = payload.selectNow !== false
+      hit.node.source.derivaConfig = rt.deriva.addSlot(slotRaw, selectNow)
+      return true
+    }
+    if (action === "updateSlot" && payload && typeof payload === "object") {
+      hit.node.source.derivaConfig = rt.deriva.updateSlot(payload.id, payload.patch || {})
+      return true
+    }
+    if (action === "removeSlot") {
+      const id = payload && typeof payload === "object" ? payload.id : payload
+      hit.node.source.derivaConfig = rt.deriva.removeSlot(id)
+      return true
+    }
     return false
   }
 
