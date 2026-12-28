@@ -5,15 +5,16 @@
 //   - Inspirado em Kim Asendorf (ASDF Pixel Sort / Monogrid) + DNA CHAOS (máscaras
 //     pixeladas que semeiam e populam o canvas do zero, frame a frame).
 //   - Ping-Pong GPU (`stateA <-> stateB`) com `THREE.NearestFilter` (pixels 100%
-//     nítidos mesmo após milhares de frames de deslocamento — zero borrão!).
-//   - Controle amplo de Velocidade (`speed` 0.00×..4.00× com acumulador fracionário
-//     para câmera lenta glacial até derretimento ultra-rápido + até 24 passadas GPU).
-//   - Controle ao vivo por Mouse / Touch direto no Preview (4 ferramentas:
-//     Empurrar, Pincel Carimbo, Retorno Local e Apagar Vazio).
-//   - Cor da Derivação (RGB / Color Picker + 4 modos: Original, Tingir RGB,
-//     Duotone e Rastro Colorido que tinge apenas os pixels que derivam!).
-//   - 20 parâmetros contínuos registrados no `SignalBus` → Click-to-Modulate
-//     (Áudio FFT/BPM/LFO/ML), MIDI Learn (`+CC`), Virtual MIDI e Cues nativos!
+//     nítidos mesmo após milhares de frames — zero borrão!).
+//   - 10 Formas de Máscara (Portal, 5 Portais, Fenda Slit, Ilhas Ruído, Anel/Halo,
+//     Cruz/Mira, Persiana/Grade, Estrela, Tela Cheia, Só Pincel).
+//   - 6 Padrões de Movimento da Máscara (Órbita, Fixo X/Y, Varredura H/V, Espiral,
+//     Errático) + Posição X/Y & Rotação movíveis sem conflito por Botão Direito /
+//     Alt+Arrastar ou modo dedicado `⊕ Mover Máscara`!
+//   - Controle amplo de Velocidade (`speed` 0.00×..4.00× + até 24 passadas GPU).
+//   - Cor da Derivação (RGB / Color Picker + Original, Tingir, Duotone, Só Rastro).
+//   - 23 parâmetros contínuos registrados no `SignalBus` → Click-to-Modulate
+//     (Áudio FFT/BPM/LFO/ML), MIDI Learn (`+CC`), XY Morph Pad e Cues nativos!
 // ═══════════════════════════════════════════════════════════════════════════
 import * as THREE from "three"
 
@@ -35,12 +36,25 @@ export const DERIVA_MODES = [
 ]
 
 export const DERIVA_MASKS = [
-  { id: 1, key: "portal",  label: "◎ Portal CHAOS",  desc: "Polígono pixelado pulsante no centro/órbita (DNA CHAOS)." },
-  { id: 2, key: "portals", label: "✦ 5 Portais",     desc: "5 janelas orbitando em camadas com desvio cromático." },
-  { id: 3, key: "slit",    label: "║ Fenda Slit",    desc: "Fenda varredora que imprime fitas ao cruzar o canvas." },
-  { id: 4, key: "islands", label: "❖ Ilhas Ruído",   desc: "Ilhas celulares pixeladas brotando em manchas." },
-  { id: 0, key: "full",    label: "◻ Tela Cheia",    desc: "Semeia toda a imagem e desloca o quadro inteiro." },
-  { id: 5, key: "manual",  label: "✎ Só Pincel",     desc: "Sem auto-carimbo — pinte com o mouse ou evolua os pixels." },
+  { id: 1, key: "portal",  label: "◎ Portal",     desc: "Polígono/círculo pixelado clássico (DNA CHAOS)." },
+  { id: 2, key: "portals", label: "✦ 5 Portais",  desc: "5 janelas orbitando ao redor da âncora com desvio cromático." },
+  { id: 6, key: "ring",    label: "◯ Anel / Halo",desc: "Borda oca — pixels escorrem para dentro e para fora!" },
+  { id: 7, key: "cross",   label: "✚ Cruz / Mira",desc: "Duas faixas perpendiculares rotacionáveis (estética suíça)." },
+  { id: 3, key: "slit",    label: "║ Fenda Slit", desc: "Fenda varredora que imprime fitas ao cruzar o canvas." },
+  { id: 8, key: "blinds",  label: "▤ Persiana",   desc: "Múltiplas fendas paralelas que semeiam colunas inteiras." },
+  { id: 9, key: "star",    label: "★ Estrela",    desc: "Estrela/flor geométrica de N pontas com borda pixelada." },
+  { id: 4, key: "islands", label: "❖ Ilhas Ruído",desc: "Ilhas celulares pixeladas brotando em manchas." },
+  { id: 0, key: "full",    label: "◻ Tela Cheia", desc: "Semeia toda a imagem e desloca o quadro inteiro." },
+  { id: 5, key: "manual",  label: "✎ Só Pincel",  desc: "Sem auto-carimbo — pinte com o mouse ou evolua os pixels." },
+]
+
+export const DERIVA_MASK_PATHS = [
+  { id: 0, key: "orbit",   label: "∞ Órbita",     desc: "Trajetória Lissajous suave ao redor de X/Y." },
+  { id: 1, key: "fixed",   label: "⊕ Fixo (X/Y)", desc: "Ancorado exatamente na posição X/Y (ideal p/ mover com mouse)." },
+  { id: 2, key: "sweep-h", label: "↔ Varre H",    desc: "Varredura horizontal contínua pela tela." },
+  { id: 3, key: "sweep-v", label: "↕ Varre V",    desc: "Varredura vertical contínua pela tela." },
+  { id: 4, key: "spiral",  label: "◎ Espiral",    desc: "Abre e fecha em espiral ao redor da âncora." },
+  { id: 5, key: "drift",   label: "〰 Errático",  desc: "Deriva orgânica pseudo-aleatória contínua." },
 ]
 
 export const DERIVA_SEEDS = [
@@ -60,10 +74,11 @@ export const DERIVA_WRAP_MODES = [
 ]
 
 export const DERIVA_MOUSE_MODES = [
-  { id: 0, key: "push",   label: "↗ Empurrar", desc: "Arrasta e deforma os pixels seguindo o movimento do mouse." },
-  { id: 1, key: "stamp",  label: "✎ Carimbar", desc: "Pinta matéria nova da fonte com pincel CHAOS onde arrastar." },
-  { id: 2, key: "return", label: "🧲 Retorno", desc: "Puxa os pixels sob o cursor de volta para a imagem original." },
-  { id: 3, key: "erase",  label: "✕ Apagar",   desc: "Escava vazio preto/transparente sob o cursor." },
+  { id: 0, key: "push",   label: "↗ Empurrar",     desc: "Botão esquerdo empurra pixels · Botão direito/Alt move a máscara." },
+  { id: 1, key: "stamp",  label: "✎ Carimbar",     desc: "Botão esquerdo pinta matéria nova · Botão direito/Alt move a máscara." },
+  { id: 2, key: "return", label: "🧲 Retorno",     desc: "Botão esquerdo puxa pixels de volta à origem · Botão direito/Alt move máscara." },
+  { id: 3, key: "erase",  label: "✕ Apagar",       desc: "Botão esquerdo escava vazio · Botão direito/Alt move a máscara." },
+  { id: 4, key: "mask",   label: "⊕ Mover Máscara",desc: "Arraste com botão esquerdo p/ posicionar a máscara · Scroll muda abertura!" },
 ]
 
 export const DERIVA_TINT_MODES = [
@@ -77,9 +92,9 @@ export const DERIVA_PRESETS = [
   {
     id: "chaos-portal",
     label: "Portal CHAOS + Sort",
-    config: { seed: "chaos", maskType: 1, mode: 0, wrapMode: 0, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
+    config: { seed: "chaos", maskType: 1, maskPath: 0, mode: 0, wrapMode: 0, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
     params: {
-      speed: 1.0, maskSize: 0.22, maskSides: 32, maskPix: 0.58, maskMove: 0.45, inject: 0.92,
+      speed: 1.0, maskSize: 0.22, maskSides: 32, maskPix: 0.58, maskMove: 0.45, maskX: 0, maskY: 0, maskRot: 0, inject: 0.92,
       strength: 0.80, steps: 9, angleDeg: 90, threshMin: 0.08, threshMax: 0.96, scaleDiv: 16,
       scrollX: 0.002, scrollY: -0.0025, zoom: 1.005, rotate: 0.003, returnAmt: 0, decay: 0,
       mouseRadius: 0.18, tintAmt: 0.0,
@@ -88,9 +103,9 @@ export const DERIVA_PRESETS = [
   {
     id: "below-portal",
     label: "Abaixo → Portal Sort",
-    config: { seed: "below", maskType: 1, mode: 0, wrapMode: 0, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
+    config: { seed: "below", maskType: 1, maskPath: 0, mode: 0, wrapMode: 0, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
     params: {
-      speed: 1.0, maskSize: 0.26, maskSides: 32, maskPix: 0.52, maskMove: 0.40, inject: 0.95,
+      speed: 1.0, maskSize: 0.26, maskSides: 32, maskPix: 0.52, maskMove: 0.40, maskX: 0, maskY: 0, maskRot: 0, inject: 0.95,
       strength: 0.82, steps: 8, angleDeg: 90, threshMin: 0.06, threshMax: 0.96, scaleDiv: 16,
       scrollX: 0.0015, scrollY: -0.002, zoom: 1.004, rotate: 0.002, returnAmt: 0, decay: 0,
       mouseRadius: 0.18, tintAmt: 0.0,
@@ -99,53 +114,64 @@ export const DERIVA_PRESETS = [
   {
     id: "chaos-5layers",
     label: "5 Portais + Espiral",
-    config: { seed: "chaos", maskType: 2, mode: 3, wrapMode: 0, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
+    config: { seed: "chaos", maskType: 2, maskPath: 0, mode: 3, wrapMode: 0, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
     params: {
-      speed: 1.15, maskSize: 0.24, maskSides: 32, maskPix: 0.65, maskMove: 0.72, inject: 0.95,
+      speed: 1.15, maskSize: 0.24, maskSides: 32, maskPix: 0.65, maskMove: 0.72, maskX: 0, maskY: 0, maskRot: 0, inject: 0.95,
       strength: 0.55, steps: 4, angleDeg: 45, threshMin: 0.08, threshMax: 0.96, scaleDiv: 16,
       scrollX: 0.0015, scrollY: 0.0015, zoom: 1.006, rotate: 0.005, returnAmt: 0, decay: 0,
       mouseRadius: 0.18, tintAmt: 0.0,
     },
   },
   {
-    id: "slit-monogrid",
-    label: "Fenda + Monogrid",
-    config: { seed: "editorial", maskType: 3, mode: 2, wrapMode: 0, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
+    id: "halo-melt",
+    label: "Anel Halo + Melt",
+    config: { seed: "editorial", maskType: 6, maskPath: 4, mode: 1, wrapMode: 0, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
     params: {
-      speed: 1.1, maskSize: 0.16, maskSides: 4, maskPix: 0.25, maskMove: 0.65, inject: 0.98,
-      strength: 0.72, steps: 4, angleDeg: 0, threshMin: 0.08, threshMax: 0.96, scaleDiv: 18,
-      scrollX: 0.0025, scrollY: 0, zoom: 1.0, rotate: 0, returnAmt: 0, decay: 0,
+      speed: 1.2, maskSize: 0.28, maskSides: 32, maskPix: 0.35, maskMove: 0.50, maskX: 0, maskY: 0, maskRot: 0, inject: 0.94,
+      strength: 0.82, steps: 6, angleDeg: 90, threshMin: 0.06, threshMax: 0.96, scaleDiv: 14,
+      scrollX: 0, scrollY: -0.0015, zoom: 1.004, rotate: 0.002, returnAmt: 0, decay: 0,
       mouseRadius: 0.18, tintAmt: 0.0,
     },
   },
   {
-    id: "islands-melt",
-    label: "Ilhas + Derretimento",
-    config: { seed: "brutalist", maskType: 4, mode: 1, wrapMode: 0, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
+    id: "cross-monogrid",
+    label: "Cruz + Monogrid",
+    config: { seed: "brutalist", maskType: 7, maskPath: 1, mode: 2, wrapMode: 0, showMask: false, frozen: false, mouseMode: 4, tintMode: 0 },
     params: {
-      speed: 1.25, maskSize: 0.34, maskSides: 8, maskPix: 0.60, maskMove: 0.55, inject: 0.88,
-      strength: 0.78, steps: 5, angleDeg: 90, threshMin: 0.08, threshMax: 0.96, scaleDiv: 14,
-      scrollX: 0, scrollY: -0.002, zoom: 1.002, rotate: 0, returnAmt: 0, decay: 0,
+      speed: 1.1, maskSize: 0.24, maskSides: 4, maskPix: 0.28, maskMove: 0.25, maskX: 0, maskY: 0, maskRot: 18, inject: 0.96,
+      strength: 0.76, steps: 5, angleDeg: 0, threshMin: 0.08, threshMax: 0.96, scaleDiv: 18,
+      scrollX: 0.002, scrollY: 0, zoom: 1.0, rotate: 0, returnAmt: 0, decay: 0,
       mouseRadius: 0.18, tintAmt: 0.0,
     },
   },
   {
-    id: "portal-curl",
-    label: "Portal + Fluxo Curl",
-    config: { seed: "editorial", maskType: 1, mode: 5, wrapMode: 1, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
+    id: "blinds-sort",
+    label: "Persiana + Sort",
+    config: { seed: "typo", maskType: 8, maskPath: 2, mode: 0, wrapMode: 0, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
     params: {
-      speed: 1.0, maskSize: 0.26, maskSides: 6, maskPix: 0.45, maskMove: 0.55, inject: 0.90,
+      speed: 1.3, maskSize: 0.26, maskSides: 12, maskPix: 0.22, maskMove: 0.60, maskX: 0, maskY: 0, maskRot: 0, inject: 0.92,
+      strength: 0.85, steps: 10, angleDeg: 90, threshMin: 0.08, threshMax: 0.96, scaleDiv: 16,
+      scrollX: 0.001, scrollY: -0.002, zoom: 1.0, rotate: 0, returnAmt: 0, decay: 0,
+      mouseRadius: 0.18, tintAmt: 0.0,
+    },
+  },
+  {
+    id: "star-curl",
+    label: "Estrela + Curl",
+    config: { seed: "editorial", maskType: 9, maskPath: 0, mode: 5, wrapMode: 1, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
+    params: {
+      speed: 1.05, maskSize: 0.30, maskSides: 6, maskPix: 0.42, maskMove: 0.55, maskX: 0, maskY: 0, maskRot: 0, inject: 0.92,
       strength: 0.82, steps: 5, angleDeg: 30, threshMin: 0.08, threshMax: 0.96, scaleDiv: 14,
-      scrollX: 0, scrollY: 0, zoom: 1.004, rotate: 0.002, returnAmt: 0, decay: 0.004,
+      scrollX: 0, scrollY: 0, zoom: 1.004, rotate: 0.003, returnAmt: 0, decay: 0.004,
       mouseRadius: 0.18, tintAmt: 0.0,
     },
   },
   {
     id: "asendorf-full",
     label: "Asendorf Tela Cheia",
-    config: { seed: "typo", maskType: 0, mode: 0, wrapMode: 0, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
+    config: { seed: "typo", maskType: 0, maskPath: 1, mode: 0, wrapMode: 0, showMask: false, frozen: false, mouseMode: 0, tintMode: 0 },
     params: {
-      speed: 1.4, maskSize: 0.22, maskSides: 32, maskPix: 0.20, maskMove: 0.20, inject: 0.06,
+      speed: 1.4, maskSize: 0.22, maskSides: 32, maskPix: 0.20, maskMove: 0.20, maskX: 0, maskY: 0, maskRot: 0, inject: 0.06,
       strength: 0.88, steps: 12, angleDeg: 90, threshMin: 0.14, threshMax: 0.92, scaleDiv: 16,
       scrollX: 0, scrollY: 0, zoom: 1.0, rotate: 0, returnAmt: 0, decay: 0,
       mouseRadius: 0.18, tintAmt: 0.0,
@@ -157,14 +183,15 @@ export const DEFAULT_DERIVA_CONFIG = {
   preset: "chaos-portal",
   seed: "chaos",
   maskType: 1,
+  maskPath: 0,           // 0=Órbita, 1=Fixo X/Y, 2=Varre H, 3=Varre V, 4=Espiral, 5=Errático
   mode: 0,
   wrapMode: 0,
   showMask: false,
   frozen: false,
-  mouseMode: 0,          // 0=Empurrar, 1=Carimbar, 2=Retorno Local, 3=Apagar
+  mouseMode: 0,          // 0=Empurrar, 1=Carimbar, 2=Retorno Local, 3=Apagar, 4=Mover Máscara
   tintMode: 0,           // 0=Original, 1=Tingir RGB, 2=Duotone, 3=Só Rastro
-  tintColor: "#dfb06a",  // Cor principal RGB (hex)
-  tintBg: "#12100e",     // Cor de sombra para Duotone
+  tintColor: "#dfb06a",
+  tintBg: "#12100e",
 }
 
 export const DERIVA_PARAM_DEFS = [
@@ -176,9 +203,12 @@ export const DERIVA_PARAM_DEFS = [
   { name: "threshMax",   group: "drift",  label: "Limiar Máximo",        min: 0.1,    max: 1.0,   step: 0.01,   value: 0.96   },
   { name: "scaleDiv",    group: "drift",  label: "Escala / Faixas",      min: 2,      max: 48,    step: 1,      value: 16     },
   { name: "maskSize",    group: "mask",   label: "Máscara · Abertura",   min: 0.02,   max: 0.85,  step: 0.01,   value: 0.22   },
-  { name: "maskSides",   group: "mask",   label: "Máscara · Lados",      min: 3,      max: 32,    step: 1,      value: 32     },
+  { name: "maskX",       group: "mask",   label: "Máscara · Pos X",      min: -0.5,   max: 0.5,   step: 0.01,   value: 0.0    },
+  { name: "maskY",       group: "mask",   label: "Máscara · Pos Y",      min: -0.5,   max: 0.5,   step: 0.01,   value: 0.0    },
+  { name: "maskRot",     group: "mask",   label: "Máscara · Rotação (°)",min: -180,   max: 180,   step: 1,      value: 0      },
+  { name: "maskSides",   group: "mask",   label: "Máscara · Lados/Pts",  min: 3,      max: 32,    step: 1,      value: 32     },
   { name: "maskPix",     group: "mask",   label: "Máscara · Pixelate",   min: 0.0,    max: 1.0,   step: 0.02,   value: 0.58   },
-  { name: "maskMove",    group: "mask",   label: "Máscara · Órbita",     min: 0.0,    max: 1.0,   step: 0.02,   value: 0.45   },
+  { name: "maskMove",    group: "mask",   label: "Máscara · Amplitude",  min: 0.0,    max: 1.0,   step: 0.02,   value: 0.45   },
   { name: "inject",      group: "mask",   label: "Máscara · Carimbo",    min: 0.0,    max: 1.0,   step: 0.02,   value: 0.92   },
   { name: "scrollX",     group: "global", label: "Global · Scroll X",    min: -0.02,  max: 0.02,  step: 0.0005, value: 0.002  },
   { name: "scrollY",     group: "global", label: "Global · Scroll Y",    min: -0.02,  max: 0.02,  step: 0.0005, value: -0.0025},
@@ -189,6 +219,180 @@ export const DERIVA_PARAM_DEFS = [
   { name: "mouseRadius", group: "mouse",  label: "Mouse · Raio Pincel",  min: 0.04,   max: 0.55,  step: 0.01,   value: 0.18   },
   { name: "tintAmt",     group: "color",  label: "Cor · Intensidade",    min: 0.0,    max: 1.0,   step: 0.02,   value: 0.0    },
 ]
+
+// Shared GLSL mask library used by BOTH Step pass and Display Contour HUD!
+const MASK_GLSL_COMMON = /* glsl */ `
+const float PI = 3.14159265359;
+const float TAU = 6.28318530718;
+
+float hash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+    mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+    f.y
+  );
+}
+
+vec2 rot2(vec2 p, float a) {
+  float c = cos(a), s = sin(a);
+  return vec2(p.x * c - p.y * s, p.x * s + p.y * c);
+}
+
+vec2 evalMaskAnchor() {
+  vec2 base = vec2(0.5 + uMaskPos.x, 0.5 + uMaskPos.y);
+  if (uMaskPath == 1 || uMaskMove < 0.001) return base;
+  if (uMaskPath == 0) {
+    return base + vec2(sin(uTime * 0.85) * 0.24, cos(uTime * 0.63) * 0.20) * uMaskMove;
+  }
+  if (uMaskPath == 2) {
+    return base + vec2(sin(uTime * 0.92) * 0.36, 0.0) * uMaskMove;
+  }
+  if (uMaskPath == 3) {
+    return base + vec2(0.0, sin(uTime * 0.92) * 0.32) * uMaskMove;
+  }
+  if (uMaskPath == 4) {
+    float r = (0.06 + 0.26 * (0.5 + 0.5 * sin(uTime * 0.45))) * uMaskMove;
+    return base + vec2(cos(uTime * 1.15), sin(uTime * 1.15)) * r;
+  }
+  // 5: Erratic smooth drift
+  vec2 j = vec2(
+    noise(vec2(uTime * 0.38, 1.7)) - 0.5,
+    noise(vec2(3.1, uTime * 0.38)) - 0.5
+  );
+  return base + j * 0.68 * uMaskMove;
+}
+
+vec2 applyChaosPix(vec2 p, vec2 uv, float pixAmt, float seedOff) {
+  if (pixAmt <= 0.01) return p;
+  float cells = mix(96.0, 14.0, pixAmt);
+  vec2 q = floor(uv * cells) / cells;
+  float n1 = noise(q * 6.5 + vec2(uTime * 0.45 + seedOff, -uTime * 0.32));
+  float n2 = noise(q * 6.5 + vec2(-uTime * 0.38, uTime * 0.51 + seedOff));
+  return p + (vec2(n1, n2) - 0.5) * pixAmt * 0.42;
+}
+
+float polyDist(vec2 p, float sides) {
+  float a = atan(p.y, p.x) + PI;
+  float r = TAU / max(3.0, sides);
+  return cos(floor(0.5 + a / r) * r - a) * length(p);
+}
+
+float hydraShapeMask(vec2 uv, vec2 center, float radius, float sides, float pixAmt, float rotRad, float seedOff) {
+  float asp = uRes.x / max(1.0, uRes.y);
+  vec2 p = (uv - center) * vec2(asp, 1.0);
+  p = rot2(p, rotRad);
+  p = applyChaosPix(p, uv, pixAmt, seedOff);
+  float d = polyDist(p, sides);
+  return 1.0 - smoothstep(radius - 0.008, radius + 0.008, d);
+}
+
+vec2 evalPopulationMask(vec2 uv) {
+  float pulse = 1.0 + uBeat * 0.55;
+  float asp = uRes.x / max(1.0, uRes.y);
+  vec2 ctr = evalMaskAnchor();
+
+  if (uMaskType == 0) {
+    return vec2(uInject * 0.12, 0.0);
+  }
+  if (uMaskType == 1) {
+    // 1 · Portal CHAOS
+    float rad = max(0.015, uMaskSize * (0.76 + 0.28 * sin(uTime * 1.4)) * pulse);
+    return vec2(hydraShapeMask(uv, ctr, rad, uMaskSides, uMaskPix, uMaskRot, 0.0), 0.0);
+  }
+  if (uMaskType == 2) {
+    // 2 · 5 Portais orbitando ao redor da âncora
+    float bestM = 0.0;
+    float bestHue = 0.0;
+    for (int i = 0; i < 5; i++) {
+      float fi = float(i);
+      float ang = uTime * (0.35 + fi * 0.14) * (0.3 + uMaskMove) + fi * 1.2566 + uMaskRot;
+      float orbit = (0.14 + fi * 0.065) * (0.35 + uMaskMove);
+      vec2 pCtr = ctr + vec2(cos(ang) * orbit, sin(ang * 1.3) * orbit * 0.8);
+      float rad = max(0.012, uMaskSize * (0.42 + 0.28 * sin(uTime * (1.2 + fi * 0.4) + fi)) * pulse);
+      float sides = (i == 4) ? 4.0 : uMaskSides;
+      float m = hydraShapeMask(uv, pCtr, rad, sides, uMaskPix, uMaskRot, fi * 7.3);
+      if (m > bestM) {
+        bestM = m;
+        bestHue = fi * 0.55;
+      }
+    }
+    return vec2(bestM, bestHue);
+  }
+  if (uMaskType == 3) {
+    // 3 · Fenda Slit-Scan
+    float ang = uAngle + uMaskRot + PI * 0.5;
+    vec2 dir = vec2(cos(ang), sin(ang));
+    float proj = dot(uv - ctr, dir);
+    float jitter = uMaskPix > 0.01
+      ? (noise(floor(uv * mix(80.0, 16.0, uMaskPix)) * 0.25 + uTime) - 0.5) * uMaskPix * 0.18
+      : 0.0;
+    float halfW = max(0.006, uMaskSize * 0.18 * pulse);
+    float m = 1.0 - smoothstep(halfW - 0.004, halfW + 0.004, abs(proj + jitter));
+    return vec2(m, 0.0);
+  }
+  if (uMaskType == 4) {
+    // 4 · Ilhas Celulares Pixeladas
+    float cells = mix(56.0, 10.0, uMaskPix);
+    vec2 shifted = uv - (ctr - 0.5);
+    vec2 q = floor(shifted * cells) / cells;
+    float n = noise(q * (5.0 + uMaskSides * 0.25) + vec2(uTime * (0.25 + uMaskMove * 0.8), -uTime * 0.2));
+    float cut = clamp(1.0 - uMaskSize * 1.05 * pulse, 0.12, 0.96);
+    return vec2(smoothstep(cut, cut + 0.03, n), 0.0);
+  }
+  if (uMaskType == 6) {
+    // 6 · Anel / Halo Oco (pixels nascem na borda e escorrem pra dentro e pra fora!)
+    vec2 p = rot2((uv - ctr) * vec2(asp, 1.0), uMaskRot);
+    p = applyChaosPix(p, uv, uMaskPix, 2.3);
+    float rad = max(0.04, uMaskSize * (0.82 + 0.20 * sin(uTime * 1.25)) * pulse);
+    float d = polyDist(p, uMaskSides);
+    float thick = max(0.014, rad * 0.24);
+    float m = 1.0 - smoothstep(thick - 0.006, thick + 0.006, abs(d - rad));
+    return vec2(m, 0.0);
+  }
+  if (uMaskType == 7) {
+    // 7 · Cruz / Mira Suíça (duas faixas perpendiculares rotacionáveis!)
+    vec2 p = rot2((uv - ctr) * vec2(asp, 1.0), uMaskRot + uTime * 0.18 * uMaskMove);
+    p = applyChaosPix(p, uv, uMaskPix, 4.1);
+    float barW = max(0.012, uMaskSize * 0.22 * pulse);
+    float armLen = max(0.14, uMaskSize * 1.95 * pulse);
+    float crossD = min(abs(p.x), abs(p.y));
+    float boxD = max(abs(p.x), abs(p.y));
+    float m = (1.0 - smoothstep(barW - 0.006, barW + 0.006, crossD)) *
+              (1.0 - smoothstep(armLen - 0.01, armLen + 0.01, boxD));
+    return vec2(m, 0.0);
+  }
+  if (uMaskType == 8) {
+    // 8 · Persiana / Grade de Fendas Paralelas
+    vec2 p = rot2((uv - ctr) * vec2(asp, 1.0), uMaskRot);
+    p = applyChaosPix(p, uv, uMaskPix * 0.6, 6.2);
+    float bands = max(2.0, floor(uMaskSides * 0.45));
+    float phase = p.x * bands + uTime * 0.35 * uMaskMove;
+    float stripe = abs(fract(phase) - 0.5);
+    float duty = clamp(uMaskSize * 0.52 * pulse, 0.04, 0.44);
+    float m = 1.0 - smoothstep(duty - 0.015, duty + 0.015, stripe);
+    return vec2(m, 0.0);
+  }
+  if (uMaskType == 9) {
+    // 9 · Estrela / Raio Geométrico de N Pontas
+    vec2 p = rot2((uv - ctr) * vec2(asp, 1.0), uMaskRot + uTime * 0.22 * uMaskMove);
+    p = applyChaosPix(p, uv, uMaskPix, 8.7);
+    float a = atan(p.y, p.x);
+    float pts = max(3.0, min(16.0, floor(uMaskSides)));
+    float rad = max(0.03, uMaskSize * (0.85 + 0.18 * sin(uTime * 1.3)) * pulse);
+    float starR = rad * (0.50 + 0.50 * cos(a * pts));
+    float m = 1.0 - smoothstep(starR - 0.009, starR + 0.009, length(p));
+    return vec2(m, 0.0);
+  }
+  return vec2(0.0);
+}
+`
 
 const DERIVA_STEP_FRAG = /* glsl */ `
 precision highp float;
@@ -212,6 +416,9 @@ uniform float uZoom;
 uniform float uRotate;
 uniform int uWrapMode;
 uniform int uMaskType;
+uniform int uMaskPath;
+uniform vec2 uMaskPos;
+uniform float uMaskRot;
 uniform float uMaskSize;
 uniform float uMaskSides;
 uniform float uMaskPix;
@@ -219,36 +426,16 @@ uniform float uMaskMove;
 uniform float uInject;
 uniform float uReturn;
 uniform float uDecay;
-// Mouse / Touch interaction
-uniform vec4 uPointer;    // xy=uv, z=vx, w=vy
+uniform vec4 uPointer;
 uniform float uPtrDown;
-uniform int uPtrMode;     // 0=push, 1=stamp, 2=return, 3=erase
+uniform int uPtrMode;
 uniform float uPtrRadius;
-// Trail RGB Tint (when uTintMode == 3)
 uniform int uTintMode;
 uniform vec3 uTintColor;
 uniform float uTintAmt;
 varying vec2 vUv;
 
-const float PI = 3.14159265359;
-const float TAU = 6.28318530718;
-
 float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
-
-float hash(vec2 p) {
-  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-float noise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-    mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
-    f.y
-  );
-}
 
 vec3 hueShift(vec3 col, float angle) {
   const vec3 k = vec3(0.57735);
@@ -274,75 +461,7 @@ vec4 sampleState(vec2 u) {
   return texture2D(uStatePrev, wrapUv(u));
 }
 
-float hydraShapeMask(vec2 uv, vec2 center, float radius, float sides, float pixAmt, float seedOff) {
-  float asp = uRes.x / max(1.0, uRes.y);
-  vec2 p = (uv - center) * vec2(asp, 1.0);
-  if (pixAmt > 0.01) {
-    float cells = mix(96.0, 14.0, pixAmt);
-    vec2 q = floor(uv * cells) / cells;
-    float n1 = noise(q * 6.5 + vec2(uTime * 0.45 + seedOff, -uTime * 0.32));
-    float n2 = noise(q * 6.5 + vec2(-uTime * 0.38, uTime * 0.51 + seedOff));
-    p += (vec2(n1, n2) - 0.5) * pixAmt * 0.42;
-  }
-  float a = atan(p.y, p.x) + PI;
-  float r = TAU / max(3.0, sides);
-  float d = cos(floor(0.5 + a / r) * r - a) * length(p);
-  return 1.0 - smoothstep(radius - 0.008, radius + 0.008, d);
-}
-
-vec2 evalPopulationMask(vec2 uv) {
-  float pulse = 1.0 + uBeat * 0.55;
-  if (uMaskType == 0) {
-    return vec2(uInject * 0.12, 0.0);
-  }
-  if (uMaskType == 1) {
-    vec2 ctr = vec2(
-      0.5 + sin(uTime * 0.85) * 0.24 * uMaskMove,
-      0.5 + cos(uTime * 0.63) * 0.20 * uMaskMove
-    );
-    float rad = max(0.015, uMaskSize * (0.72 + 0.35 * sin(uTime * 1.4)) * pulse);
-    float m = hydraShapeMask(uv, ctr, rad, uMaskSides, uMaskPix, 0.0);
-    return vec2(m, 0.0);
-  }
-  if (uMaskType == 2) {
-    float bestM = 0.0;
-    float bestHue = 0.0;
-    for (int i = 0; i < 5; i++) {
-      float fi = float(i);
-      float ang = uTime * (0.35 + fi * 0.14) * (0.3 + uMaskMove) + fi * 1.2566;
-      float orbit = (0.14 + fi * 0.065) * (0.35 + uMaskMove);
-      vec2 ctr = vec2(0.5 + cos(ang) * orbit, 0.5 + sin(ang * 1.3) * orbit * 0.8);
-      float rad = max(0.012, uMaskSize * (0.42 + 0.28 * sin(uTime * (1.2 + fi * 0.4) + fi)) * pulse);
-      float sides = (i == 4) ? 4.0 : uMaskSides;
-      float m = hydraShapeMask(uv, ctr, rad, sides, uMaskPix, fi * 7.3);
-      if (m > bestM) {
-        bestM = m;
-        bestHue = fi * 0.55;
-      }
-    }
-    return vec2(bestM, bestHue);
-  }
-  if (uMaskType == 3) {
-    vec2 dir = vec2(cos(uAngle + PI * 0.5), sin(uAngle + PI * 0.5));
-    float pos = 0.5 + sin(uTime * (0.45 + uMaskMove * 1.1)) * 0.38 * uMaskMove;
-    float proj = dot(uv - 0.5, dir) + 0.5;
-    float jitter = uMaskPix > 0.01
-      ? (noise(floor(uv * mix(80.0, 16.0, uMaskPix)) * 0.25 + uTime) - 0.5) * uMaskPix * 0.18
-      : 0.0;
-    float halfW = max(0.006, uMaskSize * 0.18 * pulse);
-    float m = 1.0 - smoothstep(halfW - 0.004, halfW + 0.004, abs(proj + jitter - pos));
-    return vec2(m, 0.0);
-  }
-  if (uMaskType == 4) {
-    float cells = mix(56.0, 10.0, uMaskPix);
-    vec2 q = floor(uv * cells) / cells;
-    float n = noise(q * (5.0 + uMaskSides * 0.25) + vec2(uTime * (0.25 + uMaskMove * 0.8), -uTime * 0.2));
-    float cut = clamp(1.0 - uMaskSize * 1.05 * pulse, 0.12, 0.96);
-    float m = smoothstep(cut, cut + 0.03, n);
-    return vec2(m, 0.0);
-  }
-  return vec2(0.0);
-}
+${MASK_GLSL_COMMON}
 
 void main() {
   vec2 texel = 1.0 / max(vec2(1.0), uRes);
@@ -351,7 +470,6 @@ void main() {
   float asp = uRes.x / max(1.0, uRes.y);
   float spdMul = max(0.0, uSpeed);
 
-  // 1. Global CHAOS forces (scaled by Speed!) + Mouse Push on first substep
   if (uIsFirstSub == 1) {
     if (spdMul > 0.001) {
       vec2 p = uv - 0.5;
@@ -366,7 +484,6 @@ void main() {
       uv = p + 0.5 - uScroll * min(3.5, spdMul);
     }
 
-    // Mouse Push tool (mode 0) — works live on drag!
     if (uPtrMode == 0 && length(uPointer.zw) > 0.00005) {
       vec2 dp = (vUv - uPointer.xy) * vec2(asp, 1.0);
       float rad = max(0.03, uPtrRadius);
@@ -377,7 +494,6 @@ void main() {
 
   vec4 res = sampleState(uv);
 
-  // 2. Pixel Displacement Rules (gated by uDoDisplace + scaled by uSpeed!)
   if (uDoDisplace == 1) {
     if (uMode == 0 && uStrength > 0.02) {
       vec2 stepDir = vec2(
@@ -444,9 +560,7 @@ void main() {
     }
   }
 
-  // 3. First substep: Trail Tint, Decay, Elastic Return, Auto Mask & Mouse Brush!
   if (uIsFirstSub == 1) {
-    // Mode 3 ("Só Rastro"): gradually dyes drifting pixels into chosen RGB color!
     if (uTintMode == 3 && uTintAmt > 0.005 && res.a > 0.02 && spdMul > 0.001) {
       float rl = luma(res.rgb);
       vec3 dyed = clamp(uTintColor * (0.25 + rl * 1.25), 0.0, 1.0);
@@ -467,7 +581,6 @@ void main() {
       res = mix(res, targetHome, clamp(uReturn * 0.75, 0.0, 1.0));
     }
 
-    // Automatic CHAOS Population Mask Stamping
     vec2 mInfo = evalPopulationMask(vUv);
     float stamp = clamp(mInfo.x * uInject, 0.0, 1.0);
     if (stamp > 0.001) {
@@ -476,9 +589,9 @@ void main() {
       res = mix(res, vec4(srcCol, 1.0), stamp);
     }
 
-    // Mouse Interactive Brush Tools (Carimbar / Retorno Local / Apagar)
-    if (uPtrDown > 0.5 && uPtrMode != 0) {
-      float bMask = hydraShapeMask(vUv, uPointer.xy, max(0.02, uPtrRadius), uMaskSides, uMaskPix * 0.75, 3.1);
+    // Mouse Interactive Brush Tools (Carimbar=1 / Retorno=2 / Apagar=3; 0=Push; 4=MoveMask)
+    if (uPtrDown > 0.5 && uPtrMode >= 1 && uPtrMode <= 3) {
+      float bMask = hydraShapeMask(vUv, uPointer.xy, max(0.02, uPtrRadius), uMaskSides, uMaskPix * 0.75, uMaskRot, 3.1);
       if (bMask > 0.005) {
         if (uPtrMode == 1) {
           vec3 srcCol = texture2D(uOrigin, vUv).rgb;
@@ -503,69 +616,37 @@ uniform sampler2D uState;
 uniform vec2 uRes;
 uniform float uTime;
 uniform float uBeat;
+uniform float uAngle;
 uniform int uMaskType;
+uniform int uMaskPath;
+uniform vec2 uMaskPos;
+uniform float uMaskRot;
 uniform float uMaskSize;
 uniform float uMaskSides;
 uniform float uMaskPix;
 uniform float uMaskMove;
+uniform float uInject;
 uniform int uShowMask;
-// Color grading / RGB Tint
-uniform int uTintMode;    // 0=orig, 1=tint, 2=duotone, 3=trail (applied in step)
+uniform int uTintMode;
 uniform vec3 uTintColor;
 uniform vec3 uTintBg;
 uniform float uTintAmt;
-// Live Mouse Cursor Ring
 uniform vec4 uPointer;
 uniform float uPtrActive;
+uniform float uPtrMaskDrag;
 uniform float uPtrRadius;
 varying vec2 vUv;
 
-const float PI = 3.14159265359;
-const float TAU = 6.28318530718;
-
 float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-    mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
-    f.y
-  );
-}
-
-float maskOutline(vec2 uv) {
-  if (uMaskType != 1) return 0.0;
-  float asp = uRes.x / max(1.0, uRes.y);
-  float pulse = 1.0 + uBeat * 0.55;
-  vec2 ctr = vec2(
-    0.5 + sin(uTime * 0.85) * 0.24 * uMaskMove,
-    0.5 + cos(uTime * 0.63) * 0.20 * uMaskMove
-  );
-  vec2 p = (uv - ctr) * vec2(asp, 1.0);
-  if (uMaskPix > 0.01) {
-    float cells = mix(96.0, 14.0, uMaskPix);
-    vec2 q = floor(uv * cells) / cells;
-    p += (vec2(
-      noise(q * 6.5 + vec2(uTime * 0.45, -uTime * 0.32)),
-      noise(q * 6.5 + vec2(-uTime * 0.38, uTime * 0.51))
-    ) - 0.5) * uMaskPix * 0.42;
-  }
-  float a = atan(p.y, p.x) + PI;
-  float r = TAU / max(3.0, uMaskSides);
-  float d = cos(floor(0.5 + a / r) * r - a) * length(p);
-  float rad = max(0.015, uMaskSize * (0.72 + 0.35 * sin(uTime * 1.4)) * pulse);
-  return 1.0 - smoothstep(0.004, 0.013, abs(d - rad));
-}
+${MASK_GLSL_COMMON}
 
 void main() {
   vec4 s = texture2D(uState, vUv);
   vec3 col = s.rgb;
   float alpha = s.a;
+  float asp = uRes.x / max(1.0, uRes.y);
 
-  // Color of Derivation (RGB / Color Picker modes 1 & 2)
   if (uTintAmt > 0.005 && alpha > 0.01) {
     float lum = clamp(luma(col), 0.0, 1.0);
     if (uTintMode == 1) {
@@ -577,17 +658,29 @@ void main() {
     }
   }
 
-  if (uShowMask == 1 && uMaskType == 1) {
-    float edge = maskOutline(vUv);
-    if (edge > 0.01) {
+  // Universal Mask Contour HUD (works for ALL 10 mask shapes + shows while dragging mask!)
+  if ((uShowMask == 1 || uPtrMaskDrag > 0.5) && uMaskType != 0 && uMaskType != 5) {
+    vec2 stepUv = vec2(2.0) / max(vec2(1.0), uRes);
+    float mC = evalPopulationMask(vUv).x;
+    float mR = evalPopulationMask(vUv + vec2(stepUv.x, 0.0)).x;
+    float mU = evalPopulationMask(vUv + vec2(0.0, stepUv.y)).x;
+    float edge = clamp((abs(mC - mR) + abs(mC - mU)) * 1.6, 0.0, 1.0);
+    if (edge > 0.02) {
       col = mix(col, vec3(0.875, 0.69, 0.416), edge * 0.88);
       alpha = max(alpha, edge * 0.88);
     }
+    // Anchor crosshair ⊕ at (0.5 + uMaskPos)
+    vec2 anc = vec2(0.5 + uMaskPos.x, 0.5 + uMaskPos.y);
+    vec2 da = abs((vUv - anc) * vec2(asp, 1.0));
+    float ch = ((da.x < 0.0025 && da.y < 0.022) || (da.y < 0.0025 && da.x < 0.022)) ? 1.0 : 0.0;
+    if (ch > 0.5) {
+      col = mix(col, vec3(0.875, 0.69, 0.416), 0.9);
+      alpha = max(alpha, 0.9);
+    }
   }
 
-  // Subtle editorial gold ring while dragging mouse on preview
-  if (uPtrActive > 0.5) {
-    float asp = uRes.x / max(1.0, uRes.y);
+  // Brush ring when interacting with pixels (not when dragging mask!)
+  if (uPtrActive > 0.5 && uPtrMaskDrag < 0.5) {
     float dPtr = length((vUv - uPointer.xy) * vec2(asp, 1.0));
     float ring = 1.0 - smoothstep(0.003, 0.009, abs(dPtr - max(0.02, uPtrRadius)));
     if (ring > 0.01) {
@@ -649,6 +742,7 @@ export function normalizeDerivaConfig(raw = {}) {
   const validSeeds = new Set(DERIVA_SEEDS.map(s => s.id))
   const modeNum = Number(cfg.mode)
   const maskNum = Number(cfg.maskType)
+  const pathNum = Number(cfg.maskPath)
   const wrapNum = Number(cfg.wrapMode)
   const mouseNum = Number(cfg.mouseMode)
   const tintNum = Number(cfg.tintMode)
@@ -656,11 +750,12 @@ export function normalizeDerivaConfig(raw = {}) {
     preset: typeof cfg.preset === "string" ? cfg.preset : DEFAULT_DERIVA_CONFIG.preset,
     seed: validSeeds.has(cfg.seed) ? cfg.seed : DEFAULT_DERIVA_CONFIG.seed,
     mode: Number.isFinite(modeNum) ? Math.max(0, Math.min(5, Math.round(modeNum))) : DEFAULT_DERIVA_CONFIG.mode,
-    maskType: Number.isFinite(maskNum) ? Math.max(0, Math.min(5, Math.round(maskNum))) : DEFAULT_DERIVA_CONFIG.maskType,
+    maskType: Number.isFinite(maskNum) ? Math.max(0, Math.min(9, Math.round(maskNum))) : DEFAULT_DERIVA_CONFIG.maskType,
+    maskPath: Number.isFinite(pathNum) ? Math.max(0, Math.min(5, Math.round(pathNum))) : DEFAULT_DERIVA_CONFIG.maskPath,
     wrapMode: Number.isFinite(wrapNum) ? Math.max(0, Math.min(2, Math.round(wrapNum))) : DEFAULT_DERIVA_CONFIG.wrapMode,
     showMask: Boolean(cfg.showMask),
     frozen: Boolean(cfg.frozen),
-    mouseMode: Number.isFinite(mouseNum) ? Math.max(0, Math.min(3, Math.round(mouseNum))) : DEFAULT_DERIVA_CONFIG.mouseMode,
+    mouseMode: Number.isFinite(mouseNum) ? Math.max(0, Math.min(4, Math.round(mouseNum))) : DEFAULT_DERIVA_CONFIG.mouseMode,
     tintMode: Number.isFinite(tintNum) ? Math.max(0, Math.min(3, Math.round(tintNum))) : DEFAULT_DERIVA_CONFIG.tintMode,
     tintColor: normalizeHex(cfg.tintColor, DEFAULT_DERIVA_CONFIG.tintColor),
     tintBg: normalizeHex(cfg.tintBg, DEFAULT_DERIVA_CONFIG.tintBg),
@@ -695,8 +790,7 @@ export function createDerivaRunner({
   let stepAccum = 0
   let lastStaticSeedDrawn = ""
 
-  // Live Mouse / Touch state
-  const pointer = { x: 0.5, y: 0.5, vx: 0, vy: 0, down: false, active: false }
+  const pointer = { x: 0.5, y: 0.5, vx: 0, vy: 0, down: false, active: false, maskDrag: false }
   const config = { ...DEFAULT_DERIVA_CONFIG }
   const paramValues = {}
   for (const def of DERIVA_PARAM_DEFS) paramValues[def.name] = def.value
@@ -868,6 +962,9 @@ export function createDerivaRunner({
         uRotate:     { value: 0.003 },
         uWrapMode:   { value: 0 },
         uMaskType:   { value: 1 },
+        uMaskPath:   { value: 0 },
+        uMaskPos:    { value: new THREE.Vector2(0, 0) },
+        uMaskRot:    { value: 0 },
         uMaskSize:   { value: 0.22 },
         uMaskSides:  { value: 32 },
         uMaskPix:    { value: 0.58 },
@@ -893,23 +990,29 @@ export function createDerivaRunner({
       vertexShader: DERIVA_QUAD_VS,
       fragmentShader: DERIVA_DISPLAY_FRAG,
       uniforms: {
-        uState:     { value: dummyTex },
-        uRes:       { value: new THREE.Vector2(simW, simH) },
-        uTime:      { value: 0 },
-        uBeat:      { value: 0 },
-        uMaskType:  { value: 1 },
-        uMaskSize:  { value: 0.22 },
-        uMaskSides: { value: 32 },
-        uMaskPix:   { value: 0.58 },
-        uMaskMove:  { value: 0.45 },
-        uShowMask:  { value: 0 },
-        uTintMode:  { value: 0 },
-        uTintColor: { value: new THREE.Vector3(0.875, 0.69, 0.416) },
-        uTintBg:    { value: new THREE.Vector3(0.07, 0.063, 0.055) },
-        uTintAmt:   { value: 0.0 },
-        uPointer:   { value: new THREE.Vector4(0.5, 0.5, 0, 0) },
-        uPtrActive: { value: 0.0 },
-        uPtrRadius: { value: 0.18 },
+        uState:       { value: dummyTex },
+        uRes:         { value: new THREE.Vector2(simW, simH) },
+        uTime:        { value: 0 },
+        uBeat:        { value: 0 },
+        uAngle:       { value: Math.PI * 0.5 },
+        uMaskType:    { value: 1 },
+        uMaskPath:    { value: 0 },
+        uMaskPos:     { value: new THREE.Vector2(0, 0) },
+        uMaskRot:     { value: 0 },
+        uMaskSize:    { value: 0.22 },
+        uMaskSides:   { value: 32 },
+        uMaskPix:     { value: 0.58 },
+        uMaskMove:    { value: 0.45 },
+        uInject:      { value: 0.92 },
+        uShowMask:    { value: 0 },
+        uTintMode:    { value: 0 },
+        uTintColor:   { value: new THREE.Vector3(0.875, 0.69, 0.416) },
+        uTintBg:      { value: new THREE.Vector3(0.07, 0.063, 0.055) },
+        uTintAmt:     { value: 0.0 },
+        uPointer:     { value: new THREE.Vector4(0.5, 0.5, 0, 0) },
+        uPtrActive:   { value: 0.0 },
+        uPtrMaskDrag: { value: 0.0 },
+        uPtrRadius:   { value: 0.18 },
       },
       depthTest: false,
       depthWrite: false,
@@ -969,7 +1072,6 @@ export function createDerivaRunner({
     const next = normalizeDerivaConfig({ ...config, ...patch })
     const maskChangedToFull = next.maskType === 0 && config.maskType !== 0
     Object.assign(config, next)
-    // Auto-lift tintAmt to 0.85 when user switches tintMode from 0 (Original) -> color mode while tintAmt is 0!
     if (prevTintMode === 0 && next.tintMode !== 0 && pVal("tintAmt", 0) < 0.02) {
       paramValues.tintAmt = 0.85
       if (signalBus) signalBus.setSceneParamValue("tintAmt", 0.85)
@@ -1009,6 +1111,24 @@ export function createDerivaRunner({
     if (typeof p.down === "boolean") pointer.down = p.down
     if (typeof p.active === "boolean") pointer.active = p.active
     else if (pointer.down) pointer.active = true
+    if (typeof p.maskDrag === "boolean") pointer.maskDrag = p.maskDrag
+
+    // Conflict-free Mask Dragging (Right-Click / Alt+Drag / mouseMode === 4)!
+    if (pointer.maskDrag && pointer.down) {
+      const mx = Math.max(-0.5, Math.min(0.5, pointer.x - 0.5))
+      const my = Math.max(-0.5, Math.min(0.5, pointer.y - 0.5))
+      paramValues.maskX = mx
+      paramValues.maskY = my
+      if (signalBus) {
+        signalBus.setSceneParamValue("maskX", mx)
+        signalBus.setSceneParamValue("maskY", my)
+      }
+    }
+    if (Number.isFinite(Number(p.maskSizeDelta)) && Number(p.maskSizeDelta) !== 0) {
+      const nextSz = Math.max(0.02, Math.min(0.85, pVal("maskSize", 0.22) + Number(p.maskSizeDelta)))
+      paramValues.maskSize = nextSz
+      if (signalBus) signalBus.setSceneParamValue("maskSize", nextSz)
+    }
   }
 
   function requestClear() {
@@ -1052,6 +1172,9 @@ export function createDerivaRunner({
 
     const speed       = Math.max(0, pVal("speed", 1.0))
     const maskSize    = pVal("maskSize", 0.22)
+    const maskX       = pVal("maskX", 0.0)
+    const maskY       = pVal("maskY", 0.0)
+    const maskRotRad  = (pVal("maskRot", 0) * Math.PI) / 180
     const maskSides   = pVal("maskSides", 32)
     const maskPix     = pVal("maskPix", 0.58)
     const maskMove    = pVal("maskMove", 0.45)
@@ -1072,12 +1195,9 @@ export function createDerivaRunner({
     const tintAmt     = pVal("tintAmt", 0.0)
 
     if (!config.frozen) {
-      // Fractional frame accumulator for glacial slow-motion (speed < 1.0)
-      // AND scaled substeps for ultra-fast melting/sorting (speed > 1.0 up to 4.0×)!
       let doDisplace = speed > 0.005
       let iters = 1
       if (config.mode === 0 || config.mode === 4) {
-        // Discrete pixel-swap / sand modes: fractional stepper when speed < 1!
         const desiredSteps = stepsRaw * speed
         if (desiredSteps < 1.0) {
           stepAccum += desiredSteps
@@ -1096,11 +1216,11 @@ export function createDerivaRunner({
           doDisplace = true
         }
       } else {
-        // Continuous advection modes (Melt, Monogrid, CHAOS, Curl)
         const baseSubs = Math.max(1, Math.ceil(stepsRaw / 4))
         iters = speed <= 0.005 ? 1 : Math.max(1, Math.min(8, Math.round(baseSubs * Math.max(0.5, Math.min(2.0, speed)))))
       }
 
+      const effPtrMode = pointer.maskDrag ? 4 : config.mouseMode
       const u = stepMat.uniforms
       u.uOrigin.value = originTex
       u.uRes.value.set(simW, simH)
@@ -1119,6 +1239,9 @@ export function createDerivaRunner({
       u.uRotate.value = rotate
       u.uWrapMode.value = config.wrapMode
       u.uMaskType.value = config.maskType
+      u.uMaskPath.value = config.maskPath
+      u.uMaskPos.value.set(maskX, maskY)
+      u.uMaskRot.value = maskRotRad
       u.uMaskSize.value = maskSize
       u.uMaskSides.value = maskSides
       u.uMaskPix.value = maskPix
@@ -1127,8 +1250,8 @@ export function createDerivaRunner({
       u.uReturn.value = returnAmt
       u.uDecay.value = decay
       u.uPointer.value.set(pointer.x, pointer.y, pointer.vx, pointer.vy)
-      u.uPtrDown.value = pointer.down ? 1.0 : 0.0
-      u.uPtrMode.value = config.mouseMode
+      u.uPtrDown.value = (pointer.down && !pointer.maskDrag) ? 1.0 : 0.0
+      u.uPtrMode.value = effPtrMode
       u.uPtrRadius.value = mouseRadius
       u.uTintMode.value = config.tintMode
       hexToRgbVec(config.tintColor, u.uTintColor.value)
@@ -1145,7 +1268,6 @@ export function createDerivaRunner({
         stateB = tmp
       }
 
-      // Smooth pointer velocity decay after push
       pointer.vx *= 0.62
       pointer.vy *= 0.62
       if (Math.abs(pointer.vx) < 0.00002) pointer.vx = 0
@@ -1157,11 +1279,16 @@ export function createDerivaRunner({
     du.uRes.value.set(simW, simH)
     du.uTime.value = timeSec
     du.uBeat.value = beat
+    du.uAngle.value = angleRad
     du.uMaskType.value = config.maskType
+    du.uMaskPath.value = config.maskPath
+    du.uMaskPos.value.set(maskX, maskY)
+    du.uMaskRot.value = maskRotRad
     du.uMaskSize.value = maskSize
     du.uMaskSides.value = maskSides
     du.uMaskPix.value = maskPix
     du.uMaskMove.value = maskMove
+    du.uInject.value = inject
     du.uShowMask.value = config.showMask ? 1 : 0
     du.uTintMode.value = config.tintMode
     hexToRgbVec(config.tintColor, du.uTintColor.value)
@@ -1169,6 +1296,7 @@ export function createDerivaRunner({
     du.uTintAmt.value = tintAmt
     du.uPointer.value.set(pointer.x, pointer.y, pointer.vx, pointer.vy)
     du.uPtrActive.value = (pointer.down || pointer.active) ? 1.0 : 0.0
+    du.uPtrMaskDrag.value = (pointer.maskDrag || config.mouseMode === 4) && (pointer.down || pointer.active) ? 1.0 : 0.0
     du.uPtrRadius.value = mouseRadius
 
     const prevColor = new THREE.Color()

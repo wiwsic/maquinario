@@ -895,6 +895,12 @@ export function createLayerTreeEngine({
     }
     if (action === "pointer" && payload && typeof payload === "object") {
       rt.deriva.setPointer(payload)
+      // Persist maskX/maskY/maskSize when user repositions mask via mouse!
+      if (payload.maskDrag && payload.down) {
+        if (!hit.node.sourceParams) hit.node.sourceParams = {}
+        hit.node.sourceParams.maskX = Math.max(-0.5, Math.min(0.5, Number(payload.x ?? 0.5) - 0.5))
+        hit.node.sourceParams.maskY = Math.max(-0.5, Math.min(0.5, Number(payload.y ?? 0.5) - 0.5))
+      }
       return true
     }
     if (action === "clear") {

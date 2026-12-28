@@ -32,6 +32,7 @@
   let hidden = $derived(workspace.isHidden(id));
   let locked = $derived(workspace.locked);
   let focused = $derived(workspace.focusedPanelId === id);
+  let focusSplit = $derived(focused && id !== 'create_preview' && workspace.focusPreviewVisible);
   let rect = $derived(workspace.getRect(tab, id));
 
   let isMobile = $derived(containerWidth > 0 && containerWidth < 900);
@@ -48,6 +49,7 @@
   let pxH = $derived(rect.h * GRID_ROW_H + Math.max(0, rect.h - 1) * GRID_GAP);
 
   let styleStr = $derived.by(() => {
+    if (focusSplit) return `--fp-w:${workspace.focusPreviewWidthPct}vw;`;
     if (isMobile || focused) return '';
     const w = resizePx ? resizePx.w : pxW;
     const h = resizePx ? resizePx.h : pxH;
@@ -191,7 +193,7 @@
     ></div>
   {/if}
   <section
-    class="st-panel {focused ? 'is-focused' : isMobile ? 'is-mobile' : 'is-grid2d'} {minimized && !focused ? 'minimized' : ''} {locked ? 'locked' : ''} {activeMode === 'drag' ? 'is-dragging' : ''} {activeMode === 'resize' ? 'is-resizing' : ''}"
+    class="st-panel {focused ? 'is-focused' : isMobile ? 'is-mobile' : 'is-grid2d'} {focusSplit ? 'with-split-preview' : ''} {minimized && !focused ? 'minimized' : ''} {locked ? 'locked' : ''} {activeMode === 'drag' ? 'is-dragging' : ''} {activeMode === 'resize' ? 'is-resizing' : ''}"
     style={styleStr}
     data-panel-id={id}
   >
@@ -217,11 +219,19 @@
           {@render headerRight()}
         {/if}
         <div class="ctl-group">
+          {#if focused && id !== 'create_preview' && !workspace.focusPreviewVisible}
+            <button
+              type="button"
+              class="ctl-btn expand is-active"
+              onclick={() => workspace.setFocusPreviewVisible(true)}
+              title="Mostrar Preview ao vivo ao lado deste painel"
+            >👁 Preview</button>
+          {/if}
           <button
             type="button"
             class="ctl-btn expand {focused ? 'is-active' : ''}"
             onclick={() => workspace.toggleFocusPanel(id)}
-            title={focused ? 'Recolher Modo Foco (Esc)' : 'Expandir este bloco em Modo Foco (sem distrações)'}
+            title={focused ? 'Recolher Modo Foco (Esc)' : 'Expandir com Preview ao lado (Modo Foco)'}
             aria-label={focused ? 'Recolher Modo Foco' : 'Expandir bloco em Modo Foco'}
           >{focused ? '⤡ Recolher' : '⤢'}</button>
           {#if !focused}
@@ -342,6 +352,24 @@
     box-shadow: 0 28px 80px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(223, 176, 106, 0.18);
     background: var(--panel);
     animation: pf-pop-in 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .st-panel.is-focused.with-split-preview {
+    top: 16px;
+    bottom: 16px;
+    right: 16px;
+    left: calc(var(--fp-w, 46vw) + 10px);
+    width: auto;
+    height: auto;
+    transform: none;
+    animation: pf-fade-in 140ms ease;
+  }
+  @media (max-width: 900px) {
+    .st-panel.is-focused.with-split-preview {
+      left: 10px;
+      right: 10px;
+      top: calc(38vh + 16px);
+      bottom: 10px;
+    }
   }
   @keyframes pf-fade-in {
     from { opacity: 0; }

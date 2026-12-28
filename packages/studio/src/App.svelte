@@ -38,11 +38,11 @@
   import MediaTransformOverlay from '$lib/station/MediaTransformOverlay.svelte';
   import SaveSceneModal from '$lib/station/SaveSceneModal.svelte';
   import SetlistExpandedModal from '$lib/station/SetlistExpandedModal.svelte';
-  import VirtualMidiPad from '$lib/station/VirtualMidiPad.svelte';
 
   let pgmCanvas: HTMLCanvasElement;
   let pgmStageHost: HTMLElement;
   let createPreviewHost = $state<HTMLElement | null>(null);
+  let focusPreviewHost = $state<HTMLElement | null>(null);
   let deckACanvas: HTMLCanvasElement;
   let pvwCanvas: HTMLCanvasElement;
   let gridHostEl = $state<HTMLElement | null>(null);
@@ -194,8 +194,9 @@
   });
 
   // ── Live Mouse / Touch Interaction for DERIVA Layers on Preview Canvas ──
-  const DERIVA_MOUSE_LABELS = ['↗ Empurrar', '✎ Carimbar', '🧲 Retorno', '✕ Apagar'];
+  const DERIVA_MOUSE_LABELS = ['↗ Empurrar', '✎ Carimbar', '🧲 Retorno', '✕ Apagar', '⊕ Mover Máscara'];
   let derivaPtrDown = $state(false);
+  let derivaMaskDrag = $state(false);
   let derivaLastUv = { x: 0.5, y: 0.5 };
 
   function findDerivaTarget(deckHint?: 'A' | 'B'): { scope: 'scene' | 'master'; deck?: 'A' | 'B'; id: string; mouseMode: number } | null {
@@ -237,6 +238,7 @@
   }
 
   let activeCreateDeriva = $derived(findDerivaTarget('A'));
+  let activeFocusDeriva = $derived(findDerivaTarget(editTarget));
 
   function handleDerivaPointer(ev: PointerEvent, phase: 'down' | 'move' | 'up' | 'leave', deckHint?: 'A' | 'B') {
     if (transformMode) return;
@@ -251,7 +253,10 @@
 
     if (phase === 'down') {
       ev.stopPropagation();
+      const wantsMask = ev.button === 2 || ev.altKey || tgt.mouseMode === 4;
+      if (wantsMask) ev.preventDefault();
       derivaPtrDown = true;
+      derivaMaskDrag = wantsMask;
       derivaLastUv = { x: nx, y: ny };
       try { el.setPointerCapture(ev.pointerId); } catch {}
       send('ltDerivaAction', {
@@ -259,29 +264,53 @@
         deck: tgt.deck,
         id: tgt.id,
         action: 'pointer',
-        data: { x: nx, y: ny, vx: 0, vy: 0, down: true, active: true },
+        data: { x: nx, y: ny, vx: 0, vy: 0, down: true, active: true, maskDrag: wantsMask },
       });
     } else if (phase === 'move') {
-      const vx = derivaPtrDown ? (nx - derivaLastUv.x) * 2.4 : 0;
-      const vy = derivaPtrDown ? (ny - derivaLastUv.y) * 2.4 : 0;
+      const wantsMask = derivaPtrDown ? derivaMaskDrag : (ev.altKey || tgt.mouseMode === 4);
+      const vx = (derivaPtrDown && !wantsMask) ? (nx - derivaLastUv.x) * 2.4 : 0;
+      const vy = (derivaPtrDown && !wantsMask) ? (ny - derivaLastUv.y) * 2.4 : 0;
       derivaLastUv = { x: nx, y: ny };
       send('ltDerivaAction', {
         scope: tgt.scope,
         deck: tgt.deck,
         id: tgt.id,
         action: 'pointer',
-        data: { x: nx, y: ny, vx, vy, down: derivaPtrDown, active: true },
+        data: { x: nx, y: ny, vx, vy, down: derivaPtrDown, active: true, maskDrag: wantsMask },
       });
     } else if (phase === 'up' || phase === 'leave') {
+      const wasMask = derivaMaskDrag;
       derivaPtrDown = false;
+      derivaMaskDrag = false;
       send('ltDerivaAction', {
         scope: tgt.scope,
         deck: tgt.deck,
         id: tgt.id,
         action: 'pointer',
-        data: { x: nx, y: ny, vx: 0, vy: 0, down: false, active: phase === 'up' },
+        data: { x: nx, y: ny, vx: 0, vy: 0, down: false, active: phase === 'up', maskDrag: phase === 'up' && (wasMask || tgt.mouseMode === 4) },
       });
     }
+  }
+
+  function handleDerivaContextMenu(ev: MouseEvent, deckHint?: 'A' | 'B') {
+    if (transformMode) return;
+    if (findDerivaTarget(deckHint)) ev.preventDefault();
+  }
+
+  function handleDerivaWheel(ev: WheelEvent, deckHint?: 'A' | 'B') {
+    if (transformMode) return;
+    const tgt = findDerivaTarget(deckHint);
+    if (!tgt) return;
+    if (!ev.altKey && tgt.mouseMode !== 4) return;
+    ev.preventDefault();
+    const delta = ev.deltaY < 0 ? 0.025 : -0.025;
+    send('ltDerivaAction', {
+      scope: tgt.scope,
+      deck: tgt.deck,
+      id: tgt.id,
+      action: 'pointer',
+      data: { maskSizeDelta: delta, active: true, maskDrag: true },
+    });
   }
 
   const PANEL_BY_ID = new Map<string, PanelMeta>(PANEL_DEFS.map((p) => [p.id, p]));
@@ -300,12 +329,16 @@
   }
 
   let isCreateMode = $derived(!showAllMode && activeTab === 'create');
+  let focusSplitActive = $derived(
+    Boolean(workspace.focusedPanelId && workspace.focusedPanelId !== 'create_preview' && workspace.focusPreviewVisible)
+  );
 
-  // Zero-copy reparenting of the live WebGL2 `pgmCanvas` between Palco PGM strip
-  // and Criação Hero Preview box — NEVER resets WebGL2, Projector HDMI or Spout2!
+  // Zero-copy reparenting of the live WebGL2 `pgmCanvas` between Split Focus Preview,
+  // Criação Hero Preview, and Palco PGM strip — NEVER resets WebGL2, HDMI or Spout2!
   $effect(() => {
-    const wantCreate = isCreateMode && !workspace.isHidden('create_preview');
-    const targetHost = wantCreate && createPreviewHost ? createPreviewHost : pgmStageHost;
+    const wantFocus = focusSplitActive && focusPreviewHost;
+    const wantCreate = !wantFocus && isCreateMode && !workspace.isHidden('create_preview') && createPreviewHost;
+    const targetHost = wantFocus ? focusPreviewHost : wantCreate ? createPreviewHost : pgmStageHost;
     if (pgmCanvas && targetHost && pgmCanvas.parentElement !== targetHost) {
       targetHost.appendChild(pgmCanvas);
     }
@@ -809,16 +842,18 @@
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
           class="mq-create-canvas-host"
-          style={activeCreateDeriva && !transformMode ? 'cursor:crosshair; touch-action:none;' : ''}
+          style={activeCreateDeriva && !transformMode ? (activeCreateDeriva.mouseMode === 4 ? 'cursor:move; touch-action:none;' : 'cursor:crosshair; touch-action:none;') : ''}
           bind:this={createPreviewHost}
           onpointerdown={(e) => handleDerivaPointer(e, 'down', 'A')}
           onpointermove={(e) => handleDerivaPointer(e, 'move', 'A')}
           onpointerup={(e) => handleDerivaPointer(e, 'up', 'A')}
           onpointerleave={(e) => handleDerivaPointer(e, 'leave', 'A')}
           onpointercancel={(e) => handleDerivaPointer(e, 'leave', 'A')}
+          oncontextmenu={(e) => handleDerivaContextMenu(e, 'A')}
+          onwheel={(e) => handleDerivaWheel(e, 'A')}
         ></div>
         {#if activeCreateDeriva && !transformMode}
-          <span class="mq-deriva-ptr-badge">🖱 DERIVA · {DERIVA_MOUSE_LABELS[activeCreateDeriva.mouseMode] || '↗ Empurrar'}</span>
+          <span class="mq-deriva-ptr-badge">🖱 {DERIVA_MOUSE_LABELS[activeCreateDeriva.mouseMode] || '↗ Empurrar'} · Dir./Alt = Máscara</span>
         {/if}
         {#if createSafeGrid}
           <div class="mq-create-safe-grid" aria-hidden="true"></div>
@@ -941,9 +976,6 @@
         </div>
       {/each}
     {/if}
-
-  {:else if panelId === 'vmidi'}
-    <VirtualMidiPad />
 
   {:else if panelId === 'camera'}
     <div class="mq-row" style="justify-content:space-between;">
@@ -1296,7 +1328,7 @@
     <div class="mq-row">
       <div class="mq-brand">
         <h1>Maquinário</h1>
-        <span>v1.3.1 · Layer-First · 16-bit</span>
+        <span>v1.4 · Layer-First · 16-bit</span>
       </div>
       <!-- 3 Mesas Rápidas + Meus Layouts Salvos + Travar + Painéis Ocultos -->
       <div class="mq-row" style="gap:3px; margin-left:4px;">
@@ -1583,6 +1615,8 @@
         onpointerup={(e) => handleDerivaPointer(e, 'up', 'A')}
         onpointerleave={(e) => handleDerivaPointer(e, 'leave', 'A')}
         onpointercancel={(e) => handleDerivaPointer(e, 'leave', 'A')}
+        oncontextmenu={(e) => handleDerivaContextMenu(e, 'A')}
+        onwheel={(e) => handleDerivaWheel(e, 'A')}
       >
         <canvas bind:this={deckACanvas} width="320" height="180"></canvas>
         <div class="mq-stage-tag">
@@ -1693,6 +1727,8 @@
         onpointerup={(e) => handleDerivaPointer(e, 'up', 'B')}
         onpointerleave={(e) => handleDerivaPointer(e, 'leave', 'B')}
         onpointercancel={(e) => handleDerivaPointer(e, 'leave', 'B')}
+        oncontextmenu={(e) => handleDerivaContextMenu(e, 'B')}
+        onwheel={(e) => handleDerivaWheel(e, 'B')}
       >
         <canvas bind:this={pvwCanvas} width="320" height="180"></canvas>
         <div class="mq-stage-tag">
@@ -1725,6 +1761,71 @@
     </div>
   </main>
 </div>
+
+<!-- ═══ SPLIT PREVIEW ALONGSIDE EXPANDED FOCUS PANEL (SINGLE-SCREEN HERO!) ═══ -->
+{#if focusSplitActive}
+  <aside class="mq-focus-preview-pane" style="--fp-w:{workspace.focusPreviewWidthPct}vw;" aria-label="Preview ao vivo em Modo Foco">
+    <div class="mq-focus-preview-head">
+      <div class="mq-row" style="gap:6px;">
+        <span class="mq-pill pgm">◉ PREVIEW AO VIVO</span>
+        <span class="st-mono" style="font-size:10px; color:var(--muted);">{st?.width || canvasBaseDims.w}×{st?.height || canvasBaseDims.h} · {st?.fps ?? 0} FPS</span>
+      </div>
+      <div class="mq-row" style="gap:4px;">
+        {#each [38, 46, 56] as pct (pct)}
+          <button
+            type="button"
+            class="mq-btn mini {workspace.focusPreviewWidthPct === pct ? 'gold-active' : ''}"
+            onclick={() => workspace.setFocusPreviewWidthPct(pct)}
+            title="Largura do Preview ({pct}%)"
+          >{pct}%</button>
+        {/each}
+        <button
+          type="button"
+          class="mq-btn mini"
+          onclick={() => workspace.setFocusPreviewVisible(false)}
+          title="Ocultar preview e usar 100% da tela nos controles (útil com 2 monitores)"
+        >Só Painel</button>
+        <button
+          type="button"
+          class="mq-btn mini {projectorOpen ? 'gold-active' : 'pgm-active'}"
+          onclick={() => (projectorOpen ? closeProjector() : openProjector())}
+        >{projectorOpen ? '■ Proj ON' : '↗ Projetar'}</button>
+        <button
+          type="button"
+          class="mq-btn mini danger"
+          onclick={() => workspace.closeFocusPanel()}
+          title="Sair do Modo Foco (Esc)"
+        >✕</button>
+      </div>
+    </div>
+
+    <div class="mq-focus-preview-stage">
+      <div class="mq-create-frame" style="aspect-ratio:{canvasBaseDims.w} / {canvasBaseDims.h}; --ar:{(canvasBaseDims.w / Math.max(1, canvasBaseDims.h)).toFixed(5)};">
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div
+          class="mq-create-canvas-host"
+          style={activeFocusDeriva && !transformMode ? (activeFocusDeriva.mouseMode === 4 ? 'cursor:move; touch-action:none;' : 'cursor:crosshair; touch-action:none;') : ''}
+          bind:this={focusPreviewHost}
+          onpointerdown={(e) => handleDerivaPointer(e, 'down', editTarget)}
+          onpointermove={(e) => handleDerivaPointer(e, 'move', editTarget)}
+          onpointerup={(e) => handleDerivaPointer(e, 'up', editTarget)}
+          onpointerleave={(e) => handleDerivaPointer(e, 'leave', editTarget)}
+          onpointercancel={(e) => handleDerivaPointer(e, 'leave', editTarget)}
+          oncontextmenu={(e) => handleDerivaContextMenu(e, editTarget)}
+          onwheel={(e) => handleDerivaWheel(e, editTarget)}
+        ></div>
+        {#if activeFocusDeriva && !transformMode}
+          <span class="mq-deriva-ptr-badge">🖱 {DERIVA_MOUSE_LABELS[activeFocusDeriva.mouseMode] || '↗ Empurrar'} · Dir./Alt = Máscara</span>
+        {/if}
+      </div>
+    </div>
+
+    <div class="mq-focus-preview-foot">
+      <span>{activeDeck?.name || 'Cena'} · Deck {editTarget}</span>
+      <span>{activeFocusDeriva ? 'Botão Dir. / Alt+Arrastar move máscara · Alt+Scroll = abertura' : 'Esc sai do Modo Foco'}</span>
+    </div>
+  </aside>
+{/if}
 
 <!-- ═══ GLOBAL MODALS & POPOVERS ═══════════════════════════════════════════ -->
 <LayoutPopover />

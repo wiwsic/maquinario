@@ -60,9 +60,8 @@ export const PANEL_DEFS: PanelMeta[] = [
   { id: 'setlist',          idx: '01', label: 'Setlist · Cenas & Decks',             shortLabel: 'Setlist',       tab: 'controls', minW: 4, minH: 6, defaultW: 5,  defaultH: 15, showInDeckTab: true, showInCreateTab: false },
   { id: 'layer_tree',       idx: '02', label: 'Árvore de Camadas & Grupos',          shortLabel: 'Camadas',       tab: 'controls', minW: 5, minH: 6, defaultW: 7,  defaultH: 15, showInDeckTab: true, showInCreateTab: true },
   { id: 'inspector',        idx: '03', label: 'Inspetor · Controles, Blend & FX',    shortLabel: 'Inspetor',      tab: 'controls', minW: 7, minH: 6, defaultW: 12, defaultH: 15, showInDeckTab: true, showInCreateTab: true },
-  { id: 'cues',             idx: '04', label: 'Modos / Cues da Cena',                shortLabel: 'Cues',          tab: 'controls', minW: 4, minH: 4, defaultW: 6,  defaultH: 9,  showInDeckTab: true, showInCreateTab: true },
-  { id: 'vmidi',            idx: '05', label: 'Virtual MIDI · XY Morph Pad',         shortLabel: 'Virtual MIDI',  tab: 'controls', minW: 6, minH: 6, defaultW: 12, defaultH: 9,  showInDeckTab: true, showInCreateTab: true },
-  { id: 'camera',           idx: '06', label: 'Câmeras UVC & Sinais 🧠 ML',          shortLabel: 'Câmeras & ML',  tab: 'controls', minW: 4, minH: 5, defaultW: 6,  defaultH: 9,  showInDeckTab: false, showInCreateTab: true },
+  { id: 'cues',             idx: '04', label: 'Modos / Cues da Cena',                shortLabel: 'Cues',          tab: 'controls', minW: 4, minH: 4, defaultW: 12, defaultH: 9,  showInDeckTab: true, showInCreateTab: true },
+  { id: 'camera',           idx: '05', label: 'Câmeras UVC & Sinais 🧠 ML',          shortLabel: 'Câmeras & ML',  tab: 'controls', minW: 4, minH: 5, defaultW: 12, defaultH: 9,  showInDeckTab: true, showInCreateTab: true },
   // ★ Master (Mesma Arquitetura Layer-First!)
   { id: 'master_tpl',       idx: '★1', label: '★ Master Templates & Dimmer',         shortLabel: 'Master Tpl',    tab: 'master',   minW: 4, minH: 6, defaultW: 5,  defaultH: 18 },
   { id: 'master_tree',      idx: '★2', label: '★ Árvore de Camadas & Grupos Master', shortLabel: 'Master Cam.',   tab: 'master',   minW: 5, minH: 6, defaultW: 7,  defaultH: 18 },
@@ -76,7 +75,7 @@ export const PANEL_DEFS: PanelMeta[] = [
 
 const PANEL_DEF_MAP = new Map(PANEL_DEFS.map(p => [p.id, p]));
 const VALID_IDS = new Set(PANEL_DEFS.map(p => p.id));
-const STORAGE_KEY = 'maquinario:workspace:v5-layerfirst';
+const STORAGE_KEY = 'maquinario:workspace:v6-clean-morph';
 
 const ALL_TABS: TabKey[] = ['create', 'controls', 'deckA', 'deckB', 'master', 'audio', 'all'];
 
@@ -119,71 +118,66 @@ export function makeCreatePresetLayout(preset: CreateLayoutPreset): Record<strin
   if (preset === 'bentoTop') {
     // Exemplo 2: Preview Gigante no Topo + Grade Bento Livre abaixo
     return {
-      create_preview: { x: 0,  y: 0,  w: 24, h: 15 },
-      layer_tree:     { x: 0,  y: 15, w: 7,  h: 15 },
-      inspector:      { x: 7,  y: 15, w: 17, h: 15 },
-      cues:           { x: 0,  y: 30, w: 6,  h: 9 },
-      vmidi:          { x: 6,  y: 30, w: 12, h: 9 },
-      camera:         { x: 18, y: 30, w: 6,  h: 9 },
-      audio:          { x: 0,  y: 39, w: 8,  h: 10 },
-      signals:        { x: 8,  y: 39, w: 8,  h: 10 },
-      bpm:            { x: 16, y: 39, w: 8,  h: 10 },
-      midi:           { x: 0,  y: 49, w: 24, h: 8 },
+      create_preview: { x: 0,  y: 0,  w: 24, h: 16 },
+      layer_tree:     { x: 0,  y: 16, w: 7,  h: 17 },
+      inspector:      { x: 7,  y: 16, w: 17, h: 17 },
+      cues:           { x: 0,  y: 33, w: 12, h: 9 },
+      camera:         { x: 12, y: 33, w: 12, h: 9 },
+      audio:          { x: 0,  y: 42, w: 8,  h: 10 },
+      signals:        { x: 8,  y: 42, w: 8,  h: 10 },
+      bpm:            { x: 16, y: 42, w: 8,  h: 10 },
+      midi:           { x: 0,  y: 52, w: 24, h: 8 },
     };
   }
   if (preset === 'split') {
-    // Exemplo 3: Esquerda Visual (Preview + Camadas + Cues) + Direita Ferramentas
+    // Exemplo 3: Esquerda Visual (Preview + Camadas + Cues) + Direita Inspetor Gigante!
     return {
-      create_preview: { x: 0,  y: 0,  w: 13, h: 15 },
-      inspector:      { x: 13, y: 0,  w: 11, h: 17 },
-      layer_tree:     { x: 0,  y: 15, w: 13, h: 12 },
-      vmidi:          { x: 13, y: 17, w: 11, h: 10 },
-      cues:           { x: 0,  y: 27, w: 13, h: 9 },
-      camera:         { x: 13, y: 27, w: 11, h: 9 },
-      audio:          { x: 0,  y: 36, w: 13, h: 10 },
-      signals:        { x: 13, y: 36, w: 11, h: 10 },
-      bpm:            { x: 0,  y: 46, w: 12, h: 9 },
-      midi:           { x: 12, y: 46, w: 12, h: 9 },
+      create_preview: { x: 0,  y: 0,  w: 13, h: 16 },
+      inspector:      { x: 13, y: 0,  w: 11, h: 28 },
+      layer_tree:     { x: 0,  y: 16, w: 13, h: 12 },
+      cues:           { x: 0,  y: 28, w: 13, h: 9 },
+      camera:         { x: 13, y: 28, w: 11, h: 9 },
+      audio:          { x: 0,  y: 37, w: 13, h: 10 },
+      signals:        { x: 13, y: 37, w: 11, h: 10 },
+      bpm:            { x: 0,  y: 47, w: 12, h: 9 },
+      midi:           { x: 12, y: 47, w: 12, h: 9 },
     };
   }
   // Exemplo 1 ('studio3' — Padrão): Estúdio 3-Colunas + Bento Modular Inferior
   return {
-    layer_tree:     { x: 0,  y: 0,  w: 6,  h: 17 },
-    create_preview: { x: 6,  y: 0,  w: 10, h: 17 },
-    inspector:      { x: 16, y: 0,  w: 8,  h: 17 },
-    cues:           { x: 0,  y: 17, w: 6,  h: 9 },
-    vmidi:          { x: 6,  y: 17, w: 12, h: 9 },
-    camera:         { x: 18, y: 17, w: 6,  h: 9 },
-    audio:          { x: 0,  y: 26, w: 8,  h: 10 },
-    signals:        { x: 8,  y: 26, w: 8,  h: 10 },
-    bpm:            { x: 16, y: 26, w: 8,  h: 10 },
-    midi:           { x: 0,  y: 36, w: 24, h: 8 },
+    layer_tree:     { x: 0,  y: 0,  w: 6,  h: 19 },
+    create_preview: { x: 6,  y: 0,  w: 10, h: 19 },
+    inspector:      { x: 16, y: 0,  w: 8,  h: 19 },
+    cues:           { x: 0,  y: 19, w: 12, h: 9 },
+    camera:         { x: 12, y: 19, w: 12, h: 9 },
+    audio:          { x: 0,  y: 28, w: 8,  h: 10 },
+    signals:        { x: 8,  y: 28, w: 8,  h: 10 },
+    bpm:            { x: 16, y: 28, w: 8,  h: 10 },
+    midi:           { x: 0,  y: 38, w: 24, h: 8 },
   };
 }
 
-// ─── Seamless Zero-Gap Factory Layouts (24 columns · Layer-First v1.2!) ─────
+// ─── Seamless Zero-Gap Factory Layouts (24 columns · Layer-First v1.4!) ─────
 function makeFactoryTabLayout(tab: TabKey, createPreset: CreateLayoutPreset = 'studio3'): Record<string, GridRect> {
   if (tab === 'create') {
     return makeCreatePresetLayout(createPreset);
   }
   if (tab === 'controls') {
-    // Perfect zero-gap 24-col × 24-row Layer-First Bento Mosaic!
     return {
-      setlist:    { x: 0,  y: 0,  w: 5,  h: 15 },
-      layer_tree: { x: 5,  y: 0,  w: 7,  h: 15 },
-      inspector:  { x: 12, y: 0,  w: 12, h: 15 },
-      cues:       { x: 0,  y: 15, w: 6,  h: 9 },
-      vmidi:      { x: 6,  y: 15, w: 12, h: 9 },
-      camera:     { x: 18, y: 15, w: 6,  h: 9 },
+      setlist:    { x: 0,  y: 0,  w: 5,  h: 16 },
+      layer_tree: { x: 5,  y: 0,  w: 7,  h: 16 },
+      inspector:  { x: 12, y: 0,  w: 12, h: 16 },
+      cues:       { x: 0,  y: 16, w: 12, h: 9 },
+      camera:     { x: 12, y: 16, w: 12, h: 9 },
     };
   }
   if (tab === 'deckA' || tab === 'deckB') {
     return {
-      layer_tree: { x: 0,  y: 0,  w: 8,  h: 16 },
-      inspector:  { x: 8,  y: 0,  w: 16, h: 16 },
-      setlist:    { x: 0,  y: 16, w: 6,  h: 10 },
-      cues:       { x: 6,  y: 16, w: 6,  h: 10 },
-      vmidi:      { x: 12, y: 16, w: 12, h: 10 },
+      layer_tree: { x: 0,  y: 0,  w: 8,  h: 17 },
+      inspector:  { x: 8,  y: 0,  w: 16, h: 17 },
+      setlist:    { x: 0,  y: 17, w: 8,  h: 9 },
+      cues:       { x: 8,  y: 17, w: 8,  h: 9 },
+      camera:     { x: 16, y: 17, w: 8,  h: 9 },
     };
   }
   if (tab === 'master') {
@@ -203,19 +197,18 @@ function makeFactoryTabLayout(tab: TabKey, createPreset: CreateLayoutPreset = 's
   }
   // 'all' (Ver tudo)
   return {
-    setlist:          { x: 0,  y: 0,  w: 5,  h: 14 },
-    layer_tree:       { x: 5,  y: 0,  w: 7,  h: 14 },
-    inspector:        { x: 12, y: 0,  w: 12, h: 14 },
-    cues:             { x: 0,  y: 14, w: 6,  h: 9 },
-    vmidi:            { x: 6,  y: 14, w: 12, h: 9 },
-    camera:           { x: 18, y: 14, w: 6,  h: 9 },
-    master_tpl:       { x: 0,  y: 23, w: 5,  h: 13 },
-    master_tree:      { x: 5,  y: 23, w: 7,  h: 13 },
-    master_inspector: { x: 12, y: 23, w: 12, h: 13 },
-    audio:            { x: 0,  y: 36, w: 8,  h: 11 },
-    signals:          { x: 8,  y: 36, w: 8,  h: 11 },
-    bpm:              { x: 16, y: 36, w: 8,  h: 11 },
-    midi:             { x: 0,  y: 47, w: 24, h: 9 },
+    setlist:          { x: 0,  y: 0,  w: 5,  h: 15 },
+    layer_tree:       { x: 5,  y: 0,  w: 7,  h: 15 },
+    inspector:        { x: 12, y: 0,  w: 12, h: 15 },
+    cues:             { x: 0,  y: 15, w: 12, h: 9 },
+    camera:           { x: 12, y: 15, w: 12, h: 9 },
+    master_tpl:       { x: 0,  y: 24, w: 5,  h: 13 },
+    master_tree:      { x: 5,  y: 24, w: 7,  h: 13 },
+    master_inspector: { x: 12, y: 24, w: 12, h: 13 },
+    audio:            { x: 0,  y: 37, w: 8,  h: 11 },
+    signals:          { x: 8,  y: 37, w: 8,  h: 11 },
+    bpm:              { x: 16, y: 37, w: 8,  h: 11 },
+    midi:             { x: 0,  y: 48, w: 24, h: 9 },
   };
 }
 
@@ -236,12 +229,11 @@ function makeFactoryDesk(deskId: DeskId): LayoutData {
   if (deskId === 1) {
     // 2 · Ensaio: monitores grandes + Inspetor amplo
     base.decksScale = 'lg';
-    base.tabLayouts.controls.layer_tree = { x: 0, y: 0, w: 8, h: 16 };
-    base.tabLayouts.controls.inspector = { x: 8, y: 0, w: 16, h: 16 };
-    base.tabLayouts.controls.setlist = { x: 0, y: 16, w: 6, h: 10 };
-    base.tabLayouts.controls.cues = { x: 6, y: 16, w: 6, h: 10 };
-    base.tabLayouts.controls.vmidi = { x: 12, y: 16, w: 12, h: 10 };
-    base.tabLayouts.controls.camera = { x: 0, y: 26, w: 12, h: 7 };
+    base.tabLayouts.controls.layer_tree = { x: 0, y: 0, w: 8, h: 17 };
+    base.tabLayouts.controls.inspector = { x: 8, y: 0, w: 16, h: 17 };
+    base.tabLayouts.controls.setlist = { x: 0, y: 17, w: 8, h: 9 };
+    base.tabLayouts.controls.cues = { x: 8, y: 17, w: 8, h: 9 };
+    base.tabLayouts.controls.camera = { x: 16, y: 17, w: 8, h: 9 };
   } else if (deskId === 2) {
     // 3 · Palco: compacto + PGM oculto + foco máximo em performance
     base.compact = true;
@@ -565,6 +557,8 @@ function createWorkspaceStore() {
   } | null>(null);
   let lastSavedLabel = $state<string>('');
   let focusedPanelId = $state<string | null>(null);
+  let focusPreviewVisible = $state<boolean>(true);
+  let focusPreviewWidthPct = $state<number>(46);
 
   function current(): LayoutData {
     return desks[activeDesk];
@@ -611,8 +605,18 @@ function createWorkspaceStore() {
     get namedLayouts() { return namedLayouts; },
     get locked() { return locked; },
     get focusedPanelId() { return focusedPanelId; },
+    get focusPreviewVisible() { return focusPreviewVisible; },
+    get focusPreviewWidthPct() { return focusPreviewWidthPct; },
+    toggleFocusPreview() { focusPreviewVisible = !focusPreviewVisible; },
+    setFocusPreviewVisible(v: boolean) { focusPreviewVisible = Boolean(v); },
+    setFocusPreviewWidthPct(pct: number) { focusPreviewWidthPct = Math.max(30, Math.min(62, Math.round(pct))); },
     toggleFocusPanel(id: string) {
-      focusedPanelId = focusedPanelId === id ? null : id;
+      if (focusedPanelId === id) {
+        focusedPanelId = null;
+      } else {
+        focusedPanelId = id;
+        focusPreviewVisible = true;
+      }
     },
     closeFocusPanel() {
       focusedPanelId = null;

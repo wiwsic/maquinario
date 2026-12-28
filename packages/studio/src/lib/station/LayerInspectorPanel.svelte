@@ -25,6 +25,7 @@
   } from '$lib/apofenia/bridge.svelte';
   import MlEffectPicker from './MlEffectPicker.svelte';
   import ParamControlDeck, { type ParamItem, type ParamSection } from './ParamControlDeck.svelte';
+  import XyMorphPad, { type MorphParamSlot } from './XyMorphPad.svelte';
 
   let {
     scope = 'scene',
@@ -70,21 +71,34 @@
   let isGroup = $derived(selectedNode?.kind === 'group');
 
   const DERIVA_PRESET_BTNS = [
-    { id: 'chaos-portal',  label: 'Portal CHAOS + Sort' },
-    { id: 'below-portal',  label: '⬇ Abaixo → Sort' },
-    { id: 'chaos-5layers', label: '5 Portais + Espiral' },
-    { id: 'slit-monogrid', label: 'Fenda + Monogrid' },
-    { id: 'islands-melt',  label: 'Ilhas + Melt' },
-    { id: 'portal-curl',   label: 'Portal + Curl' },
-    { id: 'asendorf-full', label: 'Asendorf Cheio' },
+    { id: 'chaos-portal',   label: 'Portal CHAOS + Sort' },
+    { id: 'below-portal',   label: '⬇ Abaixo → Sort' },
+    { id: 'chaos-5layers',  label: '5 Portais + Espiral' },
+    { id: 'halo-melt',      label: 'Anel Halo + Melt' },
+    { id: 'cross-monogrid', label: 'Cruz + Monogrid' },
+    { id: 'blinds-sort',    label: 'Persiana + Sort' },
+    { id: 'star-curl',      label: 'Estrela + Curl' },
+    { id: 'asendorf-full',  label: 'Asendorf Cheio' },
   ];
   const DERIVA_MASK_BTNS = [
     { id: 1, label: '◎ Portal' },
     { id: 2, label: '✦ 5 Portais' },
-    { id: 3, label: '║ Fenda' },
-    { id: 4, label: '❖ Ilhas' },
-    { id: 0, label: '◻ Cheia' },
-    { id: 5, label: '◌ Pausa' },
+    { id: 6, label: '◯ Anel / Halo' },
+    { id: 7, label: '✚ Cruz / Mira' },
+    { id: 3, label: '║ Fenda Slit' },
+    { id: 8, label: '▤ Persiana' },
+    { id: 9, label: '★ Estrela' },
+    { id: 4, label: '❖ Ilhas Ruído' },
+    { id: 0, label: '◻ Tela Cheia' },
+    { id: 5, label: '✎ Só Pincel' },
+  ];
+  const DERIVA_MASK_PATH_BTNS = [
+    { id: 0, label: '∞ Órbita' },
+    { id: 1, label: '⊕ Fixo X/Y' },
+    { id: 2, label: '↔ Varre H' },
+    { id: 3, label: '↕ Varre V' },
+    { id: 4, label: '◎ Espiral' },
+    { id: 5, label: '〰 Errático' },
   ];
   const DERIVA_MODE_BTNS = [
     { id: 0, label: 'ASDF Sort' },
@@ -109,10 +123,11 @@
     { id: 2, label: '⇥ Preto' },
   ];
   const DERIVA_MOUSE_BTNS = [
-    { id: 0, label: '↗ Empurrar', tip: 'Arraste no Preview para empurrar e deformar os pixels' },
-    { id: 1, label: '✎ Carimbar', tip: 'Pinte matéria nova da fonte com pincel CHAOS' },
-    { id: 2, label: '🧲 Retorno', tip: 'Puxe pixels sob o cursor de volta à origem' },
-    { id: 3, label: '✕ Apagar',   tip: 'Escave vazio transparente/preto sob o cursor' },
+    { id: 0, label: '↗ Empurrar',     tip: 'Arraste no Preview para empurrar e deformar pixels' },
+    { id: 1, label: '✎ Carimbar',     tip: 'Pinte matéria nova da fonte com pincel CHAOS' },
+    { id: 2, label: '🧲 Retorno',     tip: 'Puxe pixels sob o cursor de volta à origem' },
+    { id: 3, label: '✕ Apagar',       tip: 'Escave vazio transparente/preto sob o cursor' },
+    { id: 4, label: '⊕ Mover Máscara',tip: 'Arraste p/ mover a máscara (ou use Botão Dir./Alt em qualquer modo!)' },
   ];
   const DERIVA_TINT_BTNS = [
     { id: 0, label: 'Original',  tip: 'Cores originais da fonte' },
@@ -171,7 +186,7 @@
       names.map((n) => byName.get(n)).filter(Boolean).map((sp) => toItem(sp, accent));
     return [
       { id: 'drift',  title: '⚡ Velocidade & Deslocamento', accent: 'var(--blue)',   items: pick(['speed', 'strength', 'steps', 'angleDeg', 'threshMin', 'threshMax', 'scaleDiv'], 'var(--blue)') },
-      { id: 'mask',   title: '◎ Máscara de População',       accent: 'var(--gold)',   items: pick(['maskSize', 'maskSides', 'maskPix', 'maskMove', 'inject'], 'var(--gold)') },
+      { id: 'mask',   title: '◎ Máscara, Posição & Rotação', accent: 'var(--gold)',   items: pick(['maskSize', 'maskX', 'maskY', 'maskRot', 'maskSides', 'maskPix', 'maskMove', 'inject'], 'var(--gold)') },
       { id: 'global', title: '⟳ Forças Globais (CHAOS)',     accent: 'var(--blue)',   items: pick(['scrollX', 'scrollY', 'zoom', 'rotate'], 'var(--blue)') },
       { id: 'memory', title: '🧲 Memória, Mouse & Cor',      accent: 'var(--purple)', items: pick(['returnAmt', 'decay', 'mouseRadius', 'tintAmt'], 'var(--purple)') },
     ];
@@ -185,7 +200,7 @@
   let isLegacyBase = $derived(scope === 'scene' && tree.length === 0 && selectedId === '__legacy_base__');
 
   // Sub-tabs state
-  let subTab = $state<'controls' | 'blend' | 'color' | 'fx' | 'ml' | 'code'>('controls');
+  let subTab = $state<'controls' | 'morph' | 'blend' | 'color' | 'fx' | 'ml' | 'code'>('controls');
   let fxCategory = $state('all');
   let fxAppendMode = $state(false);
   let palCategory = $state('all');
@@ -801,6 +816,7 @@
     <div class="insp-tabs">
       {#if isGenerative}
         <button type="button" class="insp-tab {subTab === 'controls' ? 'active' : ''}" onclick={() => (subTab = 'controls')}>🎛 Controles</button>
+        <button type="button" class="insp-tab {subTab === 'morph' ? 'active' : ''}" onclick={() => (subTab = 'morph')}>✦ XY Morph</button>
         <button type="button" class="insp-tab {subTab === 'blend' ? 'active' : ''}" onclick={() => (subTab = 'blend')}>◈ Blend &amp; Mod</button>
         <button type="button" class="insp-tab {subTab === 'color' ? 'active' : ''}" onclick={() => (subTab = 'color')}>◐ Cor{nodeHasColorGrade ? ' ●' : ''}</button>
         <button type="button" class="insp-tab {subTab === 'fx' ? 'active' : ''}" onclick={() => (subTab = 'fx')}>✦ Post-FX</button>
@@ -889,14 +905,37 @@
               {/each}
             </div>
 
-            <div class="insp-sec-lbl" style="margin:2px 0 0; color:var(--gold);">1 · MÁSCARA DE POPULAÇÃO (DNA CHAOS)</div>
-            <div class="deriva-pill-grid">
+            <div class="mq-row" style="justify-content:space-between; margin-top:2px;">
+              <span class="insp-sec-lbl" style="margin:0; color:var(--gold);">1 · MÁSCARA DE POPULAÇÃO (10 FORMAS)</span>
+              <button
+                type="button"
+                class="mq-btn mini"
+                onclick={() => {
+                  send('ltSetNodeSourceParam', { scope, id: selectedNode.id, key: 'scene:maskX', value: 0 });
+                  send('ltSetNodeSourceParam', { scope, id: selectedNode.id, key: 'scene:maskY', value: 0 });
+                  send('ltSetNodeSourceParam', { scope, id: selectedNode.id, key: 'scene:maskRot', value: 0 });
+                }}
+                title="Centralizar posição X/Y e rotação da máscara"
+              >⊕ Centro</button>
+            </div>
+            <div class="deriva-pill-grid cols-2">
               {#each DERIVA_MASK_BTNS as mk (mk.id)}
                 <button
                   type="button"
                   class="mq-btn mini {Number(dCfg.maskType) === mk.id ? 'gold-active' : ''}"
                   onclick={() => derivaCmd('setConfig', { maskType: mk.id })}
                 >{mk.label}</button>
+              {/each}
+            </div>
+
+            <div class="insp-sec-lbl" style="margin:2px 0 0; color:var(--gold);">TRAJETÓRIA / DESLOCAMENTO DA MÁSCARA</div>
+            <div class="deriva-pill-grid">
+              {#each DERIVA_MASK_PATH_BTNS as mp (mp.id)}
+                <button
+                  type="button"
+                  class="mq-btn mini {Number(dCfg.maskPath ?? 0) === mp.id ? 'gold-active' : ''}"
+                  onclick={() => derivaCmd('setConfig', { maskPath: mp.id })}
+                >{mp.label}</button>
               {/each}
             </div>
 
@@ -939,17 +978,21 @@
           <div class="insp-box" style="border-color:rgba(176,138,247,0.34); gap:8px;">
             <div class="mq-row" style="justify-content:space-between; gap:4px;">
               <span class="insp-sec-lbl" style="margin:0; color:var(--purple);">🖱 MOUSE / TOUCH NO PREVIEW</span>
-              <span class="st-mono" style="font-size:9.5px; color:var(--gold);">Arraste sobre o canvas!</span>
+              <span class="st-mono" style="font-size:9px; color:var(--gold);">Botão Dir. ou Alt = Mover Máscara</span>
             </div>
             <div class="deriva-pill-grid cols-2">
               {#each DERIVA_MOUSE_BTNS as mb (mb.id)}
                 <button
                   type="button"
-                  class="mq-btn mini {Number(dCfg.mouseMode ?? 0) === mb.id ? 'purple-active' : ''}"
+                  class="mq-btn mini {Number(dCfg.mouseMode ?? 0) === mb.id ? (mb.id === 4 ? 'gold-active' : 'purple-active') : ''}"
+                  style={mb.id === 4 ? 'grid-column: span 2;' : ''}
                   title={mb.tip}
                   onclick={() => derivaCmd('setConfig', { mouseMode: mb.id })}
                 >{mb.label}</button>
               {/each}
+            </div>
+            <div class="st-muted" style="font-size:9.5px; line-height:1.35;">
+              Sem conflito: <strong>Botão Esq.</strong> usa o pincel ativo · <strong>Botão Dir.</strong> (ou <strong>Alt+Arrastar</strong>) reposiciona a máscara · <strong>Alt+Scroll</strong> ajusta a abertura.
             </div>
 
             <div style="height:1px; background:var(--line); margin:1px 0;"></div>
@@ -1149,6 +1192,62 @@
             </div>
           {/each}
         {/if}
+
+      {:else if subTab === 'morph' && isGenerative}
+        {@const mParams = selectedInfo?.sceneParams || []}
+        {@const mCCs = selectedInfo?.scriptCCs || []}
+        {@const mFx = selectedInfo?.fxParams || []}
+        {@const morphSlots = [
+          ...mParams.map((sp: any) => ({
+            key: `p:${sp.key}`,
+            label: sp.label || sp.name,
+            min: sp.min,
+            max: sp.max,
+            step: sp.step || 0.01,
+            value: sp.value,
+            defaultVal: sp.defaultVal,
+          })),
+          ...mCCs.map((sc: any) => ({
+            key: `cc:${sc.cc}`,
+            label: `CC${sc.cc} ${sc.label}`,
+            min: 0,
+            max: 127,
+            step: 1,
+            value: sc.value127 ?? 0,
+            defaultVal: 64,
+          })),
+          ...mFx.map((fp: any) => ({
+            key: `fx:${fp.key}`,
+            label: `FX · ${fp.label}`,
+            min: fp.min,
+            max: fp.max,
+            step: fp.step || 0.01,
+            value: fp.value,
+            defaultVal: fp.defaultVal,
+          })),
+        ]}
+        <div class="insp-box">
+          <div class="mq-row" style="justify-content:space-between;">
+            <span class="insp-sec-lbl" style="margin:0; color:var(--purple);">✦ XY MORPH PAD · {selectedNode.name}</span>
+            <span class="st-mono" style="font-size:9.5px; color:var(--muted);">{morphSlots.length} parâmetros</span>
+          </div>
+          <XyMorphPad
+            contextKey={`${scope}:${selectedNode.id}`}
+            contextLabel={selectedNode.name}
+            slots={morphSlots}
+            onBatchChange={(updates) => {
+              for (const u of updates) {
+                if (u.key.startsWith('p:')) {
+                  send('ltSetNodeSourceParam', { scope, id: selectedNode.id, key: u.key.slice(2), value: u.value });
+                } else if (u.key.startsWith('cc:')) {
+                  send('ltSetNodeCC', { scope, id: selectedNode.id, cc: Number(u.key.slice(3)), value: Math.round(u.value) });
+                } else if (u.key.startsWith('fx:')) {
+                  send('ltSetNodeFxParam', { scope, id: selectedNode.id, key: u.key.slice(3), value: u.value });
+                }
+              }
+            }}
+          />
+        </div>
 
       {:else if subTab === 'blend'}
         <!-- Media-specific Source Controls before Blend & Modulate -->

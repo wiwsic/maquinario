@@ -539,7 +539,7 @@ await test("Stress de Árvore de Camadas (IDs Únicos, Move/Drag, Solo em Grupo 
   lt.dispose()
 })
 
-await test("Motor DERIVA v1.3.1: Schema, Presets, 20 SignalBus Params (Velocidade/Mouse/RGB), Actions e Duplicação", async () => {
+await test("Motor DERIVA v1.4: 10 Máscaras, 6 Trajetórias, 23 SignalBus Params, Mouse MaskDrag & Duplicação", async () => {
   const {
     createScene,
     migrateLegacySceneToLayerTree,
@@ -547,6 +547,7 @@ await test("Motor DERIVA v1.3.1: Schema, Presets, 20 SignalBus Params (Velocidad
     GENERATIVE_LAYER_KINDS,
     DERIVA_MODES,
     DERIVA_MASKS,
+    DERIVA_MASK_PATHS,
     DERIVA_SEEDS,
     DERIVA_MOUSE_MODES,
     DERIVA_TINT_MODES,
@@ -556,15 +557,19 @@ await test("Motor DERIVA v1.3.1: Schema, Presets, 20 SignalBus Params (Velocidad
 
   assert.ok(GENERATIVE_LAYER_KINDS.includes("deriva"), "deriva deve constar em GENERATIVE_LAYER_KINDS")
   assert.equal(DERIVA_MODES.length, 6)
-  assert.equal(DERIVA_MASKS.length, 6)
+  assert.equal(DERIVA_MASKS.length, 10)
+  assert.equal(DERIVA_MASK_PATHS.length, 6)
   assert.equal(DERIVA_SEEDS.length, 7)
-  assert.equal(DERIVA_MOUSE_MODES.length, 4)
+  assert.equal(DERIVA_MOUSE_MODES.length, 5)
   assert.equal(DERIVA_TINT_MODES.length, 4)
   assert.ok(DERIVA_SEEDS.some(s => s.id === "below"), "Seed 'below' (Camadas Abaixo) obrigatório")
   assert.ok(DERIVA_SEEDS.some(s => s.id === "camera"), "Seed 'camera' obrigatório")
-  assert.equal(DERIVA_PRESETS.length, 7)
-  assert.equal(DERIVA_PARAM_DEFS.length, 20)
+  assert.equal(DERIVA_PRESETS.length, 8)
+  assert.equal(DERIVA_PARAM_DEFS.length, 23)
   assert.ok(DERIVA_PARAM_DEFS.some(p => p.name === "speed" && p.max >= 4.0), "Parâmetro speed (0..4x) obrigatório")
+  assert.ok(DERIVA_PARAM_DEFS.some(p => p.name === "maskX"), "Parâmetro maskX obrigatório")
+  assert.ok(DERIVA_PARAM_DEFS.some(p => p.name === "maskY"), "Parâmetro maskY obrigatório")
+  assert.ok(DERIVA_PARAM_DEFS.some(p => p.name === "maskRot"), "Parâmetro maskRot obrigatório")
   assert.ok(DERIVA_PARAM_DEFS.some(p => p.name === "mouseRadius"), "Parâmetro mouseRadius obrigatório")
   assert.ok(DERIVA_PARAM_DEFS.some(p => p.name === "tintAmt"), "Parâmetro tintAmt obrigatório")
 
@@ -580,22 +585,25 @@ await test("Motor DERIVA v1.3.1: Schema, Presets, 20 SignalBus Params (Velocidad
   const node = lt.addNode({ kind: "deriva", name: "DERIVA Layer" })
   assert.equal(node.kind, "deriva")
 
-  assert.equal(lt.derivaAction(node.id, "applyPreset", "slit-monogrid"), true)
+  assert.equal(lt.derivaAction(node.id, "applyPreset", "halo-melt"), true)
   let info = lt.getNodeRuntimeInfo(node.id)
-  assert.equal(info.derivaConfig.preset, "slit-monogrid")
-  assert.equal(info.derivaConfig.maskType, 3)
-  assert.equal(info.derivaConfig.mode, 2)
-  assert.equal(info.sceneParams.length, 20, "DERIVA deve registrar todos os 20 parâmetros no SignalBus")
+  assert.equal(info.derivaConfig.preset, "halo-melt")
+  assert.equal(info.derivaConfig.maskType, 6)
+  assert.equal(info.derivaConfig.maskPath, 4)
+  assert.equal(info.derivaConfig.mode, 1)
+  assert.equal(info.sceneParams.length, 23, "DERIVA deve registrar todos os 23 parâmetros no SignalBus")
 
-  assert.equal(lt.derivaAction(node.id, "setConfig", { seed: "below", showMask: true, frozen: true, mouseMode: 1, tintMode: 1, tintColor: "#FF384C" }), true)
-  assert.equal(lt.derivaAction(node.id, "pointer", { x: 0.5, y: 0.5, vx: 0.02, vy: -0.01, down: true, active: true }), true)
+  assert.equal(lt.derivaAction(node.id, "setConfig", { seed: "below", showMask: true, frozen: true, mouseMode: 4, maskPath: 1, tintMode: 1, tintColor: "#FF384C" }), true)
+  assert.equal(lt.derivaAction(node.id, "pointer", { x: 0.75, y: 0.25, vx: 0, vy: 0, down: true, active: true, maskDrag: true }), true)
   info = lt.getNodeRuntimeInfo(node.id)
   assert.equal(info.derivaConfig.seed, "below")
-  assert.equal(info.derivaConfig.showMask, true)
-  assert.equal(info.derivaConfig.frozen, true)
-  assert.equal(info.derivaConfig.mouseMode, 1)
-  assert.equal(info.derivaConfig.tintMode, 1)
+  assert.equal(info.derivaConfig.mouseMode, 4)
+  assert.equal(info.derivaConfig.maskPath, 1)
   assert.equal(info.derivaConfig.tintColor, "#ff384c")
+  const pMaskX = info.sceneParams.find(p => p.name === "maskX")
+  const pMaskY = info.sceneParams.find(p => p.name === "maskY")
+  assert.ok(Math.abs(pMaskX.value - 0.25) < 0.01, `maskDrag x=0.75 deve setar maskX=0.25 (obteve ${pMaskX.value})`)
+  assert.ok(Math.abs(pMaskY.value - (-0.25)) < 0.01, `maskDrag y=0.25 deve setar maskY=-0.25 (obteve ${pMaskY.value})`)
 
   const dup = lt.duplicateNode(node.id)
   assert.notEqual(dup.id, node.id)
