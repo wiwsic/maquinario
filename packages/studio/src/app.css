@@ -164,24 +164,54 @@ input[type="range"].st-range::-webkit-slider-thumb {
 input[type="range"].st-range::-moz-range-track { height: 4px; background: var(--line-strong); border-radius: 0; }
 input[type="range"].st-range::-moz-range-thumb { width: 9px; height: 16px; border-radius: 1px; background: var(--gold); border: 1px solid var(--inv-ink); }
 
-.mq-deriva-ptr-badge {
+.mq-deriva-hud {
   position: absolute;
-  top: 6px;
-  left: 6px;
-  z-index: 4;
-  padding: 2px 7px;
+  top: 8px;
+  left: 8px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
   border-radius: 2px;
-  background: rgba(14, 13, 12, 0.90);
-  border: 1px solid var(--gold);
-  color: var(--gold);
-  font-family: var(--mono);
-  font-size: 9.5px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  pointer-events: none;
+  background: rgba(11, 10, 9, 0.92);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+}
+.mq-deriva-hud-btn {
+  appearance: none;
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mq-deriva-hud-btn:hover { color: var(--ink); background: var(--card); }
+.mq-deriva-hud-btn.active {
+  border-color: var(--gold);
+  background: var(--gold);
+  color: #11100e;
+}
+.mq-deriva-hud-btn.is-static.active {
+  border-color: var(--gold);
+  background: var(--gold-bg);
+  color: var(--gold);
+}
+.mq-deriva-hud-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--line-strong);
+  margin: 0 2px;
 }
 
 /* ── Split Preview Pane alongside Focused Expanded Panel ── */

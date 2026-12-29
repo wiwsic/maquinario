@@ -22,11 +22,13 @@
     maskMove = 0.45,
     angleDeg = 90,
     frozen = false,
+    maskStatic = false,
     gifMaskSrc = '/masks/gifs/01-cubo-wireframe.gif',
     gifMaskInvert = false,
     gifMaskSpeed = 1.0,
     onMoveMask,
     onScaleMask,
+    onToggleStatic,
   }: {
     maskType?: number;
     maskBorderMode?: number;
@@ -43,11 +45,13 @@
     maskMove?: number;
     angleDeg?: number;
     frozen?: boolean;
+    maskStatic?: boolean;
     gifMaskSrc?: string;
     gifMaskInvert?: boolean;
     gifMaskSpeed?: number;
     onMoveMask?: (mx: number, my: number) => void;
     onScaleMask?: (delta: number) => void;
+    onToggleStatic?: () => void;
   } = $props();
 
   let expanded = $state(false);
@@ -116,7 +120,7 @@
   function evalAnchor(t: number): { x: number; y: number } {
     const bx = 0.5 + maskX;
     const by = 0.5 - maskY; // canvas Y is inverted vs UV Y
-    if (maskPath === 1 || maskMove < 0.001) return { x: bx, y: by };
+    if (maskStatic || maskPath === 1 || maskMove < 0.001) return { x: bx, y: by };
     if (maskPath === 0) return { x: bx + Math.sin(t * 0.85) * 0.24 * maskMove, y: by - Math.cos(t * 0.63) * 0.20 * maskMove };
     if (maskPath === 2) return { x: bx + Math.sin(t * 0.92) * 0.36 * maskMove, y: by };
     if (maskPath === 3) return { x: bx, y: by - Math.sin(t * 0.92) * 0.32 * maskMove };
@@ -297,7 +301,7 @@
           ctx.stroke();
 
           // Dotted animated trajectory path preview!
-          if (maskPath !== 1 && maskMove > 0.01 && maskType !== 0 && maskType !== 5) {
+          if (!maskStatic && maskPath !== 1 && maskMove > 0.01 && maskType !== 0 && maskType !== 5) {
             ctx.save();
             ctx.strokeStyle = 'rgba(223, 176, 106, 0.28)';
             ctx.setLineDash([3, 3]);
@@ -312,11 +316,13 @@
             ctx.restore();
           }
 
-          const ctr = evalAnchor(t);
+          const mt = maskStatic ? 0 : t;
+          const ctr = evalAnchor(mt);
           const cx = ctr.x * W;
           const cy = ctr.y * H;
           const rotRad = -(maskRot * Math.PI) / 180;
-          const pulse = 0.88 + 0.12 * Math.sin(t * 1.25);
+          const isCalm = maskStatic || maskPath === 1 || maskMove <= 0.005;
+          const pulse = isCalm ? 1.0 : (0.88 + 0.12 * Math.sin(mt * 1.25));
           const radPx = Math.max(8, maskSize * H * 0.85 * pulse);
           const bwPx = Math.max(1.5, borderWidth * H * 0.9);
 
@@ -575,6 +581,14 @@
       {SHAPE_NAMES[maskType] || 'MÁSCARA'} · {BORDER_NAMES[maskBorderMode] || 'CHEIO'} · {DRIFT_NAMES[edgeDrift] || 'UNIFORME'}
     </span>
     <div class="mq-row" style="gap:3px;">
+      {#if onToggleStatic}
+        <button
+          type="button"
+          class="mq-btn mini {maskStatic ? 'gold-active' : ''}"
+          onclick={onToggleStatic}
+          title="Parar 100% movimento, pulsação e deformação da máscara"
+        ><MqIcon name={maskStatic ? 'lock' : 'unlock'} size={10} /> {maskStatic ? 'Parada' : 'Parar'}</button>
+      {/if}
       <button
         type="button"
         class="mq-btn mini {showVectors ? 'gold-active' : ''}"

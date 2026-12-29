@@ -774,17 +774,20 @@ export async function mountMaquinarioStage({
     const dk = stage.getDeck(targetDeckId)
     await dk.loadScene(entry)
     // Guarantee 100% empty layer tree (0 layers!)
-    if (dk.layerTreeEngine && typeof dk.layerTreeEngine.clear === "function") {
-      dk.layerTreeEngine.clear()
+    if (dk.layerTree && typeof dk.layerTree.setTree === "function") {
+      dk.layerTree.setTree([])
     }
     stage.setEditTarget(targetDeckId)
     if (targetDeckId === "A") stage.mixer.setMix(0)
     const firstKind = opts && typeof opts.firstLayerKind === "string" ? opts.firstLayerKind : ""
-    if (firstKind && dk.layerTreeEngine) {
-      dk.layerTreeEngine.addNode({
+    if (firstKind && dk.layerTree) {
+      const created = dk.layerTree.addNode({
         kind: firstKind,
         name: firstKind === "deriva" ? "DERIVA" : firstKind === "hydra" ? "Hydra" : firstKind === "physarum" ? "Physarum" : firstKind === "p5" ? "p5.js" : firstKind === "camera" ? "Câmera" : firstKind === "text" ? "Texto" : firstKind.toUpperCase(),
       })
+      if (created && created.id && typeof dk.layerTree.setSelectedNodeId === "function") {
+        dk.layerTree.setSelectedNodeId(created.id)
+      }
     }
     if (!opts?.silent) {
       toast(firstKind ? `CENA LIMPA + ${firstKind.toUpperCase()}` : "CENA LIMPA · PRONTA PARA CRIAR", "blue")
@@ -803,9 +806,9 @@ export async function mountMaquinarioStage({
       const blankA = makeBlankEntry("Nova Cena")
       const blankB = makeBlankEntry("Deck B · Vazio")
       await stage.deckA.loadScene(blankA)
-      if (stage.deckA.layerTreeEngine) stage.deckA.layerTreeEngine.clear()
+      if (stage.deckA.layerTree) stage.deckA.layerTree.setTree([])
       await stage.deckB.loadScene(blankB)
-      if (stage.deckB.layerTreeEngine) stage.deckB.layerTreeEngine.clear()
+      if (stage.deckB.layerTree) stage.deckB.layerTree.setTree([])
       stage.mixer.setMix(0)
       stage.setEditTarget("A")
       emitState(true)

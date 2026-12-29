@@ -308,6 +308,7 @@ export const DEFAULT_DERIVA_CONFIG = {
   maskBorderMode: 0,     // 0=Cheio, 1=Contorno, 2=Dupla Borda, 3=Tracejado, 4=Serrilhado, 5=Suave
   edgeDrift: 0,          // 0=Uniforme, 1=Radial, 2=Implosão, 3=Tangencial, 4=Cubo 3-Eixos, 5=Split 4-Bordas, 6=Borda ⊥ Miolo
   maskPath: 0,           // 0=Órbita, 1=Fixo X/Y, 2=Varre H, 3=Varre V, 4=Espiral, 5=Errático
+  maskStatic: false,     // true = trava 100% movimento, pulsação e deformação da máscara!
   mode: 0,
   wrapMode: 0,
   showMask: false,
@@ -380,7 +381,7 @@ vec2 rot2(vec2 p, float a) {
 
 vec2 evalMaskAnchor() {
   vec2 base = vec2(0.5 + uMaskPos.x, 0.5 + uMaskPos.y);
-  if (uMaskPath == 1 || uMaskMove < 0.001) return base;
+  if (uMaskStatic == 1 || uMaskPath == 1 || uMaskMove < 0.001) return base;
   if (uMaskPath == 0) {
     return base + vec2(sin(uTime * 0.85) * 0.24, cos(uTime * 0.63) * 0.20) * uMaskMove;
   }
@@ -401,12 +402,18 @@ vec2 evalMaskAnchor() {
   return base + j * 0.68 * uMaskMove;
 }
 
+float maskBreath(float baseF, float amp, float freq) {
+  if (uMaskStatic == 1 || uMaskPath == 1 || uMaskMove <= 0.005) return 1.0;
+  return mix(1.0, baseF + amp * sin(uTime * freq), clamp(uMaskMove * 2.0, 0.0, 1.0));
+}
+
 vec2 applyChaosPix(vec2 p, vec2 uv, float pixAmt, float seedOff) {
-  if (pixAmt <= 0.01) return p;
+  if (uMaskStatic == 1 || pixAmt <= 0.01) return p;
+  float mt = (uMaskPath == 1 && uMaskMove <= 0.005) ? 0.0 : uTime;
   float cells = mix(96.0, 14.0, pixAmt);
   vec2 q = floor(uv * cells) / cells;
-  float n1 = noise(q * 6.5 + vec2(uTime * 0.45 + seedOff, -uTime * 0.32));
-  float n2 = noise(q * 6.5 + vec2(-uTime * 0.38, uTime * 0.51 + seedOff));
+  float n1 = noise(q * 6.5 + vec2(mt * 0.45 + seedOff, -mt * 0.32));
+  float n2 = noise(q * 6.5 + vec2(-mt * 0.38, mt * 0.51 + seedOff));
   return p + (vec2(n1, n2) - 0.5) * pixAmt * 0.42;
 }
 
@@ -459,12 +466,14 @@ float applyBorderProfile(float sdf, vec2 p) {
     return max(b1, b2);
   }
   if (uBorderMode == 3) {
+    float mt = (uMaskStatic == 1) ? 0.0 : uTime;
     float ring = 1.0 - smoothstep(bw - 0.005, bw + 0.005, abs(sdf));
-    float dash = smoothstep(-0.06, 0.06, sin(atan(p.y, p.x) * 12.0 + uTime * 3.0));
+    float dash = smoothstep(-0.06, 0.06, sin(atan(p.y, p.x) * 12.0 + mt * 3.0));
     return ring * dash;
   }
   if (uBorderMode == 4) {
-    float saw = abs(fract(atan(p.y, p.x) * 2.54648 + uTime * 0.25) - 0.5) * 2.0 - 0.5;
+    float mt = (uMaskStatic == 1) ? 0.0 : uTime;
+    float saw = abs(fract(atan(p.y, p.x) * 2.54648 + mt * 0.25) - 0.5) * 2.0 - 0.5;
     float jSdf = sdf + saw * bw * 1.45;
     return 1.0 - smoothstep(bw * 0.8 - 0.005, bw * 0.8 + 0.005, abs(jSdf));
   }
@@ -482,7 +491,8 @@ float hydraShapeMask(vec2 uv, vec2 center, float radius, float sides, float pixA
 }
 
 vec2 evalPopulationMask(vec2 uv) {
-  float pulse = 1.0 + uBeat * 0.55;
+  float mt = (uMaskStatic == 1) ? 0.0 : uTime;
+  float pulse = (uMaskStatic == 1) ? 1.0 : (1.0 + uBeat * 0.55);
   float asp = uRes.x / max(1.0, uRes.y);
   vec2 ctr = evalMaskAnchor();
 
@@ -490,7 +500,7 @@ vec2 evalPopulationMask(vec2 uv) {
     return vec2(uInject * 0.12, 0.0);
   }
   if (uMaskType == 1) {
-    float rad = max(0.015, uMaskSize * (0.76 + 0.28 * sin(uTime * 1.4)) * pulse);
+    float rad = max(0.015, uMaskSize * maskBreath(0.76, 0.28, 1.4) * pulse);
     return vec2(hydraShapeMask(uv, ctr, rad, uMaskSides, uMaskPix, uMaskRot, 0.0), 0.0);
   }
   if (uMaskType == 2) {
@@ -498,10 +508,10 @@ vec2 evalPopulationMask(vec2 uv) {
     float bestHue = 0.0;
     for (int i = 0; i < 5; i++) {
       float fi = float(i);
-      float ang = uTime * (0.35 + fi * 0.14) * (0.3 + uMaskMove) + fi * 1.2566 + uMaskRot;
+      float ang = mt * (0.35 + fi * 0.14) * (0.3 + uMaskMove) + fi * 1.2566 + uMaskRot;
       float orbit = (0.14 + fi * 0.065) * (0.35 + uMaskMove);
       vec2 pCtr = ctr + vec2(cos(ang) * orbit, sin(ang * 1.3) * orbit * 0.8);
-      float rad = max(0.012, uMaskSize * (0.42 + 0.28 * sin(uTime * (1.2 + fi * 0.4) + fi)) * pulse);
+      float rad = max(0.012, uMaskSize * (0.42 + 0.28 * sin(mt * (1.2 + fi * 0.4) + fi)) * pulse);
       float sides = (i == 4) ? 4.0 : uMaskSides;
       float m = hydraShapeMask(uv, pCtr, rad, sides, uMaskPix, uMaskRot, fi * 7.3);
       if (m > bestM) {
@@ -515,8 +525,8 @@ vec2 evalPopulationMask(vec2 uv) {
     float ang = uAngle + uMaskRot + PI * 0.5;
     vec2 dir = vec2(cos(ang), sin(ang));
     float proj = dot(uv - ctr, dir);
-    float jitter = uMaskPix > 0.01
-      ? (noise(floor(uv * mix(80.0, 16.0, uMaskPix)) * 0.25 + uTime) - 0.5) * uMaskPix * 0.18
+    float jitter = (uMaskStatic == 0 && uMaskPix > 0.01)
+      ? (noise(floor(uv * mix(80.0, 16.0, uMaskPix)) * 0.25 + mt) - 0.5) * uMaskPix * 0.18
       : 0.0;
     float halfW = max(0.006, uMaskSize * 0.18 * pulse);
     float sdf = abs(proj + jitter) - halfW;
@@ -526,7 +536,7 @@ vec2 evalPopulationMask(vec2 uv) {
     float cells = mix(56.0, 10.0, uMaskPix);
     vec2 shifted = uv - (ctr - 0.5);
     vec2 q = floor(shifted * cells) / cells;
-    float n = noise(q * (5.0 + uMaskSides * 0.25) + vec2(uTime * (0.25 + uMaskMove * 0.8), -uTime * 0.2));
+    float n = noise(q * (5.0 + uMaskSides * 0.25) + vec2(mt * (0.25 + uMaskMove * 0.8), -mt * 0.2));
     float cut = clamp(1.0 - uMaskSize * 1.05 * pulse, 0.12, 0.96);
     float sdf = cut - n;
     return vec2(applyBorderProfile(sdf, shifted), 0.0);
@@ -534,14 +544,14 @@ vec2 evalPopulationMask(vec2 uv) {
   if (uMaskType == 6) {
     vec2 p = rot2((uv - ctr) * vec2(asp, 1.0), uMaskRot);
     p = applyChaosPix(p, uv, uMaskPix, 2.3);
-    float rad = max(0.04, uMaskSize * (0.82 + 0.20 * sin(uTime * 1.25)) * pulse);
+    float rad = max(0.04, uMaskSize * maskBreath(0.82, 0.20, 1.25) * pulse);
     float d = polyDist(p, uMaskSides);
     float thick = max(0.010, max(uBorderWidth, rad * 0.20));
     float m = 1.0 - smoothstep(thick - 0.006, thick + 0.006, abs(d - rad));
     return vec2(m, 0.0);
   }
   if (uMaskType == 7) {
-    vec2 p = rot2((uv - ctr) * vec2(asp, 1.0), uMaskRot + uTime * 0.18 * uMaskMove);
+    vec2 p = rot2((uv - ctr) * vec2(asp, 1.0), uMaskRot + mt * 0.18 * uMaskMove);
     p = applyChaosPix(p, uv, uMaskPix, 4.1);
     float barW = max(0.012, uMaskSize * 0.22 * pulse);
     float armLen = max(0.14, uMaskSize * 1.95 * pulse);
@@ -554,18 +564,18 @@ vec2 evalPopulationMask(vec2 uv) {
     vec2 p = rot2((uv - ctr) * vec2(asp, 1.0), uMaskRot);
     p = applyChaosPix(p, uv, uMaskPix * 0.6, 6.2);
     float bands = max(2.0, floor(uMaskSides * 0.45));
-    float phase = p.x * bands + uTime * 0.35 * uMaskMove;
+    float phase = p.x * bands + mt * 0.35 * uMaskMove;
     float stripe = abs(fract(phase) - 0.5);
     float duty = clamp(uMaskSize * 0.52 * pulse, 0.04, 0.44);
     float sdf = (stripe - duty) / bands;
     return vec2(applyBorderProfile(sdf, p), 0.0);
   }
   if (uMaskType == 9) {
-    vec2 p = rot2((uv - ctr) * vec2(asp, 1.0), uMaskRot + uTime * 0.22 * uMaskMove);
+    vec2 p = rot2((uv - ctr) * vec2(asp, 1.0), uMaskRot + mt * 0.22 * uMaskMove);
     p = applyChaosPix(p, uv, uMaskPix, 8.7);
     float a = atan(p.y, p.x);
     float pts = max(3.0, min(16.0, floor(uMaskSides)));
-    float rad = max(0.03, uMaskSize * (0.85 + 0.18 * sin(uTime * 1.3)) * pulse);
+    float rad = max(0.03, uMaskSize * maskBreath(0.85, 0.18, 1.3) * pulse);
     float starR = rad * (0.50 + 0.50 * cos(a * pts));
     float sdf = length(p) - starR;
     return vec2(applyBorderProfile(sdf, p), 0.0);
@@ -574,7 +584,7 @@ vec2 evalPopulationMask(vec2 uv) {
     // 10 · Quadrado Ortogonal
     vec2 p = rot2((uv - ctr) * vec2(asp, 1.0), uMaskRot);
     p = applyChaosPix(p, uv, uMaskPix, 1.5);
-    float rad = max(0.02, uMaskSize * (0.82 + 0.16 * sin(uTime * 1.1)) * pulse);
+    float rad = max(0.02, uMaskSize * maskBreath(0.82, 0.16, 1.1) * pulse);
     float sdf = sdBox(p, vec2(rad));
     return vec2(applyBorderProfile(sdf, p), 0.0);
   }
@@ -582,7 +592,7 @@ vec2 evalPopulationMask(vec2 uv) {
     // 11 · Triângulo Equilátero
     vec2 p = rot2((uv - ctr) * vec2(asp, 1.0), uMaskRot);
     p = applyChaosPix(p, uv, uMaskPix, 3.7);
-    float rad = max(0.02, uMaskSize * (0.95 + 0.18 * sin(uTime * 1.2)) * pulse);
+    float rad = max(0.02, uMaskSize * maskBreath(0.95, 0.18, 1.2) * pulse);
     float sdf = sdEquilateralTriangle(p, rad);
     return vec2(applyBorderProfile(sdf, p), 0.0);
   }
@@ -590,7 +600,7 @@ vec2 evalPopulationMask(vec2 uv) {
     // 12 · Redondo (Círculo Puro)
     vec2 p = rot2((uv - ctr) * vec2(asp, 1.0), uMaskRot);
     p = applyChaosPix(p, uv, uMaskPix, 5.2);
-    float rad = max(0.02, uMaskSize * (0.82 + 0.18 * sin(uTime * 1.3)) * pulse);
+    float rad = max(0.02, uMaskSize * maskBreath(0.82, 0.18, 1.3) * pulse);
     float sdf = length(p) - rad;
     return vec2(applyBorderProfile(sdf, p), 0.0);
   }
@@ -598,7 +608,7 @@ vec2 evalPopulationMask(vec2 uv) {
     // 13 · Cubo Isométrico 3D (Hexágono externo + 3 arestas internas Y-rib!)
     vec2 p = rot2((uv - ctr) * vec2(asp, 1.0), uMaskRot);
     p = applyChaosPix(p, uv, uMaskPix * 0.75, 9.1);
-    float rad = max(0.03, uMaskSize * (0.86 + 0.14 * sin(uTime * 1.0)) * pulse);
+    float rad = max(0.03, uMaskSize * maskBreath(0.86, 0.14, 1.0) * pulse);
     // Rotate 90deg so flat hex edges stand vertically (classic isometric cube silhouette!)
     vec2 ph = vec2(p.y, -p.x);
     float hexSdf = sdHexagon(ph, rad * 0.8660254);
@@ -644,10 +654,10 @@ vec2 evalPopulationMask(vec2 uv) {
         float edge2 = clamp(abs(aC - bL) + abs(aC - bR) + abs(aC - bU) + abs(aC - bD), 0.0, 1.0);
         m = max(edge, edge2 * 0.85);
       } else if (uBorderMode == 3) {
-        float dash = smoothstep(-0.08, 0.08, sin(atan(p.y, p.x) * 14.0 + uTime * 3.2));
+        float dash = smoothstep(-0.08, 0.08, sin(atan(p.y, p.x) * 14.0 + mt * 3.2));
         m = edge * dash;
       } else if (uBorderMode == 4) {
-        float j = step(0.35, hash(floor(gUv * 48.0) + floor(uTime * 8.0)));
+        float j = step(0.35, hash(floor(gUv * 48.0) + floor(mt * 8.0)));
         m = edge * (0.45 + 0.55 * j);
       } else {
         m = edge;
@@ -743,6 +753,7 @@ uniform float uBorderWidth;
 uniform int uEdgeDrift;
 uniform float uEdgeForce;
 uniform int uMaskPath;
+uniform int uMaskStatic;
 uniform vec2 uMaskPos;
 uniform float uMaskRot;
 uniform float uMaskSize;
@@ -959,6 +970,7 @@ uniform float uBorderWidth;
 uniform int uEdgeDrift;
 uniform float uEdgeForce;
 uniform int uMaskPath;
+uniform int uMaskStatic;
 uniform vec2 uMaskPos;
 uniform float uMaskRot;
 uniform float uMaskSize;
@@ -1124,6 +1136,7 @@ export function normalizeDerivaConfig(raw = {}) {
     maskBorderMode: Number.isFinite(borderNum) ? Math.max(0, Math.min(5, Math.round(borderNum))) : DEFAULT_DERIVA_CONFIG.maskBorderMode,
     edgeDrift: Number.isFinite(edgeDriftNum) ? Math.max(0, Math.min(6, Math.round(edgeDriftNum))) : DEFAULT_DERIVA_CONFIG.edgeDrift,
     maskPath: Number.isFinite(pathNum) ? Math.max(0, Math.min(5, Math.round(pathNum))) : DEFAULT_DERIVA_CONFIG.maskPath,
+    maskStatic: Boolean(cfg.maskStatic),
     wrapMode: Number.isFinite(wrapNum) ? Math.max(0, Math.min(2, Math.round(wrapNum))) : DEFAULT_DERIVA_CONFIG.wrapMode,
     showMask: Boolean(cfg.showMask),
     frozen: Boolean(cfg.frozen),
@@ -1623,6 +1636,7 @@ export function createDerivaRunner({
         uEdgeDrift:   { value: 0 },
         uEdgeForce:   { value: 0.85 },
         uMaskPath:    { value: 0 },
+        uMaskStatic:  { value: 0 },
         uMaskPos:     { value: new THREE.Vector2(0, 0) },
         uMaskRot:     { value: 0 },
         uMaskSize:    { value: 0.22 },
@@ -1663,6 +1677,7 @@ export function createDerivaRunner({
         uEdgeDrift:   { value: 0 },
         uEdgeForce:   { value: 0.85 },
         uMaskPath:    { value: 0 },
+        uMaskStatic:  { value: 0 },
         uMaskPos:     { value: new THREE.Vector2(0, 0) },
         uMaskRot:     { value: 0 },
         uMaskSize:    { value: 0.22 },
@@ -2013,6 +2028,7 @@ export function createDerivaRunner({
       u.uEdgeDrift.value = config.edgeDrift
       u.uEdgeForce.value = edgeForce
       u.uMaskPath.value = config.maskPath
+      u.uMaskStatic.value = config.maskStatic ? 1 : 0
       u.uMaskPos.value.set(maskX, maskY)
       u.uMaskRot.value = maskRotRad
       u.uMaskSize.value = maskSize
@@ -2061,6 +2077,7 @@ export function createDerivaRunner({
     du.uEdgeDrift.value = config.edgeDrift
     du.uEdgeForce.value = edgeForce
     du.uMaskPath.value = config.maskPath
+    du.uMaskStatic.value = config.maskStatic ? 1 : 0
     du.uMaskPos.value.set(maskX, maskY)
     du.uMaskRot.value = maskRotRad
     du.uMaskSize.value = maskSize

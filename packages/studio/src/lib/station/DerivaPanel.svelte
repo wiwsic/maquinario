@@ -382,6 +382,31 @@
     </div>
   </div>
 
+  <!-- ═══ BARRA RÁPIDA: MOUSE NO CANVAS & TRAVAR MÁSCARA (SEMPRE VISÍVEL) ══ -->
+  <div class="dp-quick-bar">
+    <div class="dp-seg" role="group" aria-label="Modo do Mouse no Canvas">
+      <button
+        type="button"
+        class="dp-seg-btn {Number(dCfg.mouseMode ?? 0) !== 4 ? 'active' : ''}"
+        onclick={() => derivaCmd('setConfig', { mouseMode: 0 })}
+        title="Arrastar no canvas distorce / empurra pixels"
+      ><MqIcon name="push" size={11} /> Mouse: Distorcer</button>
+      <button
+        type="button"
+        class="dp-seg-btn {Number(dCfg.mouseMode ?? 0) === 4 ? 'active' : ''}"
+        onclick={() => derivaCmd('setConfig', { mouseMode: 4 })}
+        title="Arrastar no canvas posiciona a máscara · Scroll muda tamanho"
+      ><MqIcon name="mask" size={11} /> Mover Máscara</button>
+    </div>
+    <button
+      type="button"
+      class="mq-btn mini {dCfg.maskStatic ? 'gold-active' : ''}"
+      style="padding:5px 8px;"
+      onclick={() => derivaCmd('setConfig', { maskStatic: !dCfg.maskStatic })}
+      title="Trava 100% movimento, pulsação e deformação das bordas da máscara"
+    ><MqIcon name={dCfg.maskStatic ? 'lock' : 'unlock'} size={11} /> {dCfg.maskStatic ? 'Máscara Parada' : 'Parar Máscara'}</button>
+  </div>
+
   <!-- ═══ 4 DEDICATED SUB-SECTIONS (ESPAÇOSAS & ORGANIZADAS) ═══════════════ -->
   <div class="dp-tabs" role="tablist" aria-label="Seções do motor DERIVA">
     <button type="button" class="dp-tab {sectionTab === 'mask' ? 'active' : ''}" onclick={() => (sectionTab = 'mask')}>
@@ -416,11 +441,13 @@
       maskMove={curMaskMove}
       angleDeg={curAngleDeg}
       frozen={Boolean(dCfg.frozen)}
+      maskStatic={Boolean(dCfg.maskStatic)}
       gifMaskSrc={dCfg.gifMaskSrc || '/masks/gifs/01-cubo-wireframe.gif'}
       gifMaskInvert={Boolean(dCfg.gifMaskInvert)}
       gifMaskSpeed={Number(dCfg.gifMaskSpeed ?? 1.0)}
       onMoveMask={(mx, my) => { setParam('maskX', mx); setParam('maskY', my); }}
       onScaleMask={(d) => setParam('maskSize', Math.max(0.02, Math.min(0.85, curMaskSize + d)))}
+      onToggleStatic={() => derivaCmd('setConfig', { maskStatic: !dCfg.maskStatic })}
     />
 
     <!-- Formas da Máscara (15 formas · GIF Alpha + Quadrado, Triângulo, Redondo, Cubo 3D!) -->
@@ -618,7 +645,15 @@
 
     <!-- Trajetória + Sliders Diretos da Máscara (grandes e ergonômicos!) -->
     <div class="dp-card">
-      <span class="dp-sec-lbl">MOVIMENTO &amp; GEOMETRIA DA MÁSCARA</span>
+      <div class="mq-row" style="justify-content:space-between; gap:6px;">
+        <span class="dp-sec-lbl">MOVIMENTO &amp; GEOMETRIA DA MÁSCARA</span>
+        <button
+          type="button"
+          class="mq-btn mini {dCfg.maskStatic ? 'gold-active' : ''}"
+          onclick={() => derivaCmd('setConfig', { maskStatic: !dCfg.maskStatic })}
+          title="Desliga movimento, pulsação de raio e deformação animada das bordas"
+        ><MqIcon name={dCfg.maskStatic ? 'lock' : 'unlock'} size={11} /> {dCfg.maskStatic ? 'Parada (Rígida)' : 'Deixar Parada'}</button>
+      </div>
       <div class="dp-grid-3">
         {#each DERIVA_MASK_PATH_BTNS as mp (mp.id)}
           <button
@@ -1397,4 +1432,48 @@
     text-align: left;
   }
   .dp-gif-tile.active span { color: var(--gold); font-weight: 600; }
+
+  /* ── Quick Bar: Mouse Mode (Distorcer / Mover Máscara) + Parar Máscara ─── */
+  .dp-quick-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding: 5px 6px;
+    border: 1px solid var(--line-strong);
+    border-radius: 2px;
+    background: var(--bg);
+  }
+  .dp-seg {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    background: var(--void);
+  }
+  .dp-seg-btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 8px;
+    border: 1px solid transparent;
+    border-radius: 2px;
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 9.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .dp-seg-btn:hover { color: var(--ink); background: var(--card); }
+  .dp-seg-btn.active {
+    border-color: var(--gold);
+    background: var(--gold);
+    color: #11100e;
+  }
 </style>

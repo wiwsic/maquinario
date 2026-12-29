@@ -207,7 +207,7 @@
   let derivaMaskDrag = $state(false);
   let derivaLastUv = { x: 0.5, y: 0.5 };
 
-  function findDerivaTarget(deckHint?: 'A' | 'B'): { scope: 'scene' | 'master'; deck?: 'A' | 'B'; id: string; mouseMode: number } | null {
+  function findDerivaTarget(deckHint?: 'A' | 'B'): { scope: 'scene' | 'master'; deck?: 'A' | 'B'; id: string; mouseMode: number; maskStatic: boolean } | null {
     const scope: 'scene' | 'master' = (!deckHint && activeTab === 'master') ? 'master' : 'scene';
     const deckKey: 'A' | 'B' = deckHint || (isCreateMode ? 'A' : editTarget);
     const lt = scope === 'master'
@@ -218,8 +218,8 @@
     if (selId && selId !== 'root') {
       const hit = findTreeNode(tree, selId);
       if (hit && hit.kind === 'deriva' && hit.visible !== false) {
-        const mm = Number(lt?.selectedInfo?.derivaConfig?.mouseMode ?? hit.source?.derivaConfig?.mouseMode ?? 0);
-        return { scope, deck: deckKey, id: hit.id, mouseMode: mm };
+        const cfg = lt?.selectedInfo?.derivaConfig || hit.source?.derivaConfig || {};
+        return { scope, deck: deckKey, id: hit.id, mouseMode: Number(cfg.mouseMode ?? 0), maskStatic: Boolean(cfg.maskStatic) };
       }
     }
     // Fallback: topmost visible DERIVA layer in this tree
@@ -242,7 +242,21 @@
       deck: deckKey,
       id: top.id,
       mouseMode: Number(top.source?.derivaConfig?.mouseMode ?? 0),
+      maskStatic: Boolean(top.source?.derivaConfig?.maskStatic),
     };
+  }
+
+  function setDerivaQuickConfig(
+    tgt: { scope: 'scene' | 'master'; deck?: 'A' | 'B'; id: string },
+    patch: Record<string, any>
+  ) {
+    send('ltDerivaAction', {
+      scope: tgt.scope,
+      deck: tgt.deck,
+      id: tgt.id,
+      action: 'setConfig',
+      data: patch,
+    });
   }
 
   let activeCreateDeriva = $derived(findDerivaTarget('A'));
@@ -930,7 +944,27 @@
           onwheel={(e) => handleDerivaWheel(e, 'A')}
         ></div>
         {#if activeCreateDeriva && !transformMode}
-          <span class="mq-deriva-ptr-badge"><span class="mq-led on"></span>{DERIVA_MOUSE_LABELS[activeCreateDeriva.mouseMode] || 'EMPURRAR'} · DIR/ALT = MÁSCARA</span>
+          <div class="mq-deriva-hud" role="group" aria-label="Interação do Mouse no DERIVA" onpointerdown={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              class="mq-deriva-hud-btn {activeCreateDeriva.mouseMode !== 4 ? 'active' : ''}"
+              onclick={() => setDerivaQuickConfig(activeCreateDeriva, { mouseMode: 0 })}
+              title="Arrastar no canvas distorce / empurra pixels"
+            ><MqIcon name="push" size={11} /> Distorcer</button>
+            <button
+              type="button"
+              class="mq-deriva-hud-btn {activeCreateDeriva.mouseMode === 4 ? 'active' : ''}"
+              onclick={() => setDerivaQuickConfig(activeCreateDeriva, { mouseMode: 4 })}
+              title="Arrastar no canvas move a posição da máscara · Scroll muda tamanho"
+            ><MqIcon name="mask" size={11} /> Mover Máscara</button>
+            <span class="mq-deriva-hud-sep" aria-hidden="true"></span>
+            <button
+              type="button"
+              class="mq-deriva-hud-btn is-static {activeCreateDeriva.maskStatic ? 'active' : ''}"
+              onclick={() => setDerivaQuickConfig(activeCreateDeriva, { maskStatic: !activeCreateDeriva.maskStatic })}
+              title="Travar 100% movimento, pulsação e deformação da máscara"
+            ><MqIcon name={activeCreateDeriva.maskStatic ? 'lock' : 'unlock'} size={11} /> {activeCreateDeriva.maskStatic ? 'Máscara Parada' : 'Parar Máscara'}</button>
+          </div>
         {/if}
         {#if createLayerCount === 0 && !transformMode}
           <div class="mq-empty-canvas">
@@ -1972,7 +2006,27 @@
           onwheel={(e) => handleDerivaWheel(e, editTarget)}
         ></div>
         {#if activeFocusDeriva && !transformMode}
-          <span class="mq-deriva-ptr-badge"><span class="mq-led on"></span>{DERIVA_MOUSE_LABELS[activeFocusDeriva.mouseMode] || 'EMPURRAR'} · DIR/ALT = MÁSCARA</span>
+          <div class="mq-deriva-hud" role="group" aria-label="Interação do Mouse no DERIVA" onpointerdown={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              class="mq-deriva-hud-btn {activeFocusDeriva.mouseMode !== 4 ? 'active' : ''}"
+              onclick={() => setDerivaQuickConfig(activeFocusDeriva, { mouseMode: 0 })}
+              title="Arrastar no canvas distorce / empurra pixels"
+            ><MqIcon name="push" size={11} /> Distorcer</button>
+            <button
+              type="button"
+              class="mq-deriva-hud-btn {activeFocusDeriva.mouseMode === 4 ? 'active' : ''}"
+              onclick={() => setDerivaQuickConfig(activeFocusDeriva, { mouseMode: 4 })}
+              title="Arrastar no canvas move a posição da máscara · Scroll muda tamanho"
+            ><MqIcon name="mask" size={11} /> Mover Máscara</button>
+            <span class="mq-deriva-hud-sep" aria-hidden="true"></span>
+            <button
+              type="button"
+              class="mq-deriva-hud-btn is-static {activeFocusDeriva.maskStatic ? 'active' : ''}"
+              onclick={() => setDerivaQuickConfig(activeFocusDeriva, { maskStatic: !activeFocusDeriva.maskStatic })}
+              title="Travar 100% movimento, pulsação e deformação da máscara"
+            ><MqIcon name={activeFocusDeriva.maskStatic ? 'lock' : 'unlock'} size={11} /> {activeFocusDeriva.maskStatic ? 'Parada' : 'Parar'}</button>
+          </div>
         {/if}
       </div>
     </div>
