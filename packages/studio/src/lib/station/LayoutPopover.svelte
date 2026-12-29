@@ -48,13 +48,31 @@
     aria-label="Layouts e Painéis"
   >
     <div class="sec-hdr">
-      <span>WORKSPACE · {DESK_DEFS[workspace.activeDesk].label}</span>
+      <span>MESA DE TRABALHO · {DESK_DEFS[workspace.activeDesk].label}</span>
       <button
         type="button"
         class="mini-x"
         onclick={() => { workspace.popoverOpen = false; }}
         aria-label="Fechar"
       ><MqIcon name="close" size={11} /></button>
+    </div>
+
+    <div class="desk-row">
+      {#each DESK_DEFS as d (d.id)}
+        <button
+          type="button"
+          class="st-btn {workspace.activeDesk === d.id && !workspace.activeNamedId ? 'gold-btn' : ''}"
+          style="flex:1;"
+          onclick={() => workspace.selectDesk(d.id)}
+          title={d.label}
+        >{d.shortLabel}</button>
+      {/each}
+      <button
+        type="button"
+        class="st-btn {workspace.locked ? 'gold-btn' : ''}"
+        onclick={() => workspace.toggleLocked()}
+        title="Travar arrasto e redimensionamento dos blocos"
+      ><MqIcon name={workspace.locked ? 'lock' : 'unlock'} size={12} /> {workspace.locked ? 'Travado' : 'Livre'}</button>
     </div>
 
     <div class="save-box">
@@ -167,11 +185,11 @@
 <style>
   .layout-popover {
     position: fixed;
-    top: 48px;
-    left: 12px;
+    top: 56px;
+    right: 12px;
     z-index: 950;
     width: min(420px, 95vw);
-    max-height: calc(100vh - 64px);
+    max-height: calc(100vh - 70px);
     overflow-y: auto;
     background: var(--panel);
     color: var(--ink);
@@ -182,6 +200,12 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
+  }
+  .desk-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
   }
   .sec-hdr {
     font-family: var(--mono);

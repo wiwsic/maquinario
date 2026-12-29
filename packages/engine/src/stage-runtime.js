@@ -755,7 +755,63 @@ export async function mountMaquinarioStage({
     activeSetManifest = await store.saveSet(nextManifest)
   }
 
+  function makeBlankEntry(name = "Nova Cena") {
+    const sc = createScene({
+      id: `blank-${Date.now().toString(36)}`,
+      name,
+      engine: { type: "media" },
+      layerTree: [],
+      builtin: false,
+    })
+    const entry = sceneToSetTrackEntry(sc)
+    entry.layerTree = []
+    return entry
+  }
+
+  async function startBlankScene(opts = {}) {
+    const targetDeckId = opts && opts.deck === "B" ? "B" : "A"
+    const entry = makeBlankEntry(String(opts?.name || "Nova Cena"))
+    const dk = stage.getDeck(targetDeckId)
+    await dk.loadScene(entry)
+    // Guarantee 100% empty layer tree (0 layers!)
+    if (dk.layerTreeEngine && typeof dk.layerTreeEngine.clear === "function") {
+      dk.layerTreeEngine.clear()
+    }
+    stage.setEditTarget(targetDeckId)
+    if (targetDeckId === "A") stage.mixer.setMix(0)
+    const firstKind = opts && typeof opts.firstLayerKind === "string" ? opts.firstLayerKind : ""
+    if (firstKind && dk.layerTreeEngine) {
+      dk.layerTreeEngine.addNode({
+        kind: firstKind,
+        name: firstKind === "deriva" ? "DERIVA" : firstKind === "hydra" ? "Hydra" : firstKind === "physarum" ? "Physarum" : firstKind === "p5" ? "p5.js" : firstKind === "camera" ? "Câmera" : firstKind === "text" ? "Texto" : firstKind.toUpperCase(),
+      })
+    }
+    if (!opts?.silent) {
+      toast(firstKind ? `CENA LIMPA + ${firstKind.toUpperCase()}` : "CENA LIMPA · PRONTA PARA CRIAR", "blue")
+    }
+    emitState(true)
+  }
+
   async function loadShow(showId) {
+    if (!showId || showId === "blank" || showId === "__empty__") {
+      activeShowId = ""
+      activeShowName = "Sem Setlist"
+      activeSetManifest = createSetManifest({ id: "blank", name: "Setlist Vazio" })
+      setList = []
+      indexA = -1
+      indexB = -1
+      const blankA = makeBlankEntry("Nova Cena")
+      const blankB = makeBlankEntry("Deck B · Vazio")
+      await stage.deckA.loadScene(blankA)
+      if (stage.deckA.layerTreeEngine) stage.deckA.layerTreeEngine.clear()
+      await stage.deckB.loadScene(blankB)
+      if (stage.deckB.layerTreeEngine) stage.deckB.layerTreeEngine.clear()
+      stage.mixer.setMix(0)
+      stage.setEditTarget("A")
+      emitState(true)
+      return
+    }
+
     let manifest = store.listSets().find(s => s.id === showId) || null
     if (!manifest && showId && showId !== "base") {
       try {
@@ -778,6 +834,9 @@ export async function mountMaquinarioStage({
         persistMasterTemplates()
       }
     }
+
+    writeLocalJson("maquinario:lastShowId", activeShowId)
+    writeLocalJson("maquinario:lastShowName", activeShowName)
 
     indexA = 0
     indexB = setList.length > 1 ? 1 : 0
@@ -959,6 +1018,12 @@ export async function mountMaquinarioStage({
         break
       case "loadShow":
         loadShow(String(payload || ""))
+        break
+      case "startBlankScene":
+        startBlankScene(payload && typeof payload === "object" ? payload : {})
+        break
+      case "startEmptySetlist":
+        loadShow("blank")
         break
       case "loadTrack":
         if (payload && typeof payload === "object") {
