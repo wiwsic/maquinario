@@ -16,6 +16,7 @@
   import {
     stageBridge,
     SIGNAL_SOURCES,
+    getFxLabel,
   } from '$lib/apofenia/bridge.svelte';
   import {
     workspace,
@@ -993,7 +994,7 @@
           <span class="mq-proj-badge"><span class="mq-led ink"></span>NO PROJETOR {projectorFps !== null ? `· ${projectorFps} FPS` : ''}</span>
         {/if}
         <div class="mq-stage-tag">
-          {st?.width || canvasBaseDims.w}×{st?.height || canvasBaseDims.h} · {st?.precision || '16-bit'} · {st?.fps ?? 0} FPS · {st?.deckA?.name || 'Cena'}{st?.deckA?.fx && st.deckA.fx !== 'none' ? ` · FX: ${st.deckA.fx}` : ''}
+          {st?.width || canvasBaseDims.w}×{st?.height || canvasBaseDims.h} · {st?.precision || '16-bit'} · {st?.fps ?? 0} FPS · {st?.deckA?.name || 'Cena'}{st?.deckA?.fx && st.deckA.fx !== 'none' ? ` · FX: ${getFxLabel(st.deckA.fx)}` : ''}
         </div>
       </div>
     </div>
@@ -1098,7 +1099,7 @@
             class="mq-track-name"
             style="background:none; border:none; text-align:left; cursor:pointer; color:var(--ink);"
             onclick={() => send('sceneModeRecall', m.id)}
-          >{m.name} <span class="st-muted">· {m.fx}</span></button>
+          >{m.name} <span class="st-muted">· {getFxLabel(m.fx)}</span></button>
           <button type="button" class="mq-btn mini" onclick={() => send('sceneModeUpdate', { id: m.id })} title="Atualizar Cue">↺</button>
           <button type="button" class="mq-btn mini danger" onclick={() => send('sceneModeDelete', m.id)} title="Remover Cue">×</button>
         </div>
@@ -1823,7 +1824,7 @@
       >
         <canvas bind:this={deckACanvas} width="320" height="180"></canvas>
         <div class="mq-stage-tag">
-          A · FX: {st?.deckA?.fx || 'none'}{(st?.deckA?.layerTree?.telemetry?.totalNodes || st?.deckA?.layers?.scene?.length || 0) > 0 ? ` · ${st?.deckA?.layerTree?.telemetry?.totalNodes || st?.deckA?.layers?.scene?.length} cam` : ''}
+          A · FX: {st?.deckA?.fx && st.deckA.fx !== 'none' ? getFxLabel(st.deckA.fx) : 'OFF'}{(st?.deckA?.layerTree?.telemetry?.totalNodes || st?.deckA?.layers?.scene?.length || 0) > 0 ? ` · ${st?.deckA?.layerTree?.telemetry?.totalNodes || st?.deckA?.layers?.scene?.length} cam` : ''}
         </div>
         {#if transformMode && selectedTreeNodeObj && transformScope === 'scene' && editTarget === 'A'}
           <MediaTransformOverlay layer={selectedTreeNodeObj} scope="scene" isLayerTree={true} onClose={() => (transformMode = false)} />
@@ -1936,7 +1937,7 @@
       >
         <canvas bind:this={pvwCanvas} width="320" height="180"></canvas>
         <div class="mq-stage-tag">
-          B · FX: {st?.deckB?.fx || 'none'}{(st?.deckB?.layerTree?.telemetry?.totalNodes || st?.deckB?.layers?.scene?.length || 0) > 0 ? ` · ${st?.deckB?.layerTree?.telemetry?.totalNodes || st?.deckB?.layers?.scene?.length} cam` : ''}
+          B · FX: {st?.deckB?.fx && st.deckB.fx !== 'none' ? getFxLabel(st.deckB.fx) : 'OFF'}{(st?.deckB?.layerTree?.telemetry?.totalNodes || st?.deckB?.layers?.scene?.length || 0) > 0 ? ` · ${st?.deckB?.layerTree?.telemetry?.totalNodes || st?.deckB?.layers?.scene?.length} cam` : ''}
         </div>
         {#if transformMode && selectedTreeNodeObj && transformScope === 'scene' && editTarget === 'B'}
           <MediaTransformOverlay layer={selectedTreeNodeObj} scope="scene" isLayerTree={true} onClose={() => (transformMode = false)} />

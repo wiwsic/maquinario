@@ -889,7 +889,7 @@ void main() {
   {
     id: "density-bars",
     num: "33",
-    label: "Barcode Barras",
+    label: "Barcode",
     category: "dados",
     family: "MINIMAL / BARCODE",
     defaults: { amount: 1.0, scale: 1.0, param: 56.0, accentAmt: 1.0, accentSize: 1.0, speed: 0.30, invert: 0, mix: 1.0 },

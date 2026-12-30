@@ -19,6 +19,8 @@
     stageBridge,
     FX_CATALOG,
     FX_CATEGORIES,
+    FX_CATEGORY_TAG,
+    getFxLabel,
     COLOR_FILTERS,
     SHADER_PALETTE_CATS,
     SHADER_COLOR_PRESETS,
@@ -78,9 +80,48 @@
   let subTab = $state<'controls' | 'morph' | 'blend' | 'color' | 'fx' | 'ml' | 'code'>('controls');
   let fxCategory = $state('all');
   let fxAppendMode = $state(false);
+  let fxPickerOpen = $state(false);
+  let fxQuery = $state('');
   let palCategory = $state('all');
+  let palPickerOpen = $state(false);
   let liveCodeDraft = $state('');
   let lastCodeKey = '';
+
+  const FX_FAVS_KEY = 'maquinario:fx-favs:v1';
+  const DEFAULT_FX_FAVS = [
+    'axonometric-terraces',
+    'fluted-glass',
+    'voxel-dda',
+    'brise-soleil',
+    'basalt-hex',
+    'steel-engrave',
+    'density-bars',
+    'marching-iso',
+    'lasercut-paper',
+    'caustics-resin',
+  ];
+  function loadFxFavs(): string[] {
+    if (typeof window === 'undefined') return [...DEFAULT_FX_FAVS];
+    try {
+      const raw = window.localStorage.getItem(FX_FAVS_KEY);
+      if (!raw) return [...DEFAULT_FX_FAVS];
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr.filter((x) => typeof x === 'string') : [...DEFAULT_FX_FAVS];
+    } catch {
+      return [...DEFAULT_FX_FAVS];
+    }
+  }
+  let fxFavs = $state<string[]>(loadFxFavs());
+  function toggleFxFav(id: string) {
+    if (fxFavs.includes(id)) fxFavs = fxFavs.filter((x) => x !== id);
+    else fxFavs = [...fxFavs, id];
+    if (typeof window !== 'undefined') {
+      try { window.localStorage.setItem(FX_FAVS_KEY, JSON.stringify(fxFavs)); } catch {}
+    }
+  }
+  function normText(s: string): string {
+    return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  }
 
   const LAYER_COLOR_PRESETS = [
     { id: 'orig',  label: 'Original',    patch: { brightness: 1, contrast: 1, saturation: 1, hue: 0, blur: 0, sepia: 0, invert: 0, tintAmt: 0 } },
@@ -160,12 +201,51 @@
   let textColors = $derived<any[]>(st?.layers?.textColors || []);
   let textAnims = $derived<string[]>(st?.layers?.textAnims || ['none', 'pulse', 'float', 'shake', 'strobe']);
 
-  let filteredFx = $derived(
-    FX_CATALOG.filter((item) => item.id !== 'none' && (fxCategory === 'all' || item.category === fxCategory))
-  );
+  let filteredFx = $derived.by(() => {
+    const q = normText(fxQuery.trim());
+    return FX_CATALOG.filter((item) => {
+      if (item.id === 'none') return false;
+      if (q) {
+        return (
+          normText(item.label).includes(q) ||
+          normText(item.id).includes(q) ||
+          normText(FX_CATEGORY_TAG[item.category] || item.category).includes(q)
+        );
+      }
+      if (fxCategory === 'fav') return fxFavs.includes(item.id);
+      return fxCategory === 'all' || item.category === fxCategory;
+    });
+  });
   let filteredPalettes = $derived(
     palCategory === 'all' ? SHADER_COLOR_PRESETS : SHADER_COLOR_PRESETS.filter((p) => p.cat === palCategory)
   );
+  let activeFxLabel = $derived.by(() => {
+    const layers = fxState.layers;
+    if (!layers || layers.length === 0) return 'Nenhum (OFF)';
+    const cur = layers[fxState.selectedIndex] || layers[0];
+    const base = getFxLabel(cur?.effect || 'none');
+    return layers.length > 1 ? `${base} (+${layers.length - 1})` : base;
+  });
+  let activePaletteLabel = $derived.by(() => {
+    const c = fxState.colors;
+    if (!c) return '';
+    const bg = (c.bg || '').toLowerCase();
+    const fg = (c.fg || '').toLowerCase();
+    const hit = SHADER_COLOR_PRESETS.find((p) => p.bg.toLowerCase() === bg && p.fg.toLowerCase() === fg);
+    return hit ? hit.label : 'Personalizada';
+  });
+
+  function stepTargetFx(dir: -1 | 1) {
+    const pool = filteredFx.length > 0 ? filteredFx : FX_CATALOG.filter((i) => i.id !== 'none');
+    if (pool.length === 0) return;
+    const curId = fxState.layers[fxState.selectedIndex]?.effect || fxState.layers[0]?.effect || '';
+    const idx = pool.findIndex((i) => i.id === curId);
+    const nextIdx = idx < 0 ? (dir > 0 ? 0 : pool.length - 1) : (idx + dir + pool.length) % pool.length;
+    const prevAppend = fxAppendMode;
+    fxAppendMode = false;
+    setTargetFx(pool[nextIdx].id);
+    fxAppendMode = prevAppend;
+  }
 
   function send(action: string, payload?: any) {
     stageBridge.send(action, payload);
@@ -301,111 +381,200 @@
 </script>
 
 {#snippet renderPostFxEditor()}
-  <div class="mq-row" style="justify-content:space-between;">
+  <div class="mq-row" style="justify-content:space-between; gap:4px;">
     <span class="mq-pill {fxState.isMaster ? 'hdr' : editTarget === 'B' ? 'pvw' : 'pgm'}">{fxState.label}</span>
-    <div class="mq-row" style="gap:4px;">
-      <button type="button" class="mq-btn mini {fxAppendMode ? 'gold-active' : ''}" onclick={() => (fxAppendMode = !fxAppendMode)}>
-        {fxAppendMode ? '+ Empilhar' : '↺ Trocar'}
-      </button>
-      <button type="button" class="mq-btn mini" onclick={resetTargetFx}>Reset</button>
-    </div>
-  </div>
-
-  {#if fxState.layers.length > 0}
-    <div class="mq-row" style="gap:4px;">
-      {#each fxState.layers as sl, idx (idx)}
-        <div class="mq-row" style="gap:2px; padding:2px 5px; border-radius:5px; background:var(--void); border:1px solid {idx === fxState.selectedIndex ? 'var(--gold)' : 'var(--line)'};">
-          <button type="button" class="mq-btn mini" style="border:none; padding:1px 4px;" onclick={() => fxStackOp('toggle', idx)}>{sl.enabled !== false ? '●' : '○'}</button>
-          <button type="button" class="mq-btn mini" style="border:none; padding:1px 4px;" onclick={() => fxStackOp('select', idx)}>{sl.effect}</button>
-          <button type="button" class="mq-btn mini danger" style="border:none; padding:1px 4px;" onclick={() => fxStackOp('remove', idx)}>×</button>
-        </div>
-      {/each}
-    </div>
-  {/if}
-
-  <div class="mq-row" style="gap:3px;">
-    {#each FX_CATEGORIES as cat (cat.id)}
-      <button type="button" class="mq-btn mini {fxCategory === cat.id ? 'gold-active' : ''}" onclick={() => (fxCategory = cat.id)}>{cat.label}</button>
-    {/each}
-  </div>
-
-  <div class="mq-fx-grid">
-    <button type="button" class="mq-btn mini {fxState.layers.length === 0 ? 'primary' : ''}" onclick={() => setTargetFx('none')}>NONE</button>
-    {#each filteredFx as eff (eff.id)}
+    <div class="mq-row" style="gap:3px;">
       <button
         type="button"
-        class="mq-btn mini {fxState.layers.some((l: any) => l.effect === eff.id) ? (fxState.isMaster ? 'gold-active' : editTarget === 'B' ? 'pvw-active' : 'pgm-active') : ''}"
-        onclick={() => setTargetFx(eff.id)}
-      >{eff.label}</button>
-    {/each}
+        class="mq-btn mini {fxAppendMode ? 'gold-active' : ''}"
+        onclick={() => (fxAppendMode = !fxAppendMode)}
+        title={fxAppendMode ? 'Clique em shaders para empilhar na cadeia' : 'Clique em shaders para trocar o efeito ativo'}
+      >{fxAppendMode ? '+ Empilhar' : '↺ Trocar'}</button>
+      <button type="button" class="mq-btn mini" onclick={resetTargetFx} title="Restaurar parâmetros padrão do shader">Reset</button>
+    </div>
   </div>
 
-  {#if fxState.colors}
-    <div class="mq-pal-box">
-      <div class="mq-row" style="justify-content:space-between;">
-        <span class="st-mono" style="font-size:10px; color:var(--gold);">CORES &amp; 40 PALETAS</span>
-        <div class="mq-row" style="gap:3px;">
-          <button type="button" class="mq-btn mini" onclick={() => swapBgFg(fxState.colors)}>Inverter</button>
-          <button type="button" class="mq-btn mini" onclick={randomPalette}><MqIcon name="random" size={11} /> Paleta</button>
+  <!-- Compact 1-Line Post-FX Selector Bar (saves ~320px vs 49-button wall!) -->
+  <div class="fx-bar">
+    <button
+      type="button"
+      class="fx-trigger {fxPickerOpen ? 'is-open' : ''} {fxState.layers.length > 0 ? 'has-fx' : ''}"
+      onclick={() => (fxPickerOpen = !fxPickerOpen)}
+      title="Abrir catálogo pesquisável de Post-FX"
+    >
+      <span class="mq-led {fxState.layers.length > 0 ? 'on' : ''}"></span>
+      <span class="fx-trigger-lbl">{activeFxLabel}</span>
+      <span class="fx-trigger-caret">{fxPickerOpen ? '▴' : '▾'}</span>
+    </button>
+    <button type="button" class="mq-btn mini fx-step" onclick={() => stepTargetFx(-1)} title="Shader anterior">‹</button>
+    <button type="button" class="mq-btn mini fx-step" onclick={() => stepTargetFx(1)} title="Próximo shader">›</button>
+    {#if fxState.layers.length > 0}
+      <button type="button" class="mq-btn mini danger" onclick={() => setTargetFx('none')} title="Desligar Post-FX">OFF</button>
+    {/if}
+  </div>
+
+  <!-- Active FX Chain Pills (clean shader names, bypass & remove) -->
+  {#if fxState.layers.length > 0}
+    <div class="fx-stack-row">
+      {#each fxState.layers as sl, idx (idx)}
+        <div class="fx-stack-pill {idx === fxState.selectedIndex ? 'is-sel' : ''} {sl.enabled === false ? 'is-off' : ''}">
+          <button type="button" class="fx-sp-btn" onclick={() => fxStackOp('toggle', idx)} title="Ligar/Bypass">
+            <span class="mq-led {sl.enabled !== false ? 'on' : ''}"></span>
+          </button>
+          <button type="button" class="fx-sp-name" onclick={() => fxStackOp('select', idx)}>{getFxLabel(sl.effect)}</button>
+          <button type="button" class="fx-sp-btn del" onclick={() => fxStackOp('remove', idx)} title="Remover">×</button>
         </div>
+      {/each}
+    </div>
+  {/if}
+
+  <!-- Collapsible Compact Searchable Shader Catalog (max-height 204px) -->
+  {#if fxPickerOpen}
+    <div class="fx-drawer">
+      <div class="fx-search-row">
+        <input
+          type="text"
+          class="st-input fx-search-inp"
+          placeholder="Buscar shader (ex.: terraços, vidro, barcode, riso)…"
+          bind:value={fxQuery}
+        />
+        {#if fxQuery}
+          <button type="button" class="mq-btn mini" onclick={() => (fxQuery = '')}>×</button>
+        {/if}
+        <button type="button" class="mq-btn mini" onclick={() => (fxPickerOpen = false)} title="Recolher catálogo">Fechar</button>
       </div>
-      <div class="mq-pal-pickers">
-        <label class="mq-color-chip">
-          <input type="color" value={fxState.colors.bg} oninput={(e) => setTargetFxColor('bg', (e.currentTarget as HTMLInputElement).value)} />
-          <span>{fxState.colors.labels?.bg || 'Fundo'}</span>
-        </label>
-        <label class="mq-color-chip">
-          <input type="color" value={fxState.colors.fg} oninput={(e) => setTargetFxColor('fg', (e.currentTarget as HTMLInputElement).value)} />
-          <span>{fxState.colors.labels?.fg || 'Principal'}</span>
-        </label>
-        <label class="mq-color-chip">
-          <input type="color" value={fxState.colors.accent} oninput={(e) => setTargetFxColor('accent', (e.currentTarget as HTMLInputElement).value)} />
-          <span>{fxState.colors.labels?.accent || 'Destaque'}</span>
-        </label>
-      </div>
-      <div class="mq-row" style="gap:3px;">
-        {#each SHADER_PALETTE_CATS as pc (pc.id)}
-          <button type="button" class="mq-btn mini {palCategory === pc.id ? 'gold-active' : ''}" onclick={() => (palCategory = pc.id)}>{pc.label}</button>
-        {/each}
-      </div>
-      <div class="mq-pal-swatches">
-        {#each filteredPalettes as pal (pal.id)}
+
+      <div class="fx-cats-scroll">
+        {#each FX_CATEGORIES as cat (cat.id)}
           <button
             type="button"
-            class="mq-pal-btn {fxState.colors.bg?.toLowerCase() === pal.bg.toLowerCase() && fxState.colors.fg?.toLowerCase() === pal.fg.toLowerCase() ? 'active' : ''}"
-            onclick={() => applyPaletteToTarget(pal)}
-            title="{pal.label} ({pal.bg} · {pal.fg} · {pal.accent})"
-          >
-            <span class="mq-pal-dots">
-              <i style="background:{pal.bg}"></i>
-              <i style="background:{pal.fg}"></i>
-              <i style="background:{pal.accent}"></i>
-            </span>
-            <span>{pal.label}</span>
-          </button>
+            class="fx-cat-pill {!fxQuery && fxCategory === cat.id ? 'active' : ''}"
+            onclick={() => { fxQuery = ''; fxCategory = cat.id; }}
+          >{cat.label}</button>
         {/each}
+      </div>
+
+      <div class="fx-list-scroll">
+        {#if filteredFx.length === 0}
+          <div class="st-muted" style="padding:10px 6px; text-align:center;">
+            Nenhum shader encontrado{fxCategory === 'fav' && !fxQuery ? ' nos favoritos (clique em ★).' : '.'}
+          </div>
+        {:else}
+          {#each filteredFx as eff (eff.id)}
+            {@const isOn = fxState.layers.some((l: any) => l.effect === eff.id)}
+            {@const isFav = fxFavs.includes(eff.id)}
+            <div class="fx-item-row {isOn ? 'is-on' : ''}">
+              <button
+                type="button"
+                class="fx-item-main"
+                onclick={() => setTargetFx(eff.id)}
+                title="{eff.label} · {FX_CATEGORY_TAG[eff.category]}"
+              >
+                <span class="mq-led {isOn ? 'on' : ''}"></span>
+                <span class="fx-item-name">{eff.label}</span>
+                <span class="fx-item-cat">{FX_CATEGORY_TAG[eff.category]}</span>
+              </button>
+              <button
+                type="button"
+                class="fx-fav-btn {isFav ? 'is-fav' : ''}"
+                onclick={() => toggleFxFav(eff.id)}
+                title={isFav ? 'Remover dos favoritos' : 'Favoritar shader'}
+              >{isFav ? '★' : '☆'}</button>
+            </div>
+          {/each}
+        {/if}
       </div>
     </div>
   {/if}
 
-  <!-- Filtro de Cor (10 opções · funciona em qualquer Post-FX ou NONE!) -->
-  <div class="mq-pal-box" style="gap:4px;">
-    <span class="st-mono" style="font-size:9.5px; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em;">FILTRO DE COR</span>
-    <div class="mq-row" style="gap:3px;">
-      {#each COLOR_FILTERS as cf (cf.id)}
+  <!-- Compact 1-Line Color Filter Strip (10 options on ONE sleek row!) -->
+  <div class="cf-bar" role="group" aria-label="Filtro de Cor">
+    <span class="cf-lbl">COR</span>
+    <button
+      type="button"
+      class="cf-off {fxState.colorFilter === 'off' ? 'active' : ''}"
+      onclick={() => setTargetColorFilter('off')}
+      title="Sem filtro de cor"
+    >OFF</button>
+    <div class="cf-swatches">
+      {#each COLOR_FILTERS.filter((c) => c.id !== 'off') as cf (cf.id)}
         <button
           type="button"
-          class="mq-btn mini {fxState.colorFilter === cf.id ? 'gold-active' : ''}"
+          class="cf-chip {fxState.colorFilter === cf.id ? 'active' : ''}"
+          style="--cf:{cf.dot};"
           onclick={() => setTargetColorFilter(cf.id)}
-        >
-          {#if cf.id !== 'off'}
-            <i style="display:inline-block; width:7px; height:7px; border-radius:50%; background:{cf.dot}; margin-right:3px; vertical-align:middle;"></i>
-          {/if}
-          {cf.label}
-        </button>
+          title="Filtro: {cf.label}"
+          aria-label="Filtro {cf.label}"
+        ></button>
       {/each}
     </div>
+    <span class="cf-val">{fxState.colorFilter === 'off' ? '—' : fxState.colorFilter.toUpperCase()}</span>
   </div>
+
+  <!-- Collapsible 1-Line Shader Palettes Bar (40 Paletas) -->
+  {#if fxState.colors}
+    <div class="pal-compact-wrap">
+      <div class="pal-compact-head">
+        <button
+          type="button"
+          class="pal-trigger"
+          onclick={() => (palPickerOpen = !palPickerOpen)}
+          title="Abrir 40 paletas e seletor de cores do shader"
+        >
+          <span class="mq-pal-dots">
+            <i style="background:{fxState.colors.bg}"></i>
+            <i style="background:{fxState.colors.fg}"></i>
+            <i style="background:{fxState.colors.accent}"></i>
+          </span>
+          <span class="pal-trigger-lbl">{activePaletteLabel}</span>
+          <span class="fx-trigger-caret">{palPickerOpen ? '▴' : '▾'}</span>
+        </button>
+        <button type="button" class="mq-btn mini" onclick={() => swapBgFg(fxState.colors)} title="Inverter Fundo e Principal">⇄</button>
+        <button type="button" class="mq-btn mini" onclick={randomPalette} title="Sortear paleta"><MqIcon name="random" size={11} /></button>
+      </div>
+
+      {#if palPickerOpen}
+        <div class="pal-drawer">
+          <div class="mq-pal-pickers">
+            <label class="mq-color-chip">
+              <input type="color" value={fxState.colors.bg} oninput={(e) => setTargetFxColor('bg', (e.currentTarget as HTMLInputElement).value)} />
+              <span>{fxState.colors.labels?.bg || 'Fundo'}</span>
+            </label>
+            <label class="mq-color-chip">
+              <input type="color" value={fxState.colors.fg} oninput={(e) => setTargetFxColor('fg', (e.currentTarget as HTMLInputElement).value)} />
+              <span>{fxState.colors.labels?.fg || 'Principal'}</span>
+            </label>
+            <label class="mq-color-chip">
+              <input type="color" value={fxState.colors.accent} oninput={(e) => setTargetFxColor('accent', (e.currentTarget as HTMLInputElement).value)} />
+              <span>{fxState.colors.labels?.accent || 'Destaque'}</span>
+            </label>
+          </div>
+          <div class="fx-cats-scroll">
+            {#each SHADER_PALETTE_CATS as pc (pc.id)}
+              <button type="button" class="fx-cat-pill {palCategory === pc.id ? 'active' : ''}" onclick={() => (palCategory = pc.id)}>{pc.label}</button>
+            {/each}
+          </div>
+          <div class="mq-pal-swatches">
+            {#each filteredPalettes as pal (pal.id)}
+              <button
+                type="button"
+                class="mq-pal-btn {fxState.colors.bg?.toLowerCase() === pal.bg.toLowerCase() && fxState.colors.fg?.toLowerCase() === pal.fg.toLowerCase() ? 'active' : ''}"
+                onclick={() => applyPaletteToTarget(pal)}
+                title="{pal.label} ({pal.bg} · {pal.fg} · {pal.accent})"
+              >
+                <span class="mq-pal-dots">
+                  <i style="background:{pal.bg}"></i>
+                  <i style="background:{pal.fg}"></i>
+                  <i style="background:{pal.accent}"></i>
+                </span>
+                <span>{pal.label}</span>
+              </button>
+            {/each}
+          </div>
+        </div>
+      {/if}
+    </div>
+  {/if}
 
   {#if fxState.params.length > 0}
     {@const fxItems = fxState.params.map((p: any) => ({
@@ -1174,5 +1343,338 @@
   .deriva-rgb-row span:last-child {
     text-align: right;
     color: var(--muted);
+  }
+
+  /* ── Compact Post-FX Browser, Active Stack, Color Strip & Palettes ─────── */
+  .fx-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .fx-trigger {
+    appearance: none;
+    flex: 1;
+    min-width: 0;
+    height: 30px;
+    padding: 0 9px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    background: var(--void);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--mq-radius-sm, 2px);
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 90ms ease, background 90ms ease;
+  }
+  .fx-trigger:hover { background: var(--card); border-color: var(--ink); }
+  .fx-trigger.has-fx { border-color: var(--gold); background: var(--gold-bg); }
+  .fx-trigger.is-open { border-color: var(--gold); }
+  .fx-trigger-lbl {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .fx-trigger-caret {
+    font-size: 10px;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+  .fx-step {
+    width: 26px;
+    height: 30px;
+    padding: 0;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .fx-stack-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .fx-stack-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px 5px;
+    border-radius: var(--mq-radius-sm, 2px);
+    background: var(--void);
+    border: 1px solid var(--line);
+  }
+  .fx-stack-pill.is-sel { border-color: var(--gold); background: var(--gold-bg); }
+  .fx-stack-pill.is-off { opacity: 0.55; }
+  .fx-sp-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 1px 3px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+  }
+  .fx-sp-btn.del:hover { color: var(--red); }
+  .fx-sp-name {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 3px;
+    cursor: pointer;
+  }
+
+  .fx-drawer {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 7px;
+    flex-shrink: 0;
+    background: var(--void);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--mq-radius-sm, 2px);
+  }
+  .fx-search-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .fx-search-inp {
+    flex: 1;
+    min-width: 0;
+    height: 26px;
+    font-size: 10.5px;
+    padding: 2px 7px;
+  }
+  .fx-cats-scroll {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+  .fx-cat-pill {
+    appearance: none;
+    flex-shrink: 0;
+    height: 21px;
+    padding: 0 6px;
+    border: 1px solid var(--line);
+    border-radius: var(--mq-radius-sm, 2px);
+    background: var(--panel);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+  }
+  .fx-cat-pill:hover { color: var(--ink); border-color: var(--line-strong); }
+  .fx-cat-pill.active {
+    background: var(--gold-bg);
+    border-color: var(--gold);
+    color: var(--gold);
+  }
+
+  .fx-list-scroll {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 28px;
+    align-content: start;
+    gap: 4px;
+    height: 224px;
+    overflow-y: auto;
+    padding-right: 3px;
+  }
+  @media (max-width: 420px) {
+    .fx-list-scroll { grid-template-columns: 1fr; }
+  }
+  .fx-item-row {
+    display: flex;
+    align-items: center;
+    height: 28px;
+    min-height: 28px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--mq-radius-sm, 2px);
+    overflow: hidden;
+  }
+  .fx-item-row:hover { border-color: var(--line-strong); background: var(--card); }
+  .fx-item-row.is-on { border-color: var(--gold); background: var(--gold-bg); }
+  .fx-item-main {
+    appearance: none;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 6px;
+    border: none;
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+  }
+  .fx-item-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .fx-item-cat {
+    font-size: 8.5px;
+    color: var(--dim);
+    letter-spacing: 0.04em;
+    flex-shrink: 0;
+  }
+  .fx-fav-btn {
+    appearance: none;
+    width: 22px;
+    height: 100%;
+    border: none;
+    border-left: 1px solid var(--line);
+    background: transparent;
+    color: var(--dim);
+    font-size: 10.5px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .fx-fav-btn:hover { color: var(--gold); }
+  .fx-fav-btn.is-fav { color: var(--gold); }
+
+  /* Compact 1-Line Color Filter Strip */
+  .cf-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 7px;
+    background: var(--void);
+    border: 1px solid var(--line);
+    border-radius: var(--mq-radius-sm, 2px);
+  }
+  .cf-lbl {
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+  .cf-off {
+    appearance: none;
+    height: 19px;
+    padding: 0 5px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--mq-radius-sm, 2px);
+    background: var(--card);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .cf-off.active {
+    border-color: var(--gold);
+    background: var(--gold-bg);
+    color: var(--gold);
+  }
+  .cf-swatches {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 1;
+    min-width: 0;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .cf-swatches::-webkit-scrollbar { display: none; }
+  .cf-chip {
+    appearance: none;
+    width: 17px;
+    height: 17px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: var(--mq-radius-sm, 2px);
+    background: var(--cf);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 80ms ease, box-shadow 80ms ease;
+  }
+  .cf-chip:hover { transform: scale(1.1); }
+  .cf-chip.active {
+    border-color: var(--ink);
+    box-shadow: 0 0 0 1.5px var(--gold);
+  }
+  .cf-val {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    font-weight: 700;
+    color: var(--gold);
+    flex-shrink: 0;
+    min-width: 44px;
+    text-align: right;
+  }
+
+  /* Collapsible 1-Line Shader Palettes Bar */
+  .pal-compact-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 5px 7px;
+    background: var(--void);
+    border: 1px solid var(--line);
+    border-radius: var(--mq-radius-sm, 2px);
+  }
+  .pal-compact-head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .pal-trigger {
+    appearance: none;
+    flex: 1;
+    min-width: 0;
+    height: 24px;
+    padding: 0 6px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--mq-radius-sm, 2px);
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+  }
+  .pal-trigger:hover { border-color: var(--line-strong); }
+  .pal-trigger-lbl {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pal-drawer {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 4px;
+    border-top: 1px solid var(--line);
   }
 </style>
