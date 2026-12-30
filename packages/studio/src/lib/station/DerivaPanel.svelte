@@ -1474,6 +1474,6 @@
   .dp-seg-btn.active {
     border-color: var(--gold);
     background: var(--gold);
-    color: #11100e;
+    color: var(--inv-ink);
   }
 </style>

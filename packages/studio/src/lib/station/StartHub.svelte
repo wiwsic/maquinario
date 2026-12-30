@@ -66,7 +66,7 @@
             <MqIcon name="mark-m" size={24} />
           </div>
           <div>
-            <div class="sh-kicker">ESTAÇÃO VISUAL MODULAR · v1.8</div>
+            <div class="sh-kicker">ESTAÇÃO VISUAL MODULAR · v1.9</div>
             <h2 class="sh-title">Por onde começar?</h2>
           </div>
         </div>
@@ -248,7 +248,7 @@
     overflow-y: auto;
     padding: 26px 24px 36px;
     background:
-      radial-gradient(circle at 20% 0%, rgba(223, 176, 106, 0.05), transparent 46%),
+      radial-gradient(circle at 20% 0%, var(--gold-bg), transparent 46%),
       var(--void);
   }
   .sh-inner {
@@ -319,8 +319,8 @@
     background: var(--panel);
   }
   .sh-card.is-primary {
-    border-color: rgba(223, 176, 106, 0.55);
-    background: linear-gradient(180deg, rgba(223, 176, 106, 0.05), var(--panel) 38%);
+    border-color: var(--gold);
+    background: linear-gradient(180deg, var(--gold-bg), var(--panel) 38%);
   }
   .sh-card-head {
     display: flex;
@@ -379,7 +379,7 @@
   .sh-cta.primary {
     border: 1px solid var(--gold);
     background: var(--gold);
-    color: #11100e;
+    color: var(--inv-ink);
   }
   .sh-cta.primary:hover { filter: brightness(1.07); }
   .sh-sub-label {
@@ -444,7 +444,7 @@
     background: var(--gold-bg);
   }
   .sh-set-btn.is-user {
-    border-color: rgba(223, 176, 106, 0.42);
+    border-color: color-mix(in srgb, var(--gold) 52%, var(--line));
   }
   .sh-set-top {
     display: flex;

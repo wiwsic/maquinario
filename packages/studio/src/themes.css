@@ -1,0 +1,578 @@
+/* ==========================================================================
+   MAQUINÁRIO · TEMAS COMUTÁVEIS (v1.9)
+   ==========================================================================
+   REGRA DE OURO:
+   - Quando `data-mq-theme` NÃO está definido (`default` + `dark`), NENHUMA
+     regra abaixo é aplicada. O design atual WiW permanece 100% intacto!
+   - Quando o usuário seleciona um tema ou Modo Claro no switcher `Tema`,
+     este arquivo aplica tokens OKLCH calibrados + geometria tátil autoral
+     em toda a aplicação sem recarregar o motor WebGL2.
+   ========================================================================== */
+
+/* ── Shared structural hooks ONLY when a non-default theme/mode is active ── */
+html[data-mq-theme] .mq-output-cluster {
+  background: var(--void);
+  border-radius: var(--mq-radius-sm, 2px);
+}
+html[data-mq-theme] .mq-subtabs {
+  background: var(--panel);
+}
+html[data-mq-theme] .mq-decks-strip {
+  background: var(--void);
+}
+html[data-mq-theme] .mq-spout-popover,
+html[data-mq-theme] .mq-toast {
+  background: var(--panel);
+  border-radius: var(--mq-radius, 2px);
+}
+html[data-mq-theme] .mq-nav-btn.is-create.active,
+html[data-mq-theme] .mq-out-btn.proj:hover,
+html[data-mq-theme] .mq-out-btn.proj.on,
+html[data-mq-theme] .mq-empty-btn.primary,
+html[data-mq-theme] .mq-deriva-hud-btn.active {
+  color: var(--inv-ink);
+}
+html[data-mq-theme] .mq-nav-btn.active {
+  border-color: var(--gold);
+}
+html[data-mq-theme] .mq-out-btn.proj {
+  border-color: var(--gold);
+  background: var(--gold-bg);
+  color: var(--gold);
+}
+html[data-mq-theme] .mq-out-btn.blackout {
+  border-color: var(--red);
+  background: var(--red-bg);
+  color: var(--red);
+}
+html[data-mq-theme] .mq-out-btn.blackout:hover,
+html[data-mq-theme] .mq-out-btn.blackout.on {
+  background: var(--red);
+  color: #faf7f2;
+}
+html[data-mq-theme] .mq-empty-canvas {
+  background: radial-gradient(circle at 50% 45%, var(--gold-bg), rgba(10, 10, 12, 0.90) 70%);
+}
+html[data-mq-theme] .mq-empty-title { color: #f2ede4; }
+html[data-mq-theme] .mq-empty-sub { color: #b7b1a7; }
+html[data-mq-theme] .mq-stage-tag,
+html[data-mq-theme] .mq-deriva-hud {
+  background: rgba(11, 11, 13, 0.90);
+  color: #f0ece4;
+}
+html[data-mq-theme] .mq-deriva-hud-btn { color: #b8b3aa; }
+html[data-mq-theme] .mq-deriva-hud-btn:hover { color: #ffffff; background: rgba(255, 255, 255, 0.10); }
+html[data-mq-theme] .lt-node:hover { background: var(--card) !important; }
+html[data-mq-theme] .lt-node.is-selected {
+  background: var(--gold-bg) !important;
+  border-color: var(--gold) !important;
+}
+html[data-mq-theme] .lt-asset-vid,
+html[data-mq-theme] .dp-asset-vid {
+  background: var(--void) !important;
+}
+html[data-mq-theme="light"],
+html[data-mq-mode="light"] * {
+  scrollbar-color: var(--line-strong) transparent;
+}
+html[data-mq-mode="light"] ::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   00 · PADRÃO WiW · MODO CLARO (Papel Algodão + Nanquim + Ocre + Carmim)
+   ═══════════════════════════════════════════════════════════════════════════ */
+html[data-mq-theme="default"][data-mq-mode="light"] {
+  --void: oklch(91.5% 0.011 82);
+  --dot: oklch(81% 0.012 80);
+  --bg: oklch(94.8% 0.010 82);
+  --panel: oklch(97.8% 0.006 82);
+  --card: oklch(93.5% 0.010 82);
+  --card-hi: oklch(89.5% 0.012 80);
+  --ink: oklch(16% 0.009 65);
+  --inv-ink: oklch(98% 0.005 82);
+  --muted: oklch(40% 0.011 70);
+  --dim: oklch(52% 0.011 72);
+  --line: oklch(16% 0.01 65 / 0.13);
+  --line-strong: oklch(16% 0.01 65 / 0.28);
+  --shadow: oklch(15% 0.01 65 / 0.18);
+
+  --gold: oklch(52% 0.14 55);
+  --gold-bg: oklch(52% 0.14 55 / 0.13);
+  --red: oklch(52% 0.20 26);
+  --red-bg: oklch(52% 0.20 26 / 0.13);
+  --accent: var(--gold);
+  --accent-bg: var(--gold-bg);
+  --blue: oklch(34% 0.02 70);
+  --blue-bg: oklch(16% 0.01 65 / 0.08);
+  --purple: var(--gold);
+  --danger-bg: var(--red-bg);
+  --danger-fg: oklch(45% 0.20 26);
+  --ok-bg: var(--gold-bg);
+  --ok-fg: var(--gold);
+  --mq-radius: 2px;
+  --mq-radius-sm: 2px;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   01 · CHASSI BRAUN / TE (Instrumento Industrial Tátil · Laranja Sinal)
+   ═══════════════════════════════════════════════════════════════════════════ */
+html[data-mq-theme="braun"][data-mq-mode="dark"] {
+  --sans: "Space Grotesk", system-ui, sans-serif;
+  --serif: "Space Grotesk", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-sans: var(--sans);
+  --font-serif: var(--serif);
+  --font-mono: var(--mono);
+
+  --void: oklch(12.5% 0.004 250);
+  --dot: oklch(26% 0.006 250);
+  --bg: oklch(15.5% 0.005 250);
+  --panel: oklch(19.5% 0.006 250);
+  --card: oklch(24% 0.007 250);
+  --card-hi: oklch(28.5% 0.008 250);
+  --ink: oklch(93.5% 0.005 85);
+  --inv-ink: oklch(12% 0.01 40);
+  --muted: oklch(68% 0.007 250);
+  --dim: oklch(54% 0.007 250);
+  --line: oklch(30% 0.007 250);
+  --line-strong: oklch(40% 0.008 250);
+  --shadow: oklch(0% 0 0 / 0.62);
+
+  --gold: oklch(68% 0.19 42);         /* Laranja Sinal Braun */
+  --gold-bg: oklch(68% 0.19 42 / 0.16);
+  --red: oklch(61% 0.21 26);
+  --red-bg: oklch(61% 0.21 26 / 0.16);
+  --accent: var(--gold);
+  --accent-bg: var(--gold-bg);
+  --blue: oklch(73% 0.15 152);        /* Verde Telemetria OLED */
+  --blue-bg: oklch(73% 0.15 152 / 0.14);
+  --purple: var(--gold);
+  --danger-bg: var(--red-bg);
+  --danger-fg: oklch(74% 0.18 26);
+  --ok-bg: var(--blue-bg);
+  --ok-fg: var(--blue);
+  --mq-radius: 3px;
+  --mq-radius-sm: 2px;
+}
+
+html[data-mq-theme="braun"][data-mq-mode="light"] {
+  --sans: "Space Grotesk", system-ui, sans-serif;
+  --serif: "Space Grotesk", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-sans: var(--sans);
+  --font-serif: var(--serif);
+  --font-mono: var(--mono);
+
+  --void: oklch(86.5% 0.006 85);      /* Alumínio Anodizado Recuado */
+  --dot: oklch(76% 0.007 85);
+  --bg: oklch(91% 0.006 85);          /* Chassi Dieter Rams */
+  --panel: oklch(95.5% 0.004 85);
+  --card: oklch(89.5% 0.007 85);
+  --card-hi: oklch(84.5% 0.008 85);
+  --ink: oklch(17% 0.007 250);
+  --inv-ink: oklch(98% 0.004 85);
+  --muted: oklch(40% 0.009 250);
+  --dim: oklch(52% 0.009 250);
+  --line: oklch(77% 0.008 85);
+  --line-strong: oklch(62% 0.01 85);
+  --shadow: oklch(15% 0.01 250 / 0.16);
+
+  --gold: oklch(57% 0.21 38);         /* Laranja Braun Luz do Dia */
+  --gold-bg: oklch(57% 0.21 38 / 0.14);
+  --red: oklch(52% 0.21 26);
+  --red-bg: oklch(52% 0.21 26 / 0.13);
+  --accent: var(--gold);
+  --accent-bg: var(--gold-bg);
+  --blue: oklch(46% 0.14 152);
+  --blue-bg: oklch(46% 0.14 152 / 0.13);
+  --purple: var(--gold);
+  --danger-bg: var(--red-bg);
+  --danger-fg: oklch(46% 0.21 26);
+  --ok-bg: var(--blue-bg);
+  --ok-fg: var(--blue);
+  --mq-radius: 3px;
+  --mq-radius-sm: 2px;
+}
+
+/* Tactile Braun bevel keys + recessed black OLED telemetry */
+html[data-mq-theme="braun"] body {
+  font-family: var(--sans);
+}
+html[data-mq-theme="braun"] .st-btn,
+html[data-mq-theme="braun"] .mq-btn,
+html[data-mq-theme="braun"] .mq-out-btn,
+html[data-mq-theme="braun"] .mq-util-btn {
+  border-radius: 3px;
+  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.12), 0 1px 0 oklch(0% 0 0 / 0.35);
+}
+html[data-mq-theme="braun"][data-mq-mode="light"] .st-btn,
+html[data-mq-theme="braun"][data-mq-mode="light"] .mq-btn,
+html[data-mq-theme="braun"][data-mq-mode="light"] .mq-out-btn,
+html[data-mq-theme="braun"][data-mq-mode="light"] .mq-util-btn {
+  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.72), 0 1px 1px oklch(0% 0 0 / 0.14);
+}
+html[data-mq-theme="braun"] .mq-telemetry-pill {
+  background: #0b0c0e;
+  color: #8ee6b4;
+  border-color: var(--line-strong);
+}
+html[data-mq-theme="braun"] .mq-telemetry-pill strong {
+  color: #e8fff2;
+}
+html[data-mq-theme="braun"] .st-panel,
+html[data-mq-theme="braun"] .mq-panel {
+  border-radius: 3px;
+  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.05);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   02 · LAB ÓPTICO · ABLETON / LINEAR (Estúdio Ultra-Limpo · Faders Cheios)
+   ═══════════════════════════════════════════════════════════════════════════ */
+html[data-mq-theme="optical"][data-mq-mode="dark"] {
+  --sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --serif: "Plus Jakarta Sans", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-sans: var(--sans);
+  --font-serif: var(--serif);
+  --font-mono: var(--mono);
+
+  --void: oklch(11.5% 0.006 255);
+  --dot: oklch(23% 0.009 255);
+  --bg: oklch(13.5% 0.006 255);
+  --panel: oklch(16.8% 0.007 255);
+  --card: oklch(20.8% 0.009 255);
+  --card-hi: oklch(25% 0.010 255);
+  --ink: oklch(94% 0.005 250);
+  --inv-ink: oklch(12% 0.015 235);
+  --muted: oklch(68% 0.009 250);
+  --dim: oklch(54% 0.010 250);
+  --line: oklch(25% 0.010 255);
+  --line-strong: oklch(34% 0.014 255);
+  --shadow: oklch(0% 0 0 / 0.45);
+
+  --gold: oklch(74% 0.14 218);        /* Ciano Óptico Calibrado */
+  --gold-bg: oklch(74% 0.14 218 / 0.15);
+  --red: oklch(64% 0.20 22);
+  --red-bg: oklch(64% 0.20 22 / 0.15);
+  --accent: var(--gold);
+  --accent-bg: var(--gold-bg);
+  --blue: oklch(74% 0.14 162);
+  --blue-bg: oklch(74% 0.14 162 / 0.14);
+  --purple: oklch(74% 0.14 290);
+  --danger-bg: var(--red-bg);
+  --danger-fg: oklch(76% 0.17 22);
+  --ok-bg: var(--gold-bg);
+  --ok-fg: var(--gold);
+  --mq-radius: 6px;
+  --mq-radius-sm: 4px;
+}
+
+html[data-mq-theme="optical"][data-mq-mode="light"] {
+  --sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --serif: "Plus Jakarta Sans", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-sans: var(--sans);
+  --font-serif: var(--serif);
+  --font-mono: var(--mono);
+
+  --void: oklch(93.5% 0.005 250);
+  --dot: oklch(84% 0.007 250);
+  --bg: oklch(96.5% 0.003 250);
+  --panel: oklch(99.5% 0.001 250);
+  --card: oklch(94.5% 0.005 250);
+  --card-hi: oklch(90.5% 0.008 250);
+  --ink: oklch(18% 0.010 255);
+  --inv-ink: oklch(99% 0.002 250);
+  --muted: oklch(44% 0.012 255);
+  --dim: oklch(56% 0.011 255);
+  --line: oklch(87% 0.007 250);
+  --line-strong: oklch(75% 0.011 250);
+  --shadow: oklch(15% 0.01 250 / 0.09);
+
+  --gold: oklch(50% 0.16 246);        /* Cobalto Linear / Ableton */
+  --gold-bg: oklch(50% 0.16 246 / 0.12);
+  --red: oklch(53% 0.20 22);
+  --red-bg: oklch(53% 0.20 22 / 0.11);
+  --accent: var(--gold);
+  --accent-bg: var(--gold-bg);
+  --blue: oklch(47% 0.14 162);
+  --blue-bg: oklch(47% 0.14 162 / 0.12);
+  --purple: oklch(52% 0.16 290);
+  --danger-bg: var(--red-bg);
+  --danger-fg: oklch(47% 0.20 22);
+  --ok-bg: var(--gold-bg);
+  --ok-fg: var(--gold);
+  --mq-radius: 6px;
+  --mq-radius-sm: 4px;
+}
+
+/* Smooth studio radii + Ableton-style full-body range track */
+html[data-mq-theme="optical"] body {
+  font-family: var(--sans);
+}
+html[data-mq-theme="optical"] .st-panel,
+html[data-mq-theme="optical"] .mq-panel,
+html[data-mq-theme="optical"] .mq-monitor-card,
+html[data-mq-theme="optical"] .mq-mixer-card {
+  border-radius: 6px;
+  box-shadow: 0 1px 3px var(--shadow);
+}
+html[data-mq-theme="optical"] .st-btn,
+html[data-mq-theme="optical"] .mq-btn,
+html[data-mq-theme="optical"] .mq-nav-btn,
+html[data-mq-theme="optical"] .mq-out-btn,
+html[data-mq-theme="optical"] .mq-util-btn,
+html[data-mq-theme="optical"] .st-input,
+html[data-mq-theme="optical"] .st-select,
+html[data-mq-theme="optical"] .mq-input,
+html[data-mq-theme="optical"] .mq-select {
+  border-radius: 4px;
+}
+html[data-mq-theme="optical"] input[type="range"].st-range::-webkit-slider-runnable-track {
+  height: 12px;
+  border-radius: 3px;
+  background: var(--void);
+  border: 1px solid var(--line-strong);
+}
+html[data-mq-theme="optical"] input[type="range"].st-range::-webkit-slider-thumb {
+  width: 6px;
+  height: 12px;
+  margin-top: -1px;
+  border-radius: 2px;
+  border: none;
+  background: var(--gold);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   03 · CONSOLE BROADCAST · DAVINCI / EIZO (Zero-Chroma Neutral + Tally)
+   ═══════════════════════════════════════════════════════════════════════════ */
+html[data-mq-theme="broadcast"][data-mq-mode="dark"] {
+  --sans: "Inter", system-ui, sans-serif;
+  --serif: "Inter", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-sans: var(--sans);
+  --font-serif: var(--serif);
+  --font-mono: var(--mono);
+
+  --void: oklch(10% 0 0);             /* Carvão 100% Acromático (C=0) */
+  --dot: oklch(22% 0 0);
+  --bg: oklch(12% 0 0);
+  --panel: oklch(15.5% 0 0);
+  --card: oklch(19.5% 0 0);
+  --card-hi: oklch(24.5% 0 0);
+  --ink: oklch(91% 0 0);
+  --inv-ink: oklch(10% 0 0);
+  --muted: oklch(64% 0 0);
+  --dim: oklch(50% 0 0);
+  --line: oklch(25% 0 0);
+  --line-strong: oklch(35% 0 0);
+  --shadow: oklch(0% 0 0 / 0.65);
+
+  --gold: oklch(73% 0.13 225);        /* Broadcast Edit Cyan */
+  --gold-bg: oklch(73% 0.13 225 / 0.16);
+  --red: oklch(60% 0.22 25);          /* Broadcast Tally ON-AIR Red */
+  --red-bg: oklch(60% 0.22 25 / 0.18);
+  --accent: var(--gold);
+  --accent-bg: var(--gold-bg);
+  --blue: oklch(70% 0.17 148);        /* Tally Preview / Spout Green */
+  --blue-bg: oklch(70% 0.17 148 / 0.16);
+  --purple: oklch(78% 0.16 78);       /* Mod / Audio Amber */
+  --danger-bg: var(--red-bg);
+  --danger-fg: oklch(74% 0.19 25);
+  --ok-bg: var(--blue-bg);
+  --ok-fg: var(--blue);
+  --mq-radius: 2px;
+  --mq-radius-sm: 1px;
+}
+
+html[data-mq-theme="broadcast"][data-mq-mode="light"] {
+  --sans: "Inter", system-ui, sans-serif;
+  --serif: "Inter", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-sans: var(--sans);
+  --font-serif: var(--serif);
+  --font-mono: var(--mono);
+
+  --void: oklch(88% 0 0);             /* Mesa de Luz Leica (C=0) */
+  --dot: oklch(78% 0 0);
+  --bg: oklch(91% 0 0);
+  --panel: oklch(95.5% 0 0);
+  --card: oklch(90% 0 0);
+  --card-hi: oklch(85.5% 0 0);
+  --ink: oklch(15% 0 0);
+  --inv-ink: oklch(98% 0 0);
+  --muted: oklch(40% 0 0);
+  --dim: oklch(52% 0 0);
+  --line: oklch(78% 0 0);
+  --line-strong: oklch(62% 0 0);
+  --shadow: oklch(0% 0 0 / 0.14);
+
+  --gold: oklch(48% 0.15 235);
+  --gold-bg: oklch(48% 0.15 235 / 0.14);
+  --red: oklch(51% 0.22 25);
+  --red-bg: oklch(51% 0.22 25 / 0.14);
+  --accent: var(--gold);
+  --accent-bg: var(--gold-bg);
+  --blue: oklch(44% 0.15 148);
+  --blue-bg: oklch(44% 0.15 148 / 0.14);
+  --purple: oklch(54% 0.16 74);
+  --danger-bg: var(--red-bg);
+  --danger-fg: oklch(46% 0.22 25);
+  --ok-bg: var(--blue-bg);
+  --ok-fg: var(--blue);
+  --mq-radius: 2px;
+  --mq-radius-sm: 1px;
+}
+
+/* Broadcast crisp hairline dock-pane & underline active nav */
+html[data-mq-theme="broadcast"] body {
+  font-family: var(--sans);
+}
+html[data-mq-theme="broadcast"] .mq-nav-btn {
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+}
+html[data-mq-theme="broadcast"] .mq-nav-btn.active {
+  background: var(--card);
+  border-color: transparent;
+  border-bottom-color: var(--gold);
+  color: var(--ink);
+}
+html[data-mq-theme="broadcast"] .mq-out-btn.spout.on {
+  border-color: var(--blue);
+  background: var(--blue-bg);
+  color: var(--blue);
+}
+html[data-mq-theme="broadcast"] input[type="range"].st-range::-webkit-slider-runnable-track {
+  height: 2px;
+}
+html[data-mq-theme="broadcast"] input[type="range"].st-range::-webkit-slider-thumb {
+  width: 7px;
+  height: 13px;
+  margin-top: -5.5px;
+  border-radius: 0;
+  border: none;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   04 · MONÓLITO CIBERNÉTICO · ELEKTRON / WiW (Rack 19" 0px · Alto Contraste)
+   ═══════════════════════════════════════════════════════════════════════════ */
+html[data-mq-theme="monolith"][data-mq-mode="dark"] {
+  --serif: "IBM Plex Serif", Georgia, serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --sans: "IBM Plex Mono", ui-monospace, monospace;
+  --font-serif: var(--serif);
+  --font-mono: var(--mono);
+  --font-sans: var(--sans);
+
+  --void: oklch(9.5% 0.006 65);
+  --dot: oklch(24% 0.008 65);
+  --bg: oklch(12% 0.007 65);
+  --panel: oklch(15% 0.008 65);
+  --card: oklch(19% 0.009 65);
+  --card-hi: oklch(24% 0.010 65);
+  --ink: oklch(93.5% 0.013 82);
+  --inv-ink: oklch(11% 0.008 65);
+  --muted: oklch(68% 0.012 78);
+  --dim: oklch(54% 0.012 75);
+  --line: oklch(29% 0.010 68);
+  --line-strong: oklch(46% 0.015 72);
+  --shadow: oklch(0% 0 0 / 0.72);
+
+  --gold: oklch(78% 0.115 76);        /* Ouro Ocre WiW */
+  --gold-bg: oklch(78% 0.115 76 / 0.16);
+  --red: oklch(62% 0.19 28);          /* Vermelhão Concreto */
+  --red-bg: oklch(62% 0.19 28 / 0.16);
+  --accent: var(--gold);
+  --accent-bg: var(--gold-bg);
+  --blue: oklch(75% 0.16 155);        /* Verde Osciloscópio */
+  --blue-bg: oklch(75% 0.16 155 / 0.14);
+  --purple: var(--gold);
+  --danger-bg: var(--red-bg);
+  --danger-fg: oklch(75% 0.17 28);
+  --ok-bg: var(--blue-bg);
+  --ok-fg: var(--blue);
+  --mq-radius: 0px;
+  --mq-radius-sm: 0px;
+}
+
+html[data-mq-theme="monolith"][data-mq-mode="light"] {
+  --serif: "IBM Plex Serif", Georgia, serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --sans: "IBM Plex Mono", ui-monospace, monospace;
+  --font-serif: var(--serif);
+  --font-mono: var(--mono);
+  --font-sans: var(--sans);
+
+  --void: oklch(91% 0.012 82);
+  --dot: oklch(80% 0.013 80);
+  --bg: oklch(94.8% 0.011 82);
+  --panel: oklch(98% 0.006 82);
+  --card: oklch(92.5% 0.012 82);
+  --card-hi: oklch(88% 0.014 80);
+  --ink: oklch(14% 0.009 65);
+  --inv-ink: oklch(98% 0.006 82);
+  --muted: oklch(39% 0.011 68);
+  --dim: oklch(52% 0.011 72);
+  --line: oklch(76% 0.013 78);
+  --line-strong: oklch(24% 0.010 65);
+  --shadow: oklch(15% 0.01 65 / 0.18);
+
+  --gold: oklch(52% 0.14 54);
+  --gold-bg: oklch(52% 0.14 54 / 0.14);
+  --red: oklch(52% 0.20 28);
+  --red-bg: oklch(52% 0.20 28 / 0.13);
+  --accent: var(--gold);
+  --accent-bg: var(--gold-bg);
+  --blue: oklch(44% 0.14 155);
+  --blue-bg: oklch(44% 0.14 155 / 0.14);
+  --purple: var(--gold);
+  --danger-bg: var(--red-bg);
+  --danger-fg: oklch(46% 0.20 28);
+  --ok-bg: var(--blue-bg);
+  --ok-fg: var(--blue);
+  --mq-radius: 0px;
+  --mq-radius-sm: 0px;
+}
+
+/* Brutalist 0px Rack 19" geometry + high-contrast inverted active states + corner ticks */
+html[data-mq-theme="monolith"] .st-panel,
+html[data-mq-theme="monolith"] .mq-panel,
+html[data-mq-theme="monolith"] .st-btn,
+html[data-mq-theme="monolith"] .mq-btn,
+html[data-mq-theme="monolith"] .mq-nav-btn,
+html[data-mq-theme="monolith"] .mq-out-btn,
+html[data-mq-theme="monolith"] .mq-util-btn,
+html[data-mq-theme="monolith"] .st-input,
+html[data-mq-theme="monolith"] .st-select {
+  border-radius: 0 !important;
+}
+html[data-mq-theme="monolith"] .st-panel,
+html[data-mq-theme="monolith"] .mq-panel {
+  border-color: var(--line-strong);
+  position: relative;
+}
+html[data-mq-theme="monolith"] .st-panel::before,
+html[data-mq-theme="monolith"] .mq-panel::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: -1px;
+  width: 6px;
+  height: 6px;
+  border-top: 2px solid var(--gold);
+  border-left: 2px solid var(--gold);
+  pointer-events: none;
+  z-index: 3;
+}
+html[data-mq-theme="monolith"] .mq-nav-btn.active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--inv-ink);
+}
+html[data-mq-theme="monolith"] .mq-nav-btn.is-create.active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--inv-ink);
+}

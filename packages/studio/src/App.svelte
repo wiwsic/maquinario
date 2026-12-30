@@ -31,6 +31,8 @@
   } from '$lib/apofenia/workspace.svelte';
   import PanelShell from '$lib/station/PanelShell.svelte';
   import LayoutPopover from '$lib/station/LayoutPopover.svelte';
+  import ThemePopover from '$lib/station/ThemePopover.svelte';
+  import { themeStore } from '$lib/apofenia/theme.svelte';
   import MonographKnob from '$lib/station/MonographKnob.svelte';
   import ParamModPopover from '$lib/station/ParamModPopover.svelte';
   import LayerTreePanel from '$lib/station/LayerTreePanel.svelte';
@@ -1458,7 +1460,7 @@
           <MqIcon name="mark-m" size={18} />
           <span class="mq-brand-sep" aria-hidden="true"></span>
           <h1>MAQUINÁRIO</h1>
-          <span>v1.8</span>
+          <span>v1.9</span>
         </div>
       </button>
 
@@ -1618,12 +1620,23 @@
           id="station-layout-btn"
           type="button"
           class="mq-util-btn {workspace.popoverOpen || workspace.hidden.length > 0 ? 'gold-active' : ''}"
-          onclick={() => (workspace.popoverOpen = !workspace.popoverOpen)}
+          onclick={() => { themeStore.popoverOpen = false; workspace.popoverOpen = !workspace.popoverOpen; }}
           title="Mesas, Layouts Salvos, Travar e Painéis"
         >
           <MqIcon name="layout" size={13} /> Layout{workspace.hidden.length > 0 ? ` (${workspace.hidden.length})` : ''}
         </button>
       {/if}
+
+      <button
+        id="station-theme-btn"
+        type="button"
+        class="mq-util-btn {themeStore.popoverOpen || themeStore.id !== 'default' || themeStore.mode === 'light' ? 'gold-active' : ''}"
+        onclick={() => { workspace.popoverOpen = false; themeStore.popoverOpen = !themeStore.popoverOpen; }}
+        title="Trocar Tema e Modo Escuro / Claro ({themeStore.current.label})"
+      >
+        <span class="mq-led {themeStore.id !== 'default' || themeStore.mode === 'light' ? 'on' : 'ink'}"></span>
+        <span>Tema</span>
+      </button>
 
       <span class="mq-telemetry-pill" title="FPS GPU WebGL2 · Precisão HDR · VRAM {st?.vramMb ?? 0} MB">
         <strong>{st?.fps ?? 0} FPS</strong>
@@ -2110,6 +2123,8 @@
     </div>
   </div>
 {/if}
+
+<ThemePopover />
 
 {#if stageBridge.toastMsg}
   <div class="mq-toast {stageBridge.toastAccent}">{stageBridge.toastMsg}</div>
