@@ -332,12 +332,17 @@ async function serveStaticFile(req, res, absPath) {
     createReadStream(absPath, { start, end }).pipe(res)
     return true
   }
+  const normPath = absPath.replace(/\\/g, "/")
+  const isImmutableAsset = normPath.includes("/console/assets/")
   res.writeHead(200, {
     ...BASE_HEADERS,
     "Content-Type": mime,
     "Content-Length": st.size,
     "Accept-Ranges": "bytes",
-    "Cache-Control": "no-cache",
+    "Cache-Control": isImmutableAsset
+      ? "public, max-age=31536000, immutable"
+      : "no-store, no-cache, must-revalidate, max-age=0",
+    ...(isImmutableAsset ? {} : { "Pragma": "no-cache", "Expires": "0" }),
   })
   createReadStream(absPath).pipe(res)
   return true

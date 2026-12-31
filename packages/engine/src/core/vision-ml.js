@@ -460,7 +460,8 @@ export function createVisionML({ onStateChange } = {}) {
       return null
     }
     try {
-      const w = new Worker("/stage/vision-ml-worker.js", { type: "module" })
+      const workerVer = typeof __VISION_WORKER_HASH__ !== "undefined" ? __VISION_WORKER_HASH__ : "dev"
+      const w = new Worker(`/stage/vision-ml-worker.js?v=${workerVer}`, { type: "module" })
       w.onmessage = (ev) => {
         const msg = ev.data
         if (!msg || typeof msg !== "object") return

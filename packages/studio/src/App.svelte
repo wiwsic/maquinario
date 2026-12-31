@@ -812,7 +812,8 @@
       const params = new URLSearchParams(window.location.search);
       const explicitShow = params.get('show');
       const initialShow = explicitShow || 'blank';
-      const engineUrl = '/stage/maquinario-engine.js';
+      const engineVer = typeof __MAQUINARIO_ENGINE_HASH__ !== 'undefined' ? __MAQUINARIO_ENGINE_HASH__ : String(Date.now());
+      const engineUrl = `/stage/maquinario-engine.js?v=${engineVer}`;
       const engineMod = await import(/* @vite-ignore */ engineUrl);
       runtime = await engineMod.mountMaquinarioStage({
         pgmCanvas,
@@ -1461,7 +1462,7 @@
           <MqIcon name="mark-m" size={18} />
           <span class="mq-brand-sep" aria-hidden="true"></span>
           <h1>MAQUINÁRIO</h1>
-          <span>v2.0</span>
+          <span>v{typeof __MAQUINARIO_VERSION__ !== 'undefined' ? __MAQUINARIO_VERSION__ : '2.1'}</span>
         </div>
       </button>
 
