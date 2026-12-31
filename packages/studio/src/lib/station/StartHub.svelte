@@ -66,7 +66,7 @@
             <MqIcon name="mark-m" size={24} />
           </div>
           <div>
-            <div class="sh-kicker">ESTAÇÃO VISUAL MODULAR · v1.9</div>
+            <div class="sh-kicker">ESTAÇÃO VISUAL MODULAR · v2.0</div>
             <h2 class="sh-title">Por onde começar?</h2>
           </div>
         </div>

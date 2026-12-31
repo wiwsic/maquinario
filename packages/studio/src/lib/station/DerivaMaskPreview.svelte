@@ -5,6 +5,7 @@
    */
   import { onMount } from 'svelte';
   import MqIcon from './MqIcon.svelte';
+  import { createDerivaPersonaEngine } from '../../../../engine/src/core/deriva-persona-engine.js';
 
   let {
     maskType = 1,
@@ -26,6 +27,11 @@
     gifMaskSrc = '/masks/gifs/01-cubo-wireframe.gif',
     gifMaskInvert = false,
     gifMaskSpeed = 1.0,
+    personaStyle = 'hybrid',
+    personaCount = 1,
+    personaSpeed = 1.0,
+    personaAutoCycle = true,
+    extraMasks = [],
     onMoveMask,
     onScaleMask,
     onToggleStatic,
@@ -49,10 +55,17 @@
     gifMaskSrc?: string;
     gifMaskInvert?: boolean;
     gifMaskSpeed?: number;
+    personaStyle?: string;
+    personaCount?: number;
+    personaSpeed?: number;
+    personaAutoCycle?: boolean;
+    extraMasks?: any[];
     onMoveMask?: (mx: number, my: number) => void;
     onScaleMask?: (delta: number) => void;
     onToggleStatic?: () => void;
   } = $props();
+
+  const previewPersona = createDerivaPersonaEngine();
 
   let expanded = $state(false);
   let showVectors = $state(true);
@@ -112,7 +125,7 @@
   const SHAPE_NAMES: Record<number, string> = {
     0: 'TELA CHEIA', 1: 'PORTAL', 2: '5 PORTAIS', 3: 'FENDA', 4: 'ILHAS', 5: 'SÓ PINCEL',
     6: 'ANEL', 7: 'CRUZ', 8: 'PERSIANA', 9: 'ESTRELA',
-    10: 'QUADRADO', 11: 'TRIÂNGULO', 12: 'REDONDO', 13: 'CUBO 3D', 14: 'GIF ALPHA',
+    10: 'QUADRADO', 11: 'TRIÂNGULO', 12: 'REDONDO', 13: 'CUBO 3D', 14: 'GIF ALPHA', 15: 'PERSONA ML',
   };
   const BORDER_NAMES = ['CHEIO', 'CONTORNO', 'DUPLA', 'TRACEJADO', 'SERRILHADO', 'SUAVE'];
   const DRIFT_NAMES = ['UNIFORME', 'RADIAL', 'IMPLOSÃO', 'TANGENCIAL', 'CUBO 3-EIXOS', '4-BORDAS', 'BORDA ⊥'];
@@ -354,6 +367,22 @@
                 }
               }
             }
+          } else if (maskType === 15) {
+            // Persona · Esqueleto Humano Biomecânico ao vivo no monitor!
+            previewPersona.step(dt, {
+              count: personaCount,
+              speed: personaSpeed,
+              autoCycle: personaAutoCycle,
+              frozen: frozen || maskStatic,
+            });
+            previewPersona.drawToCanvas(ctx, W, H, {
+              style: personaStyle || 'hybrid',
+              scale: Math.max(0.45, Math.min(1.6, (maskSize || 0.34) / 0.32)),
+              offsetX: maskX,
+              offsetY: -maskY,
+              fillColor: '#dfb06a',
+              clear: false,
+            });
           } else if (maskType === 14) {
             // GIF Alpha live preview inside blueprint monitor!
             ensurePreviewGif(gifMaskSrc);
@@ -529,6 +558,76 @@
               }
               drawArrow(ctx, px, py, vx, vy, vecLen * 0.72, sp.col);
             }
+          }
+
+          // Extra Multi-Mask Layers Preview Overlay (+ SOMAR em papel/ouro · − RECORTAR em carmim!)
+          const activeExtras = (extraMasks || []).filter((m: any) => m && m.enabled !== false);
+          for (let ei = 0; ei < activeExtras.length; ei++) {
+            const em = activeExtras[ei];
+            const isSub = em.op === 'subtract';
+            const anim = em.animate && !maskStatic;
+            const ax = anim ? Math.sin(t * (0.7 + ei * 0.21) + ei) * 0.14 : 0;
+            const ay = anim ? Math.cos(t * (0.55 + ei * 0.17) + ei * 1.7) * 0.12 : 0;
+            const ex = (0.5 + (em.x || 0) + ax) * W;
+            const ey = (0.5 - ((em.y || 0) + ay)) * H;
+            const er = Math.max(8, (em.size || 0.24) * H * 0.5);
+            const erot = -((em.rot || 0) * Math.PI) / 180 + (anim ? t * 0.35 * (ei % 2 === 0 ? 1 : -1) : 0);
+
+            ctx.save();
+            ctx.strokeStyle = isSub ? '#d9624c' : '#ede7dc';
+            ctx.fillStyle = isSub ? 'rgba(217, 98, 76, 0.22)' : 'rgba(237, 231, 220, 0.18)';
+            ctx.lineWidth = 1.5;
+            if (isSub) ctx.setLineDash([4, 3]);
+
+            if (em.kind === 'persona') {
+              previewPersona.step(dt * 0.6, {
+                count: em.personaCount || 1,
+                speed: em.personaSpeed || 1.0,
+                autoCycle: true,
+                frozen: frozen || maskStatic,
+              });
+              previewPersona.drawToCanvas(ctx, W, H, {
+                style: em.personaStyle || 'hybrid',
+                scale: Math.max(0.4, Math.min(1.5, (em.size || 0.55) / 0.52)),
+                offsetX: em.x || 0,
+                offsetY: -(em.y || 0),
+                fillColor: isSub ? '#d9624c' : '#ede7dc',
+                clear: false,
+              });
+            } else {
+              ctx.translate(ex, ey);
+              ctx.rotate(erot);
+              ctx.beginPath();
+              if (em.kind === 'rect' || em.kind === 'square') {
+                const hw = er * (em.kind === 'rect' ? (em.aspect || 1.75) : 1);
+                ctx.rect(-hw, -er, hw * 2, er * 2);
+              } else if (em.kind === 'circle' || em.kind === 'ring') {
+                ctx.arc(0, 0, er, 0, Math.PI * 2);
+              } else if (em.kind === 'triangle') {
+                for (let k = 0; k < 3; k++) {
+                  const a = -Math.PI / 2 + (k * Math.PI * 2) / 3;
+                  const px = Math.cos(a) * er * 1.15;
+                  const py = Math.sin(a) * er * 1.15;
+                  if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+                }
+                ctx.closePath();
+              } else if (em.kind === 'cube') {
+                for (let k = 0; k < 6; k++) {
+                  const a = -Math.PI / 2 + (k * Math.PI * 2) / 6;
+                  const px = Math.cos(a) * er;
+                  const py = Math.sin(a) * er;
+                  if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+                }
+                ctx.closePath();
+              } else if (em.kind === 'gif') {
+                ctx.rect(-er, -er, er * 2, er * 2);
+              } else {
+                ctx.arc(0, 0, er, 0, Math.PI * 2);
+              }
+              if (em.kind !== 'ring' && (em.borderMode || 0) === 0) ctx.fill();
+              ctx.stroke();
+            }
+            ctx.restore();
           }
         }
       }

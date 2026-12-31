@@ -955,6 +955,30 @@ export function createLayerTreeEngine({
       hit.node.source.derivaConfig = rt.deriva.removeSlot(id)
       return true
     }
+    if (action === "addExtraMask") {
+      const raw = payload && typeof payload === "object" ? (payload.mask || payload) : {}
+      hit.node.source.derivaConfig = rt.deriva.addExtraMask(raw)
+      return true
+    }
+    if (action === "updateExtraMask" && payload && typeof payload === "object") {
+      hit.node.source.derivaConfig = rt.deriva.updateExtraMask(payload.id, payload.patch || {})
+      return true
+    }
+    if (action === "toggleExtraMask") {
+      const id = payload && typeof payload === "object" ? payload.id : payload
+      hit.node.source.derivaConfig = rt.deriva.toggleExtraMask(id)
+      return true
+    }
+    if (action === "removeExtraMask") {
+      const id = payload && typeof payload === "object" ? payload.id : payload
+      hit.node.source.derivaConfig = rt.deriva.removeExtraMask(id)
+      return true
+    }
+    if (action === "rebuildPersona") {
+      const maskId = payload && typeof payload === "object" ? (payload.maskId || null) : null
+      hit.node.source.derivaConfig = rt.deriva.rebuildPersona(maskId)
+      return true
+    }
     return false
   }
 

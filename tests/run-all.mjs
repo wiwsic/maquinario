@@ -562,7 +562,7 @@ await test("Motor DERIVA v1.7: 15 Máscaras (incl. GIF Alpha), Curadoria 20 GIFs
 
   assert.ok(GENERATIVE_LAYER_KINDS.includes("deriva"), "deriva deve constar em GENERATIVE_LAYER_KINDS")
   assert.equal(DERIVA_MODES.length, 6)
-  assert.equal(DERIVA_MASKS.length, 15, "15 formas de máscara (incl. GIF Alpha, Quadrado, Triângulo, Redondo, Cubo 3D)")
+  assert.equal(DERIVA_MASKS.length, 16, "16 formas de máscara (incl. Persona Esqueleto, GIF Alpha, Quadrado, Triângulo, Redondo, Cubo 3D)")
   assert.ok(DERIVA_MASKS.some(m => m.id === 14 && m.key === "gif-alpha"), "Máscara GIF Alpha (id 14) obrigatória")
   assert.equal(DERIVA_GIF_MASK_CATS.length, 6)
   assert.equal(DERIVA_CURATED_GIF_MASKS.length, 20, "Curadoria oficial deve ter 20 GIFs sem fundo")
@@ -579,7 +579,7 @@ await test("Motor DERIVA v1.7: 15 Máscaras (incl. GIF Alpha), Curadoria 20 GIFs
   assert.ok(DERIVA_SLOT_KINDS.includes("below") && DERIVA_SLOT_KINDS.includes("video") && DERIVA_SLOT_KINDS.includes("gif") && DERIVA_SLOT_KINDS.includes("image") && DERIVA_SLOT_KINDS.includes("text") && DERIVA_SLOT_KINDS.includes("camera"))
   assert.equal(DERIVA_MOUSE_MODES.length, 5)
   assert.equal(DERIVA_TINT_MODES.length, 4)
-  assert.equal(DERIVA_PRESETS.length, 9)
+  assert.equal(DERIVA_PRESETS.length, 10)
   assert.equal(DERIVA_PARAM_DEFS.length, 25)
   assert.ok(DERIVA_PARAM_DEFS.some(p => p.name === "borderWidth"), "Parâmetro borderWidth obrigatório")
   assert.ok(DERIVA_PARAM_DEFS.some(p => p.name === "edgeForce"), "Parâmetro edgeForce obrigatório")
@@ -648,6 +648,77 @@ await test("Motor DERIVA v1.7: 15 Máscaras (incl. GIF Alpha), Curadoria 20 GIFs
   assert.equal(dup.source.derivaConfig.maskBorderMode, 2)
   assert.equal(dup.source.derivaConfig.edgeDrift, 5)
   assert.equal(dup.source.derivaConfig.sourceSlots.length, initSlotsCount)
+  lt.dispose()
+})
+
+await test("DERIVA v2.0: Multi-Máscara (Somar/Recortar) & Persona Esqueleto Biomecânico (IK 2-Ossos + Caminhada)", async () => {
+  const {
+    createLayerTreeEngine,
+    DERIVA_MASKS,
+    DERIVA_EXTRA_MASK_KINDS,
+    createDerivaPersonaEngine,
+    solve2BoneIK,
+    evaluatePersonaPose,
+  } = await import("../apps/web/public/stage/maquinario-engine.js")
+
+  // 1. Mask #15 Persona registered + 10 Extra Mask kinds
+  assert.ok(DERIVA_MASKS.some(m => m.id === 15 && m.key === "persona"), "Máscara Persona #15 deve existir")
+  assert.ok(DERIVA_EXTRA_MASK_KINDS.length >= 10, "Deve suportar ao menos 10 tipos de máscara extra (incl. rect, gif, persona)")
+
+  // 2. Analytic 2-Bone IK preserves exact segment lengths L1 and L2
+  const ik = solve2BoneIK(0, 0, 0.25, 0.65, 0.45, 0.45, 1)
+  const d1 = Math.hypot(ik.jx - 0, ik.jy - 0)
+  const d2 = Math.hypot(ik.ex - ik.jx, ik.ey - ik.jy)
+  assert.ok(Math.abs(d1 - 0.45) < 0.002, `Segmento L1 preservado (${d1})`)
+  assert.ok(Math.abs(d2 - 0.45) < 0.002, `Segmento L2 preservado (${d2})`)
+
+  // 3. Autonomous Persona Engine: gradual bone-by-bone emergence -> walking across canvas!
+  let seed = 42
+  const rng = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296 }
+  const eng = createDerivaPersonaEngine({ rng })
+  const s0 = eng.getSnapshot()[0]
+  assert.equal(s0.state, "emerging", "Persona primária inicia em materialização gradual (emerging)")
+  assert.ok(s0.buildProgress >= 0 && s0.buildProgress < 0.3, "Progresso inicial parcial de materialização")
+
+  // Step 3 seconds -> finishes emerging and starts walking!
+  for (let i = 0; i < 180; i++) eng.step(1 / 60, { count: 2, speed: 1.2, autoCycle: true })
+  const snaps = eng.getSnapshot()
+  assert.equal(snaps.length, 2, "Deve suportar múltiplas personas simultâneas")
+  assert.equal(snaps[0].state, "walking", "Após materializar, persona deve caminhar autonomamente")
+  const xBefore = snaps[0].x
+  for (let i = 0; i < 90; i++) eng.step(1 / 60, { count: 2, speed: 1.2, autoCycle: true })
+  const xAfter = eng.getSnapshot()[0].x
+  assert.ok(Math.abs(xAfter - xBefore) > 0.05, `Persona deve se deslocar pelo canvas (${xBefore} -> ${xAfter})`)
+
+  // Pose integrity check (head above chest above pelvis above ankles!)
+  const pose = evaluatePersonaPose({ x: 0.5, groundY: 0.85, depthScale: 1, facing: 1, gaitPhase: 0.8, strideLen: 0.3, armSwing: 1, breathPhase: 0, noiseSeed: 1, headLook: 0, speedBlend: 1 }, 0.5, 16 / 9)
+  assert.ok(pose.head.y < pose.chest.y && pose.chest.y < pose.pelvis.y && pose.pelvis.y < pose.lAnkle.y, "Hierarquia vertical anatômica válida")
+
+  // 4. Multi-Mask CRUD + Persona preset inside LayerTreeEngine
+  const lt = createLayerTreeEngine({})
+  const node = lt.addNode({ kind: "deriva", name: "DERIVA Multi-Mask" })
+  assert.equal(lt.derivaAction(node.id, "applyPreset", "persona-walk"), true)
+  let cfg = lt.getNodeRuntimeInfo(node.id).derivaConfig
+  assert.equal(cfg.maskType, 15)
+  assert.equal(cfg.personaStyle, "hybrid")
+
+  assert.equal(lt.derivaAction(node.id, "addExtraMask", { mask: { kind: "rect", op: "add", x: -0.2, y: 0.1 } }), true)
+  assert.equal(lt.derivaAction(node.id, "addExtraMask", { mask: { kind: "gif", op: "add", gifSrc: "/masks/gifs/09-olho-cinetico.gif" } }), true)
+  assert.equal(lt.derivaAction(node.id, "addExtraMask", { mask: { kind: "circle", op: "subtract", x: 0.15, y: 0 } }), true)
+  cfg = lt.getNodeRuntimeInfo(node.id).derivaConfig
+  assert.equal(cfg.extraMasks.length, 3, "Deve acumular 3 máscaras extras simultâneas")
+  assert.equal(cfg.extraMasks[2].op, "subtract")
+
+  const rectId = cfg.extraMasks[0].id
+  assert.equal(lt.derivaAction(node.id, "updateExtraMask", { id: rectId, patch: { rot: 45, size: 0.38 } }), true)
+  assert.equal(lt.derivaAction(node.id, "toggleExtraMask", rectId), true)
+  cfg = lt.getNodeRuntimeInfo(node.id).derivaConfig
+  assert.equal(cfg.extraMasks[0].rot, 45)
+  assert.equal(cfg.extraMasks[0].enabled, false)
+
+  assert.equal(lt.derivaAction(node.id, "rebuildPersona"), true)
+  assert.equal(lt.derivaAction(node.id, "removeExtraMask", rectId), true)
+  assert.equal(lt.getNodeRuntimeInfo(node.id).derivaConfig.extraMasks.length, 2)
   lt.dispose()
 })
 

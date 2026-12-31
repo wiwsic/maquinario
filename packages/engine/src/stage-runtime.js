@@ -2283,6 +2283,8 @@ export {
   DERIVA_BORDER_MODES,
   DERIVA_EDGE_DRIFTS,
   DERIVA_MASK_PATHS,
+  DERIVA_EXTRA_MASK_KINDS,
+  PERSONA_STYLES,
   DERIVA_SEEDS,
   DERIVA_SLOT_KINDS,
   DERIVA_WRAP_MODES,
@@ -2294,8 +2296,11 @@ export {
   makeDerivaSlotId,
   normalizeDerivaSlot,
   makeDefaultSourceSlots,
+  makeExtraMaskId,
+  normalizeExtraMask,
   normalizeDerivaConfig,
 } from "./decks/deriva-runner.js"
+export { createDerivaPersonaEngine, solve2BoneIK, evaluatePersonaPose } from "./core/deriva-persona-engine.js"
 export {
   LAYER_TREE_SCHEMA_VERSION,
   GENERATIVE_LAYER_KINDS,

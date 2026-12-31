@@ -1461,7 +1461,7 @@
           <MqIcon name="mark-m" size={18} />
           <span class="mq-brand-sep" aria-hidden="true"></span>
           <h1>MAQUINÁRIO</h1>
-          <span>v1.9</span>
+          <span>v2.0</span>
         </div>
       </button>
 

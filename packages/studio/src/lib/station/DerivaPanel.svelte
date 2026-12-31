@@ -99,6 +99,7 @@
   ];
 
   const DERIVA_PRESET_BTNS = [
+    { id: 'persona-walk',    label: 'Persona · Esqueleto' },
     { id: 'gif-alpha-cube',  label: 'GIF Alpha · Cubo 3D' },
     { id: 'chaos-portal',    label: 'Portal · Sort' },
     { id: 'cube-3axis',      label: 'Cubo 3D · 3 Eixos' },
@@ -110,6 +111,7 @@
     { id: 'asendorf-full',   label: 'Asendorf Cheio' },
   ];
   const DERIVA_MASK_BTNS = [
+    { id: 15, label: 'Persona · Esqueleto', highlight: true, full: true },
     { id: 14, label: 'GIF Alpha (Sem Fundo)', highlight: true, full: true },
     { id: 10, label: 'Quadrado',   highlight: true },
     { id: 11, label: 'Triângulo',  highlight: true },
@@ -126,6 +128,24 @@
     { id: 0,  label: 'Tela Cheia' },
     { id: 5,  label: 'Só Pincel' },
   ];
+  const PERSONA_STYLE_BTNS = [
+    { id: 'hybrid',     label: 'Híbrido (Corpo + ML)' },
+    { id: 'skeleton',   label: 'Esqueleto ML' },
+    { id: 'silhouette', label: 'Silhueta' },
+  ];
+  const EXTRA_MASK_QUICK_BTNS = [
+    { kind: 'rect',     label: '+ Retângulo' },
+    { kind: 'circle',   label: '+ Redondo' },
+    { kind: 'triangle', label: '+ Triângulo' },
+    { kind: 'cube',     label: '+ Cubo 3D' },
+    { kind: 'gif',      label: '+ GIF' },
+    { kind: 'persona',  label: '+ Persona' },
+  ];
+  let selectedExtraId = $state<string>('');
+  let extraMasks = $derived<any[]>(Array.isArray(dCfg.extraMasks) ? dCfg.extraMasks : []);
+  let selectedExtraMask = $derived<any>(
+    extraMasks.find((m: any) => m.id === selectedExtraId) || extraMasks[extraMasks.length - 1] || null
+  );
   const DERIVA_BORDER_BTNS = [
     { id: 0, label: 'Cheio' },
     { id: 1, label: 'Contorno' },
@@ -445,15 +465,20 @@
       gifMaskSrc={dCfg.gifMaskSrc || '/masks/gifs/01-cubo-wireframe.gif'}
       gifMaskInvert={Boolean(dCfg.gifMaskInvert)}
       gifMaskSpeed={Number(dCfg.gifMaskSpeed ?? 1.0)}
+      personaStyle={dCfg.personaStyle || 'hybrid'}
+      personaCount={Number(dCfg.personaCount ?? 1)}
+      personaSpeed={Number(dCfg.personaSpeed ?? 1.0)}
+      personaAutoCycle={dCfg.personaAutoCycle !== false}
+      {extraMasks}
       onMoveMask={(mx, my) => { setParam('maskX', mx); setParam('maskY', my); }}
       onScaleMask={(d) => setParam('maskSize', Math.max(0.02, Math.min(0.85, curMaskSize + d)))}
       onToggleStatic={() => derivaCmd('setConfig', { maskStatic: !dCfg.maskStatic })}
     />
 
-    <!-- Formas da Máscara (15 formas · GIF Alpha + Quadrado, Triângulo, Redondo, Cubo 3D!) -->
+    <!-- Formas da Máscara (16 formas · Persona Esqueleto + GIF Alpha + Geométricas) -->
     <div class="dp-card">
       <div class="mq-row" style="justify-content:space-between;">
-        <span class="dp-sec-lbl">FORMA DO CARIMBO (15)</span>
+        <span class="dp-sec-lbl">MÁSCARA PRINCIPAL (16)</span>
         <button
           type="button"
           class="mq-btn mini"
@@ -470,10 +495,232 @@
           >
             <span class="mq-led {Number(dCfg.maskType) === mk.id ? 'on' : ''}"></span>
             {#if mk.id === 14}<MqIcon name="gif" size={12} />{/if}
+            {#if mk.id === 15}<MqIcon name="ml" size={12} />{/if}
             <span>{mk.label}</span>
           </button>
         {/each}
       </div>
+    </div>
+
+    <!-- ═══ SEÇÃO DEDICADA: PERSONA · ESQUELETO HUMANO CAMINHANTE ══════════ -->
+    {#if Number(dCfg.maskType) === 15}
+      <div class="dp-card dp-gif-card">
+        <div class="mq-row" style="justify-content:space-between; gap:4px; flex-wrap:wrap;">
+          <span class="dp-sec-lbl" style="color:var(--gold);">PERSONA · ESQUELETO BIOMECÂNICO</span>
+          <button
+            type="button"
+            class="mq-btn mini gold-active"
+            onclick={() => derivaCmd('rebuildPersona')}
+            title="Reconstruir persona osso por osso em nova posição e direção aleatórias"
+          ><MqIcon name="reset" size={11} /> Nova Persona</button>
+        </div>
+
+        <div class="dp-grid-3">
+          {#each PERSONA_STYLE_BTNS as ps (ps.id)}
+            <button
+              type="button"
+              class="dp-key {(dCfg.personaStyle || 'hybrid') === ps.id ? 'active' : ''}"
+              onclick={() => derivaCmd('setConfig', { personaStyle: ps.id })}
+            >{ps.label}</button>
+          {/each}
+        </div>
+
+        <div class="mq-row" style="justify-content:space-between; gap:6px;">
+          <span class="dp-sec-lbl" style="margin:0;">PERSONAS SIMULTÂNEAS</span>
+          <div class="mq-row" style="gap:3px;">
+            {#each [1, 2, 3, 4] as cnt (cnt)}
+              <button
+                type="button"
+                class="mq-btn mini {Number(dCfg.personaCount ?? 1) === cnt ? 'gold-active' : ''}"
+                onclick={() => derivaCmd('setConfig', { personaCount: cnt })}
+              >{cnt}</button>
+            {/each}
+          </div>
+        </div>
+
+        <div class="dp-slider-row">
+          <span class="dp-sec-lbl" style="margin:0;">VELOC. PASSO</span>
+          <input
+            type="range"
+            class="st-range"
+            min="0.2"
+            max="2.5"
+            step="0.05"
+            value={Number(dCfg.personaSpeed ?? 1.0)}
+            oninput={(e) => derivaCmd('setConfig', { personaSpeed: Number((e.currentTarget as HTMLInputElement).value) })}
+          />
+          <span class="st-mono dp-val">{Number(dCfg.personaSpeed ?? 1.0).toFixed(2)}×</span>
+        </div>
+
+        <div class="mq-row" style="justify-content:space-between; gap:6px;">
+          <button
+            type="button"
+            class="mq-btn mini {dCfg.personaAutoCycle !== false ? 'gold-active' : ''}"
+            onclick={() => derivaCmd('setConfig', { personaAutoCycle: !(dCfg.personaAutoCycle !== false) })}
+            title="ON = surge osso por osso, caminha, dissolve e ressurge aleatoriamente · OFF = caminha continuamente"
+          >{dCfg.personaAutoCycle !== false ? 'Ciclo Aleatório: ON' : 'Caminhada Contínua'}</button>
+          <span class="st-mono" style="font-size:9.5px; color:var(--muted);">IK 2-Ossos · 17 articulações</span>
+        </div>
+      </div>
+    {/if}
+
+    <!-- ═══ SEÇÃO MULTI-MÁSCARA (COMBINAR FORMAS, GIFS & PERSONAS!) ════════ -->
+    <div class="dp-card">
+      <div class="mq-row" style="justify-content:space-between; gap:6px;">
+        <span class="dp-sec-lbl">MULTI-MÁSCARA · EXTRAS ({extraMasks.length}/8)</span>
+        <span class="st-mono" style="font-size:9.5px; color:var(--dim);">SOMAR OU RECORTAR</span>
+      </div>
+
+      <div class="dp-grid-3">
+        {#each EXTRA_MASK_QUICK_BTNS as qb (qb.kind)}
+          <button
+            type="button"
+            class="dp-key"
+            disabled={extraMasks.length >= 8}
+            onclick={() => {
+              derivaCmd('addExtraMask', { mask: { kind: qb.kind } });
+            }}
+          >{qb.label}</button>
+        {/each}
+      </div>
+
+      {#if extraMasks.length > 0}
+        <div class="dp-extra-list">
+          {#each extraMasks as em, idx (em.id)}
+            {@const isSel = selectedExtraMask?.id === em.id}
+            <div class="dp-extra-row {isSel ? 'is-sel' : ''} {em.enabled === false ? 'is-off' : ''}">
+              <button
+                type="button"
+                class="mq-btn mini"
+                style="padding:1px 5px;"
+                onclick={() => derivaCmd('toggleExtraMask', em.id)}
+                title={em.enabled === false ? 'Ativar máscara' : 'Ocultar máscara'}
+              >{em.enabled === false ? '○' : '●'}</button>
+              <button
+                type="button"
+                class="dp-extra-name"
+                onclick={() => (selectedExtraId = em.id)}
+              >{idx + 1}. {em.name}</button>
+              <button
+                type="button"
+                class="mq-btn mini {em.op === 'subtract' ? 'danger' : 'gold-active'}"
+                style="padding:1px 6px;"
+                onclick={() => derivaCmd('updateExtraMask', { id: em.id, patch: { op: em.op === 'subtract' ? 'add' : 'subtract' } })}
+                title="Alternar entre SOMAR (união) e RECORTAR (subtração)"
+              >{em.op === 'subtract' ? '− REC' : '+ SOM'}</button>
+              <button
+                type="button"
+                class="mq-btn mini danger"
+                style="padding:1px 5px;"
+                onclick={() => derivaCmd('removeExtraMask', em.id)}
+                title="Remover máscara"
+              >×</button>
+            </div>
+          {/each}
+        </div>
+
+        {#if selectedExtraMask}
+          {@const em = selectedExtraMask}
+          <div class="dp-extra-editor">
+            <div class="mq-row" style="justify-content:space-between; gap:4px;">
+              <span class="st-mono" style="font-size:9.5px; color:var(--gold); font-weight:700;">EDITANDO: {em.name}</span>
+              <div class="mq-row" style="gap:3px;">
+                <button
+                  type="button"
+                  class="mq-btn mini {em.animate ? 'gold-active' : ''}"
+                  onclick={() => derivaCmd('updateExtraMask', { id: em.id, patch: { animate: !em.animate } })}
+                >{em.animate ? 'Animada' : 'Parada'}</button>
+                {#if em.kind === 'persona'}
+                  <button
+                    type="button"
+                    class="mq-btn mini"
+                    onclick={() => derivaCmd('rebuildPersona', { maskId: em.id })}
+                  >Nova</button>
+                {/if}
+              </div>
+            </div>
+
+            <div class="dp-slider-row">
+              <span class="dp-sec-lbl" style="margin:0;">POS X</span>
+              <input type="range" class="st-range" min="-0.5" max="0.5" step="0.01" value={em.x ?? 0} oninput={(e) => derivaCmd('updateExtraMask', { id: em.id, patch: { x: Number((e.currentTarget as HTMLInputElement).value) } })} />
+              <span class="st-mono dp-val">{Math.round((em.x ?? 0) * 100)}%</span>
+            </div>
+            <div class="dp-slider-row">
+              <span class="dp-sec-lbl" style="margin:0;">POS Y</span>
+              <input type="range" class="st-range" min="-0.5" max="0.5" step="0.01" value={em.y ?? 0} oninput={(e) => derivaCmd('updateExtraMask', { id: em.id, patch: { y: Number((e.currentTarget as HTMLInputElement).value) } })} />
+              <span class="st-mono dp-val">{Math.round((em.y ?? 0) * 100)}%</span>
+            </div>
+            <div class="dp-slider-row">
+              <span class="dp-sec-lbl" style="margin:0;">TAMANHO</span>
+              <input type="range" class="st-range" min="0.04" max="0.90" step="0.01" value={em.size ?? 0.24} oninput={(e) => derivaCmd('updateExtraMask', { id: em.id, patch: { size: Number((e.currentTarget as HTMLInputElement).value) } })} />
+              <span class="st-mono dp-val">{Math.round((em.size ?? 0.24) * 100)}%</span>
+            </div>
+
+            {#if em.kind === 'rect'}
+              <div class="dp-slider-row">
+                <span class="dp-sec-lbl" style="margin:0;">PROPORÇÃO</span>
+                <input type="range" class="st-range" min="0.25" max="3.5" step="0.05" value={em.aspect ?? 1.75} oninput={(e) => derivaCmd('updateExtraMask', { id: em.id, patch: { aspect: Number((e.currentTarget as HTMLInputElement).value) } })} />
+                <span class="st-mono dp-val">{Number(em.aspect ?? 1.75).toFixed(2)}×</span>
+              </div>
+            {/if}
+
+            {#if em.kind !== 'persona'}
+              <div class="dp-slider-row">
+                <span class="dp-sec-lbl" style="margin:0;">ROTAÇÃO</span>
+                <input type="range" class="st-range" min="-180" max="180" step="1" value={em.rot ?? 0} oninput={(e) => derivaCmd('updateExtraMask', { id: em.id, patch: { rot: Number((e.currentTarget as HTMLInputElement).value) } })} />
+                <span class="st-mono dp-val">{Math.round(em.rot ?? 0)}°</span>
+              </div>
+            {/if}
+
+            {#if em.kind === 'gif'}
+              <select
+                class="st-select"
+                style="width:100%; font-size:10.5px;"
+                value={em.gifSrc || '/masks/gifs/01-cubo-wireframe.gif'}
+                onchange={(e) => {
+                  const src = (e.currentTarget as HTMLSelectElement).value;
+                  const hit = CURATED_GIF_MASKS.find(g => g.src === src);
+                  derivaCmd('updateExtraMask', { id: em.id, patch: { gifSrc: src, name: hit ? hit.name : em.name } });
+                }}
+              >
+                {#each CURATED_GIF_MASKS as g (g.id)}
+                  <option value={g.src}>{g.name}</option>
+                {/each}
+              </select>
+            {:else if em.kind === 'persona'}
+              <div class="dp-grid-3">
+                {#each PERSONA_STYLE_BTNS as ps (ps.id)}
+                  <button
+                    type="button"
+                    class="dp-key {(em.personaStyle || 'hybrid') === ps.id ? 'active' : ''}"
+                    onclick={() => derivaCmd('updateExtraMask', { id: em.id, patch: { personaStyle: ps.id } })}
+                  >{ps.label}</button>
+                {/each}
+              </div>
+              <div class="dp-slider-row">
+                <span class="dp-sec-lbl" style="margin:0;">VELOC. PASSO</span>
+                <input type="range" class="st-range" min="0.2" max="2.5" step="0.05" value={em.personaSpeed ?? 1.0} oninput={(e) => derivaCmd('updateExtraMask', { id: em.id, patch: { personaSpeed: Number((e.currentTarget as HTMLInputElement).value) } })} />
+                <span class="st-mono dp-val">{Number(em.personaSpeed ?? 1.0).toFixed(2)}×</span>
+              </div>
+            {:else}
+              <div class="mq-row" style="gap:3px;">
+                {#each [
+                  { id: 0, lbl: 'Cheio' },
+                  { id: 1, lbl: 'Contorno' },
+                  { id: 2, lbl: 'Dupla' },
+                  { id: 3, lbl: 'Tracejado' },
+                ] as bm (bm.id)}
+                  <button
+                    type="button"
+                    class="mq-btn mini {(em.borderMode ?? 0) === bm.id ? 'gold-active' : ''}"
+                    onclick={() => derivaCmd('updateExtraMask', { id: em.id, patch: { borderMode: bm.id } })}
+                  >{bm.lbl}</button>
+                {/each}
+              </div>
+            {/if}
+          </div>
+        {/if}
+      {/if}
     </div>
 
     <!-- ═══ SEÇÃO DEDICADA: MÁSCARA GIF SEM FUNDO + CURADORIA (20 GIFs) ════ -->
@@ -1475,5 +1722,51 @@
     border-color: var(--gold);
     background: var(--gold);
     color: var(--inv-ink);
+  }
+  .dp-extra-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .dp-extra-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 5px;
+    background: var(--void);
+    border: 1px solid var(--line);
+    border-radius: var(--mq-radius-sm, 2px);
+  }
+  .dp-extra-row.is-sel {
+    border-color: var(--gold);
+    background: var(--gold-bg);
+  }
+  .dp-extra-row.is-off {
+    opacity: 0.5;
+  }
+  .dp-extra-name {
+    appearance: none;
+    flex: 1;
+    min-width: 0;
+    border: none;
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 600;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .dp-extra-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 7px;
+    background: var(--void);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--mq-radius-sm, 2px);
   }
 </style>

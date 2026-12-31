@@ -9,6 +9,8 @@ export {
   createDerivaRunner,
   DERIVA_MODES,
   DERIVA_MASKS,
+  DERIVA_EXTRA_MASK_KINDS,
+  PERSONA_STYLES,
   DERIVA_GIF_MASK_CATS,
   DERIVA_CURATED_GIF_MASKS,
   DERIVA_BORDER_MODES,
@@ -25,8 +27,11 @@ export {
   makeDerivaSlotId,
   normalizeDerivaSlot,
   makeDefaultSourceSlots,
+  makeExtraMaskId,
+  normalizeExtraMask,
   normalizeDerivaConfig,
 } from "./decks/deriva-runner.js"
+export { createDerivaPersonaEngine, solve2BoneIK, evaluatePersonaPose } from "./core/deriva-persona-engine.js"
 export { createDeckEngine } from "./decks/deck-engine.js"
 export { createDualStage } from "./decks/dual-stage.js"
 export { createFboPool } from "./decks/fbo-pool.js"

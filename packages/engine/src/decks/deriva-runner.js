@@ -18,6 +18,9 @@
 //     MIDI Learn (`+CC`), XY Morph Pad e Cues nativos.
 // ═══════════════════════════════════════════════════════════════════════════
 import * as THREE from "three"
+import { createDerivaPersonaEngine, PERSONA_STYLES } from "../core/deriva-persona-engine.js"
+
+export { PERSONA_STYLES }
 
 const DERIVA_QUAD_VS = /* glsl */ `
 varying vec2 vUv;
@@ -37,7 +40,8 @@ export const DERIVA_MODES = [
 ]
 
 export const DERIVA_MASKS = [
-  { id: 14, key: "gif-alpha", label: "GIF Alpha",   desc: "Máscara viva por transparência de GIF sem fundo (curadoria ou upload)." },
+  { id: 15, key: "persona",   label: "Persona · Esqueleto", desc: "Esqueleto humano biomecânico que surge aos poucos e caminha pelo canvas." },
+  { id: 14, key: "gif-alpha", label: "GIF Alpha",           desc: "Máscara viva por transparência de GIF sem fundo (curadoria ou upload)." },
   { id: 10, key: "square",    label: "Quadrado",    desc: "Moldura/bloco quadrado com 4 bordas ortogonais precisas." },
   { id: 11, key: "triangle",  label: "Triângulo",   desc: "Triângulo equilátero com 3 arestas de corte nítidas." },
   { id: 12, key: "circle",    label: "Redondo",     desc: "Disco/anel circular puro com normal radial 360°." },
@@ -155,6 +159,21 @@ export const DERIVA_TINT_MODES = [
 ]
 
 export const DERIVA_PRESETS = [
+  {
+    id: "persona-walk",
+    label: "Persona · Esqueleto",
+    config: {
+      seed: "chaos", maskType: 15, maskBorderMode: 0, edgeDrift: 1, maskPath: 1, mode: 0, wrapMode: 0,
+      showMask: false, frozen: false, mouseMode: 0, tintMode: 0,
+      personaStyle: "hybrid", personaCount: 1, personaSpeed: 1.0, personaAutoCycle: true,
+    },
+    params: {
+      speed: 1.05, maskSize: 0.34, borderWidth: 0.022, edgeForce: 0.72, maskSides: 32, maskPix: 0.0, maskMove: 0.0, maskX: 0, maskY: 0, maskRot: 0, inject: 0.96,
+      strength: 0.82, steps: 9, angleDeg: 90, threshMin: 0.06, threshMax: 0.97, scaleDiv: 16,
+      scrollX: 0.001, scrollY: -0.0015, zoom: 1.002, rotate: 0, returnAmt: 0, decay: 0.004,
+      mouseRadius: 0.18, tintAmt: 0.0,
+    },
+  },
   {
     id: "chaos-portal",
     label: "Portal · Sort",
@@ -301,10 +320,68 @@ export function makeDefaultSourceSlots(initialSeed = "chaos") {
   return slots
 }
 
+export const DERIVA_EXTRA_MASK_KINDS = [
+  { id: "rect",     label: "Retângulo" },
+  { id: "square",   label: "Quadrado" },
+  { id: "circle",   label: "Redondo" },
+  { id: "triangle", label: "Triângulo" },
+  { id: "cube",     label: "Cubo 3D" },
+  { id: "ring",     label: "Anel" },
+  { id: "cross",    label: "Cruz" },
+  { id: "star",     label: "Estrela" },
+  { id: "gif",      label: "GIF Alpha" },
+  { id: "persona",  label: "Persona · Esqueleto" },
+]
+
+const VALID_EXTRA_KINDS = new Set(DERIVA_EXTRA_MASK_KINDS.map(k => k.id))
+const VALID_PERSONA_STYLES = new Set(["hybrid", "skeleton", "silhouette"])
+
+let _extraMaskSeq = 0
+export function makeExtraMaskId(kind = "rect") {
+  _extraMaskSeq = (_extraMaskSeq + 1) % 1_000_000
+  return `xm-${kind}-${Date.now().toString(36)}-${_extraMaskSeq.toString(36)}`
+}
+
+export function normalizeExtraMask(raw = {}, idx = 0) {
+  const m = raw && typeof raw === "object" ? raw : {}
+  const kind = VALID_EXTRA_KINDS.has(m.kind) ? m.kind : "rect"
+  const kindInfo = DERIVA_EXTRA_MASK_KINDS.find(k => k.id === kind)
+  const op = m.op === "subtract" ? "subtract" : "add"
+  const x = Number.isFinite(Number(m.x)) ? Math.max(-0.5, Math.min(0.5, Number(m.x))) : ((idx % 3) - 1) * 0.22
+  const y = Number.isFinite(Number(m.y)) ? Math.max(-0.5, Math.min(0.5, Number(m.y))) : 0
+  const size = Number.isFinite(Number(m.size)) ? Math.max(0.04, Math.min(0.95, Number(m.size))) : (kind === "persona" ? 0.55 : 0.24)
+  const aspect = Number.isFinite(Number(m.aspect)) ? Math.max(0.2, Math.min(4.0, Number(m.aspect))) : (kind === "rect" ? 1.75 : 1.0)
+  const rot = Number.isFinite(Number(m.rot)) ? Math.max(-180, Math.min(180, Number(m.rot))) : 0
+  const borderMode = Number.isFinite(Number(m.borderMode)) ? Math.max(0, Math.min(5, Math.round(Number(m.borderMode)))) : 0
+  const gifSrc = typeof m.gifSrc === "string" && m.gifSrc.trim() ? m.gifSrc.trim() : "/masks/gifs/01-cubo-wireframe.gif"
+  const personaStyle = VALID_PERSONA_STYLES.has(m.personaStyle) ? m.personaStyle : "hybrid"
+  const personaCount = Number.isFinite(Number(m.personaCount)) ? Math.max(1, Math.min(4, Math.round(Number(m.personaCount)))) : 1
+  const personaSpeed = Number.isFinite(Number(m.personaSpeed)) ? Math.max(0.2, Math.min(2.5, Number(m.personaSpeed))) : 1.0
+  const defaultName = kindInfo ? `${kindInfo.label} ${idx + 1}` : `Máscara ${idx + 1}`
+  return {
+    id: typeof m.id === "string" && m.id.trim() ? m.id.trim() : makeExtraMaskId(kind),
+    enabled: m.enabled !== false,
+    op,
+    kind,
+    name: String(m.name || defaultName).trim() || defaultName,
+    x,
+    y,
+    size,
+    aspect,
+    rot,
+    borderMode,
+    gifSrc,
+    personaStyle,
+    personaCount,
+    personaSpeed,
+    animate: Boolean(m.animate),
+  }
+}
+
 export const DEFAULT_DERIVA_CONFIG = {
   preset: "chaos-portal",
   seed: "chaos",
-  maskType: 1,           // 0..14 (10=Quadrado, 11=Triângulo, 12=Redondo, 13=Cubo 3D, 14=GIF Alpha)
+  maskType: 1,           // 0..15 (10=Quadrado, 11=Triângulo, 12=Redondo, 13=Cubo 3D, 14=GIF Alpha, 15=Persona Esqueleto)
   maskBorderMode: 0,     // 0=Cheio, 1=Contorno, 2=Dupla Borda, 3=Tracejado, 4=Serrilhado, 5=Suave
   edgeDrift: 0,          // 0=Uniforme, 1=Radial, 2=Implosão, 3=Tangencial, 4=Cubo 3-Eixos, 5=Split 4-Bordas, 6=Borda ⊥ Miolo
   maskPath: 0,           // 0=Órbita, 1=Fixo X/Y, 2=Varre H, 3=Varre V, 4=Espiral, 5=Errático
@@ -322,6 +399,11 @@ export const DEFAULT_DERIVA_CONFIG = {
   gifMaskInvert: false,
   gifMaskUseColor: false,
   gifMaskSpeed: 1.0,
+  personaStyle: "hybrid",
+  personaCount: 1,
+  personaSpeed: 1.0,
+  personaAutoCycle: true,
+  extraMasks: [],
   activeSlotId: "slot-chaos",
   sourceSlots: makeDefaultSourceSlots("chaos"),
 }
@@ -490,7 +572,7 @@ float hydraShapeMask(vec2 uv, vec2 center, float radius, float sides, float pixA
   return applyBorderProfile(sdf, p);
 }
 
-vec2 evalPopulationMask(vec2 uv) {
+vec2 evalPrimaryMask(vec2 uv) {
   float mt = (uMaskStatic == 1) ? 0.0 : uTime;
   float pulse = (uMaskStatic == 1) ? 1.0 : (1.0 + uBeat * 0.55);
   float asp = uRes.x / max(1.0, uRes.y);
@@ -676,7 +758,62 @@ vec2 evalPopulationMask(vec2 uv) {
     if (uGifMaskInvert == 1) m = 1.0 - clamp(m, 0.0, 1.0);
     return vec2(clamp(m, 0.0, 1.0), 0.0);
   }
+  if (uMaskType == 15) {
+    // 15 · Persona · Esqueleto Humano Biomecânico (renderizado em tempo real em uMaskTex!)
+    vec2 pUv = uv - uMaskPos;
+    if (uMaskStatic == 0 && uMaskPix > 0.01) {
+      float cells = mix(140.0, 22.0, uMaskPix);
+      pUv = floor(pUv * cells) / cells;
+    }
+    float inB = step(0.0, pUv.x) * step(pUv.x, 1.0) * step(0.0, pUv.y) * step(pUv.y, 1.0);
+    vec2 cUv = clamp(pUv, 0.0, 1.0);
+    float aC = texture2D(uMaskTex, cUv).a * inB;
+    float m = aC;
+    if (uBorderMode >= 1 && uBorderMode <= 4) {
+      float bw = clamp(uBorderWidth * 0.65, 0.003, 0.045);
+      float aL = texture2D(uMaskTex, clamp(pUv + vec2(-bw, 0.0), 0.0, 1.0)).a * inB;
+      float aR = texture2D(uMaskTex, clamp(pUv + vec2( bw, 0.0), 0.0, 1.0)).a * inB;
+      float aU = texture2D(uMaskTex, clamp(pUv + vec2(0.0,  bw), 0.0, 1.0)).a * inB;
+      float aD = texture2D(uMaskTex, clamp(pUv + vec2(0.0, -bw), 0.0, 1.0)).a * inB;
+      float edge = clamp(abs(aC - aL) + abs(aC - aR) + abs(aC - aU) + abs(aC - aD), 0.0, 1.0);
+      if (uBorderMode == 2) {
+        float bw2 = bw * 2.1;
+        float bL = texture2D(uMaskTex, clamp(pUv + vec2(-bw2, 0.0), 0.0, 1.0)).a * inB;
+        float bR = texture2D(uMaskTex, clamp(pUv + vec2( bw2, 0.0), 0.0, 1.0)).a * inB;
+        float bU = texture2D(uMaskTex, clamp(pUv + vec2(0.0,  bw2), 0.0, 1.0)).a * inB;
+        float bD = texture2D(uMaskTex, clamp(pUv + vec2(0.0, -bw2), 0.0, 1.0)).a * inB;
+        m = max(edge, clamp(abs(aC - bL) + abs(aC - bR) + abs(aC - bU) + abs(aC - bD), 0.0, 1.0) * 0.85);
+      } else if (uBorderMode == 3) {
+        m = edge * smoothstep(-0.08, 0.08, sin((pUv.x + pUv.y) * 52.0 + mt * 3.5));
+      } else if (uBorderMode == 4) {
+        m = edge * (0.45 + 0.55 * step(0.35, hash(floor(pUv * 56.0) + floor(mt * 8.0))));
+      } else {
+        m = edge;
+      }
+    } else if (uBorderMode == 5) {
+      float bw = clamp(uBorderWidth * 0.55, 0.003, 0.04);
+      float aAvg = (
+        aC +
+        texture2D(uMaskTex, clamp(pUv + vec2(-bw, 0.0), 0.0, 1.0)).a +
+        texture2D(uMaskTex, clamp(pUv + vec2( bw, 0.0), 0.0, 1.0)).a +
+        texture2D(uMaskTex, clamp(pUv + vec2(0.0,  bw), 0.0, 1.0)).a +
+        texture2D(uMaskTex, clamp(pUv + vec2(0.0, -bw), 0.0, 1.0)).a
+      ) * 0.2 * inB;
+      m = smoothstep(0.04, 0.82, aAvg);
+    }
+    return vec2(clamp(m, 0.0, 1.0), 0.0);
+  }
   return vec2(0.0);
+}
+
+// Unified Primary + Multi-Mask Composition (R = Additive Union, G = Subtractive Cutout!)
+vec2 evalPopulationMask(vec2 uv) {
+  vec2 res = evalPrimaryMask(uv);
+  if (uHasExtraMask == 1) {
+    vec4 ex = texture2D(uExtraMaskTex, uv);
+    res.x = clamp(max(res.x, ex.r) - ex.g, 0.0, 1.0);
+  }
+  return res;
 }
 
 // Per-pixel Multi-Edge Directional Drift Vector (permite múltiplas bordas com direções distintas!)
@@ -728,6 +865,8 @@ precision highp float;
 uniform sampler2D uStatePrev;
 uniform sampler2D uOrigin;
 uniform sampler2D uMaskTex;
+uniform sampler2D uExtraMaskTex;
+uniform int uHasExtraMask;
 uniform int uGifMaskInvert;
 uniform int uGifMaskUseColor;
 uniform vec2 uRes;
@@ -920,6 +1059,13 @@ void main() {
       res = mix(res, targetHome, clamp(uReturn * 0.75, 0.0, 1.0));
     }
 
+    if (uHasExtraMask == 1) {
+      float cut = texture2D(uExtraMaskTex, vUv).g;
+      if (cut > 0.05) {
+        res *= (1.0 - clamp(cut * 0.45, 0.0, 0.95));
+      }
+    }
+
     float stamp = clamp(mInfo.x * uInject, 0.0, 1.0);
     if (stamp > 0.001) {
       vec3 srcCol = texture2D(uOrigin, vUv).rgb;
@@ -959,6 +1105,8 @@ const DERIVA_DISPLAY_FRAG = /* glsl */ `
 precision highp float;
 uniform sampler2D uState;
 uniform sampler2D uMaskTex;
+uniform sampler2D uExtraMaskTex;
+uniform int uHasExtraMask;
 uniform int uGifMaskInvert;
 uniform vec2 uRes;
 uniform float uTime;
@@ -1010,7 +1158,7 @@ void main() {
     }
   }
 
-  if ((uShowMask == 1 || uPtrMaskDrag > 0.5) && uMaskType != 0 && uMaskType != 5) {
+  if ((uShowMask == 1 || uPtrMaskDrag > 0.5) && (uMaskType != 0 && uMaskType != 5 || uHasExtraMask == 1)) {
     float mC = evalPopulationMask(vUv).x;
     // Crisp contour from single mask evaluation (zero 3x shader inlining!)
     float rim = smoothstep(0.04, 0.46, mC) * (1.0 - smoothstep(0.54, 0.96, mC)) * 2.4;
@@ -1128,11 +1276,22 @@ export function normalizeDerivaConfig(raw = {}) {
     ? cfg.gifMaskName.trim()
     : (matchedCurated ? matchedCurated.name : decodeURIComponent(gifMaskSrc.split("/").pop().split("?")[0] || "GIF").slice(0, 26))
 
+  const personaSpeedNum = Number(cfg.personaSpeed)
+  const personaCountNum = Number(cfg.personaCount)
+  const personaStyle = VALID_PERSONA_STYLES.has(cfg.personaStyle) ? cfg.personaStyle : DEFAULT_DERIVA_CONFIG.personaStyle
+  const rawExtras = Array.isArray(cfg.extraMasks) ? cfg.extraMasks.slice(0, 8).map((m, i) => normalizeExtraMask(m, i)) : []
+  const seenExtraIds = new Set()
+  const extraMasks = rawExtras.map((m) => {
+    if (seenExtraIds.has(m.id)) return { ...m, id: makeExtraMaskId(m.kind) }
+    seenExtraIds.add(m.id)
+    return m
+  })
+
   return {
     preset: typeof cfg.preset === "string" ? cfg.preset : DEFAULT_DERIVA_CONFIG.preset,
     seed,
     mode: Number.isFinite(modeNum) ? Math.max(0, Math.min(5, Math.round(modeNum))) : DEFAULT_DERIVA_CONFIG.mode,
-    maskType: Number.isFinite(maskNum) ? Math.max(0, Math.min(14, Math.round(maskNum))) : DEFAULT_DERIVA_CONFIG.maskType,
+    maskType: Number.isFinite(maskNum) ? Math.max(0, Math.min(15, Math.round(maskNum))) : DEFAULT_DERIVA_CONFIG.maskType,
     maskBorderMode: Number.isFinite(borderNum) ? Math.max(0, Math.min(5, Math.round(borderNum))) : DEFAULT_DERIVA_CONFIG.maskBorderMode,
     edgeDrift: Number.isFinite(edgeDriftNum) ? Math.max(0, Math.min(6, Math.round(edgeDriftNum))) : DEFAULT_DERIVA_CONFIG.edgeDrift,
     maskPath: Number.isFinite(pathNum) ? Math.max(0, Math.min(5, Math.round(pathNum))) : DEFAULT_DERIVA_CONFIG.maskPath,
@@ -1149,6 +1308,11 @@ export function normalizeDerivaConfig(raw = {}) {
     gifMaskInvert: Boolean(cfg.gifMaskInvert),
     gifMaskUseColor: Boolean(cfg.gifMaskUseColor),
     gifMaskSpeed: Number.isFinite(gifSpeedNum) ? Math.max(0.1, Math.min(4.0, gifSpeedNum)) : DEFAULT_DERIVA_CONFIG.gifMaskSpeed,
+    personaStyle,
+    personaCount: Number.isFinite(personaCountNum) ? Math.max(1, Math.min(4, Math.round(personaCountNum))) : DEFAULT_DERIVA_CONFIG.personaCount,
+    personaSpeed: Number.isFinite(personaSpeedNum) ? Math.max(0.2, Math.min(2.5, personaSpeedNum)) : DEFAULT_DERIVA_CONFIG.personaSpeed,
+    personaAutoCycle: cfg.personaAutoCycle !== false,
+    extraMasks,
     activeSlotId,
     sourceSlots,
   }
@@ -1221,6 +1385,24 @@ export function createDerivaRunner({
   let maskTex = null
   let maskLastFrameKey = ""
 
+  // Dedicated Autonomous Walking Persona Engine + CanvasTexture (`maskType === 15`)
+  const personaW = 640
+  const personaH = 360
+  let personaCanvas = null
+  let personaCtx = null
+  let personaTex = null
+  const primaryPersona = createDerivaPersonaEngine()
+
+  // Multi-Mask Compositor CanvasTexture (`extraMasks[]`: R = Additive Union, G = Subtractive Cutout!)
+  const extraW = 640
+  const extraH = 360
+  let extraCanvas = null
+  let extraCtx = null
+  let extraTex = null
+  let extraGifScratch = null
+  let extraGifScratchCtx = null
+  const extraPersonaMap = new Map() // extraMaskId -> personaEngine
+
   // Cached media elements per slot (video / gif / image)
   const mediaSlotCache = new Map() // slotKey -> { kind, el, ready, gifFrames, gifIdx, gifNextAt, dispose }
 
@@ -1252,6 +1434,242 @@ export function createDerivaRunner({
     maskTex.wrapT = THREE.ClampToEdgeWrapping
     maskTex.generateMipmaps = false
     return true
+  }
+
+  function ensurePersonaCanvas() {
+    if (personaTex) return true
+    if (typeof document === "undefined") return false
+    personaCanvas = document.createElement("canvas")
+    personaCanvas.width = personaW
+    personaCanvas.height = personaH
+    personaCtx = personaCanvas.getContext("2d")
+    personaTex = new THREE.CanvasTexture(personaCanvas)
+    personaTex.minFilter = THREE.LinearFilter
+    personaTex.magFilter = THREE.LinearFilter
+    personaTex.wrapS = THREE.ClampToEdgeWrapping
+    personaTex.wrapT = THREE.ClampToEdgeWrapping
+    personaTex.generateMipmaps = false
+    return true
+  }
+
+  function ensureExtraMaskCanvas() {
+    if (extraTex) return true
+    if (typeof document === "undefined") return false
+    extraCanvas = document.createElement("canvas")
+    extraCanvas.width = extraW
+    extraCanvas.height = extraH
+    extraCtx = extraCanvas.getContext("2d")
+    extraTex = new THREE.CanvasTexture(extraCanvas)
+    extraTex.minFilter = THREE.LinearFilter
+    extraTex.magFilter = THREE.LinearFilter
+    extraTex.wrapS = THREE.ClampToEdgeWrapping
+    extraTex.wrapT = THREE.ClampToEdgeWrapping
+    extraTex.generateMipmaps = false
+    extraGifScratch = document.createElement("canvas")
+    extraGifScratch.width = 256
+    extraGifScratch.height = 256
+    extraGifScratchCtx = extraGifScratch.getContext("2d")
+    return true
+  }
+
+  function resolvePersonaMaskTexture(dtMs, maskSize) {
+    if (config.maskType !== 15) return dummyTex
+    const dtSec = Math.max(0.001, Math.min(0.08, (Number(dtMs) || 16.67) / 1000))
+    primaryPersona.step(dtSec, {
+      count: config.personaCount,
+      speed: config.personaSpeed,
+      autoCycle: config.personaAutoCycle,
+      frozen: config.frozen || config.maskStatic,
+    })
+    if (!ensurePersonaCanvas() || !personaCtx) return dummyTex
+    const scaleNorm = Math.max(0.45, Math.min(1.65, (Number(maskSize) || 0.34) / 0.32))
+    primaryPersona.drawToCanvas(personaCtx, personaW, personaH, {
+      style: config.personaStyle || "hybrid",
+      scale: scaleNorm,
+      fillColor: "#ffffff",
+      clear: true,
+    })
+    personaTex.needsUpdate = true
+    return personaTex
+  }
+
+  function drawExtraGeomShape(ctx, kind, radPx, aspectRatio, borderMode, lineW, color) {
+    ctx.save()
+    ctx.fillStyle = color
+    ctx.strokeStyle = color
+    ctx.lineWidth = Math.max(2, lineW)
+    ctx.lineJoin = "miter"
+    const isStroke = borderMode >= 1 && borderMode <= 4
+    if (borderMode === 3) ctx.setLineDash([Math.max(4, lineW * 2.2), Math.max(3, lineW * 1.4)])
+
+    function traceAndPaint(scaleK = 1) {
+      const r = radPx * scaleK
+      ctx.beginPath()
+      if (kind === "rect" || kind === "square") {
+        const hw = r * (kind === "rect" ? aspectRatio : 1)
+        const hh = r
+        ctx.rect(-hw, -hh, hw * 2, hh * 2)
+      } else if (kind === "circle") {
+        ctx.arc(0, 0, r, 0, Math.PI * 2)
+      } else if (kind === "ring") {
+        ctx.arc(0, 0, r, 0, Math.PI * 2)
+        ctx.lineWidth = Math.max(3, lineW * 1.4)
+        ctx.stroke()
+        return
+      } else if (kind === "triangle") {
+        for (let i = 0; i < 3; i++) {
+          const a = -Math.PI / 2 + (i * Math.PI * 2) / 3
+          const px = Math.cos(a) * r * 1.15
+          const py = Math.sin(a) * r * 1.15
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py)
+        }
+        ctx.closePath()
+      } else if (kind === "cube") {
+        const pts = []
+        for (let i = 0; i < 6; i++) {
+          const a = -Math.PI / 2 + (i * Math.PI * 2) / 6
+          pts.push([Math.cos(a) * r, Math.sin(a) * r])
+        }
+        pts.forEach((p, idx) => idx === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1]))
+        ctx.closePath()
+        if (isStroke) {
+          ctx.stroke()
+          ctx.beginPath()
+          ctx.moveTo(0, 0); ctx.lineTo(pts[1][0], pts[1][1])
+          ctx.moveTo(0, 0); ctx.lineTo(pts[3][0], pts[3][1])
+          ctx.moveTo(0, 0); ctx.lineTo(pts[5][0], pts[5][1])
+          ctx.stroke()
+        } else {
+          ctx.fill()
+        }
+        return
+      } else if (kind === "cross") {
+        const arm = r * 1.35
+        const thick = r * 0.28
+        ctx.rect(-arm, -thick, arm * 2, thick * 2)
+        ctx.rect(-thick, -arm, thick * 2, arm * 2)
+      } else if (kind === "star") {
+        const pts = 5
+        for (let i = 0; i < pts * 2; i++) {
+          const a = -Math.PI / 2 + (i * Math.PI) / pts
+          const rr = i % 2 === 0 ? r * 1.15 : r * 0.48
+          const px = Math.cos(a) * rr
+          const py = Math.sin(a) * rr
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py)
+        }
+        ctx.closePath()
+      }
+      if (isStroke) ctx.stroke(); else ctx.fill()
+    }
+
+    traceAndPaint(1)
+    if (borderMode === 2) {
+      traceAndPaint(0.76)
+    }
+    ctx.restore()
+  }
+
+  function resolveExtraMaskTexture(dtMs, timeSec) {
+    const list = (config.extraMasks || []).filter(m => m && m.enabled !== false)
+    if (!list.length) return { tex: dummyTex, active: false }
+    if (!ensureExtraMaskCanvas() || !extraCtx) return { tex: dummyTex, active: false }
+
+    const ctx = extraCtx
+    const dtSec = Math.max(0.001, Math.min(0.08, (Number(dtMs) || 16.67) / 1000))
+    ctx.save()
+    ctx.globalCompositeOperation = "source-over"
+    ctx.clearRect(0, 0, extraW, extraH)
+    // Pure additive R (#ff0000) for op === "add", G (#00ff00) for op === "subtract"!
+    ctx.globalCompositeOperation = "lighter"
+
+    const activePersonaIds = new Set()
+    for (let i = 0; i < list.length; i++) {
+      const m = list[i]
+      const chColor = m.op === "subtract" ? "#00ff00" : "#ff0000"
+      const anim = m.animate && !config.maskStatic
+      const ax = anim ? Math.sin(timeSec * (0.7 + i * 0.21) + i) * 0.14 : 0
+      const ay = anim ? Math.cos(timeSec * (0.55 + i * 0.17) + i * 1.7) * 0.12 : 0
+      const cx = (0.5 + m.x + ax) * extraW
+      // Note: WebGL UV v=0 is bottom, Canvas y=0 is top -> flip Y to match primary GLSL mask coordinates!
+      const cy = (0.5 - (m.y + ay)) * extraH
+      const radPx = Math.max(8, m.size * extraH * 0.5)
+      const rotRad = -((m.rot || 0) * Math.PI) / 180 + (anim ? timeSec * 0.35 * (i % 2 === 0 ? 1 : -1) : 0)
+
+      if (m.kind === "persona") {
+        activePersonaIds.add(m.id)
+        let eng = extraPersonaMap.get(m.id)
+        if (!eng) {
+          eng = createDerivaPersonaEngine()
+          extraPersonaMap.set(m.id, eng)
+        }
+        eng.step(dtSec, {
+          count: m.personaCount || 1,
+          speed: m.personaSpeed || 1.0,
+          autoCycle: true,
+          frozen: config.frozen || config.maskStatic,
+        })
+        eng.drawToCanvas(ctx, extraW, extraH, {
+          style: m.personaStyle || "hybrid",
+          scale: Math.max(0.4, Math.min(1.6, (m.size || 0.55) / 0.52)),
+          offsetX: m.x || 0,
+          offsetY: -(m.y || 0),
+          fillColor: chColor,
+          clear: false,
+        })
+      } else if (m.kind === "gif" && m.gifSrc) {
+        const isGif = /\.gif(\?|$)/i.test(m.gifSrc) || m.gifSrc.startsWith("data:image/gif")
+        const entry = getOrCreateMediaSlot({ kind: isGif ? "gif" : "image", src: m.gifSrc })
+        if (entry && entry.ready && extraGifScratchCtx) {
+          let srcEl = null
+          let sw = 0, sh = 0
+          if (Array.isArray(entry.gifFrames) && entry.gifFrames.length > 0) {
+            const now = performance.now()
+            if (!config.frozen && now >= entry.gifNextAt) {
+              entry.gifIdx = (entry.gifIdx + 1) % entry.gifFrames.length
+              entry.gifNextAt = now + Math.max(16, entry.gifFrames[entry.gifIdx]?.durMs || 70)
+            }
+            const f = entry.gifFrames[entry.gifIdx]
+            if (f && f.bmp) { srcEl = f.bmp; sw = f.bmp.width; sh = f.bmp.height }
+          } else if (entry.el && entry.el.naturalWidth > 0) {
+            srcEl = entry.el; sw = entry.el.naturalWidth; sh = entry.el.naturalHeight
+          }
+          if (srcEl && sw > 0 && sh > 0) {
+            // Tint GIF alpha into pure R or G channel on scratch canvas
+            const sc = extraGifScratchCtx
+            sc.save()
+            sc.globalCompositeOperation = "source-over"
+            sc.clearRect(0, 0, 256, 256)
+            drawContain(sc, srcEl, sw, sh, 256, 256)
+            sc.globalCompositeOperation = "source-in"
+            sc.fillStyle = chColor
+            sc.fillRect(0, 0, 256, 256)
+            sc.restore()
+
+            const drawSz = Math.max(24, m.size * extraH * 1.45)
+            ctx.save()
+            ctx.translate(cx, cy)
+            ctx.rotate(rotRad)
+            ctx.drawImage(extraGifScratch, -drawSz * 0.5, -drawSz * 0.5, drawSz, drawSz)
+            ctx.restore()
+          }
+        }
+      } else {
+        ctx.save()
+        ctx.translate(cx, cy)
+        ctx.rotate(rotRad)
+        drawExtraGeomShape(ctx, m.kind, radPx, m.aspect || 1, m.borderMode || 0, Math.max(2.5, radPx * 0.08), chColor)
+        ctx.restore()
+      }
+    }
+
+    // Prune persona engines for removed extra masks
+    for (const key of extraPersonaMap.keys()) {
+      if (!activePersonaIds.has(key)) extraPersonaMap.delete(key)
+    }
+
+    ctx.restore()
+    extraTex.needsUpdate = true
+    return { tex: extraTex, active: true }
   }
 
   function resolveGifMaskTexture() {
@@ -1611,6 +2029,8 @@ export function createDerivaRunner({
         uStatePrev:      { value: dummyTex },
         uOrigin:         { value: dummyTex },
         uMaskTex:        { value: dummyTex },
+        uExtraMaskTex:   { value: dummyTex },
+        uHasExtraMask:   { value: 0 },
         uGifMaskInvert:  { value: 0 },
         uGifMaskUseColor:{ value: 0 },
         uRes:            { value: new THREE.Vector2(simW, simH) },
@@ -1666,6 +2086,8 @@ export function createDerivaRunner({
       uniforms: {
         uState:         { value: dummyTex },
         uMaskTex:       { value: dummyTex },
+        uExtraMaskTex:  { value: dummyTex },
+        uHasExtraMask:  { value: 0 },
         uGifMaskInvert: { value: 0 },
         uRes:           { value: new THREE.Vector2(simW, simH) },
         uTime:        { value: 0 },
@@ -1752,6 +2174,7 @@ export function createDerivaRunner({
     return {
       ...config,
       sourceSlots: (config.sourceSlots || []).map(s => ({ ...s })),
+      extraMasks: (config.extraMasks || []).map(m => ({ ...m })),
     }
   }
 
@@ -1866,6 +2289,57 @@ export function createDerivaRunner({
     return cloneConfig()
   }
 
+  // ── Multi-Mask CRUD API (`extraMasks[]`) & Persona Rebuild ────────────────
+  function addExtraMask(rawMask = {}) {
+    const list = config.extraMasks || []
+    if (list.length >= 8) return cloneConfig()
+    const item = normalizeExtraMask(rawMask, list.length)
+    config.extraMasks = [...list, item]
+    return cloneConfig()
+  }
+
+  function updateExtraMask(id, patch = {}) {
+    const list = config.extraMasks || []
+    const idx = list.findIndex(m => m.id === id)
+    if (idx < 0) return cloneConfig()
+    const next = normalizeExtraMask({ ...list[idx], ...patch, id: list[idx].id }, idx)
+    const copy = [...list]
+    copy[idx] = next
+    config.extraMasks = copy
+    return cloneConfig()
+  }
+
+  function toggleExtraMask(id) {
+    const list = config.extraMasks || []
+    const idx = list.findIndex(m => m.id === id)
+    if (idx < 0) return cloneConfig()
+    const copy = [...list]
+    copy[idx] = { ...list[idx], enabled: !list[idx].enabled }
+    config.extraMasks = copy
+    return cloneConfig()
+  }
+
+  function removeExtraMask(id) {
+    const list = config.extraMasks || []
+    config.extraMasks = list.filter(m => m.id !== id)
+    extraPersonaMap.delete(id)
+    return cloneConfig()
+  }
+
+  function rebuildPersona(maskId = null) {
+    if (maskId && extraPersonaMap.has(maskId)) {
+      const m = (config.extraMasks || []).find(x => x.id === maskId)
+      extraPersonaMap.get(maskId).rebuildAll(m?.personaCount || 1)
+    } else {
+      primaryPersona.rebuildAll(config.personaCount || 1)
+      for (const [id, eng] of extraPersonaMap.entries()) {
+        const m = (config.extraMasks || []).find(x => x.id === id)
+        eng.rebuildAll(m?.personaCount || 1)
+      }
+    }
+    return cloneConfig()
+  }
+
   function applyPreset(presetId) {
     const found = DERIVA_PRESETS.find(p => p.id === presetId) || DERIVA_PRESETS[0]
     const nextCfg = applyConfig({
@@ -1932,7 +2406,10 @@ export function createDerivaRunner({
     }
 
     const originTex = resolveOriginTexture(timeSec, baseTex)
-    const gifMaskTex = resolveGifMaskTexture()
+    const primaryMaskTex = config.maskType === 15
+      ? resolvePersonaMaskTexture(dtMs, pVal("maskSize", 0.34))
+      : resolveGifMaskTexture()
+    const extraMaskState = resolveExtraMaskTexture(dtMs, timeSec)
 
     if (pendingClear) {
       pendingClear = false
@@ -2004,7 +2481,9 @@ export function createDerivaRunner({
       const effPtrMode = pointer.maskDrag ? 4 : config.mouseMode
       const u = stepMat.uniforms
       u.uOrigin.value = originTex
-      u.uMaskTex.value = gifMaskTex
+      u.uMaskTex.value = primaryMaskTex
+      u.uExtraMaskTex.value = extraMaskState.tex
+      u.uHasExtraMask.value = extraMaskState.active ? 1 : 0
       u.uGifMaskInvert.value = config.gifMaskInvert ? 1 : 0
       u.uGifMaskUseColor.value = config.gifMaskUseColor ? 1 : 0
       u.uRes.value.set(simW, simH)
@@ -2065,7 +2544,9 @@ export function createDerivaRunner({
 
     const du = displayMat.uniforms
     du.uState.value = stateA.texture
-    du.uMaskTex.value = gifMaskTex
+    du.uMaskTex.value = primaryMaskTex
+    du.uExtraMaskTex.value = extraMaskState.tex
+    du.uHasExtraMask.value = extraMaskState.active ? 1 : 0
     du.uGifMaskInvert.value = config.gifMaskInvert ? 1 : 0
     du.uRes.value.set(simW, simH)
     du.uTime.value = timeSec
@@ -2117,6 +2598,9 @@ export function createDerivaRunner({
       if (quadGeo) quadGeo.dispose()
       if (seedTex) seedTex.dispose()
       if (maskTex) maskTex.dispose()
+      if (personaTex) personaTex.dispose()
+      if (extraTex) extraTex.dispose()
+      extraPersonaMap.clear()
       dummyTex.dispose()
     } catch {}
     stateA = null
@@ -2137,6 +2621,12 @@ export function createDerivaRunner({
     addSlot,
     updateSlot,
     removeSlot,
+    addExtraMask,
+    updateExtraMask,
+    toggleExtraMask,
+    removeExtraMask,
+    rebuildPersona,
+    getPersonaSnapshot: () => primaryPersona.getSnapshot(),
     setPointer,
     clear: requestClear,
     stampFull: requestStampFull,
