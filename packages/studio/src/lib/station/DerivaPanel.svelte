@@ -475,34 +475,7 @@
       onToggleStatic={() => derivaCmd('setConfig', { maskStatic: !dCfg.maskStatic })}
     />
 
-    <!-- Formas da Máscara (16 formas · Persona Esqueleto + GIF Alpha + Geométricas) -->
-    <div class="dp-card">
-      <div class="mq-row" style="justify-content:space-between;">
-        <span class="dp-sec-lbl">MÁSCARA PRINCIPAL (16)</span>
-        <button
-          type="button"
-          class="mq-btn mini"
-          onclick={() => { setParam('maskX', 0); setParam('maskY', 0); setParam('maskRot', 0); }}
-        ><MqIcon name="mask" size={11} /> Centralizar</button>
-      </div>
-      <div class="dp-grid-2">
-        {#each DERIVA_MASK_BTNS as mk (mk.id)}
-          <button
-            type="button"
-            class="dp-key {Number(dCfg.maskType) === mk.id ? 'active' : ''} {mk.highlight ? 'is-hero' : ''}"
-            style={mk.full ? 'grid-column: span 2;' : ''}
-            onclick={() => derivaCmd('setConfig', { maskType: mk.id })}
-          >
-            <span class="mq-led {Number(dCfg.maskType) === mk.id ? 'on' : ''}"></span>
-            {#if mk.id === 14}<MqIcon name="gif" size={12} />{/if}
-            {#if mk.id === 15}<MqIcon name="ml" size={12} />{/if}
-            <span>{mk.label}</span>
-          </button>
-        {/each}
-      </div>
-    </div>
-
-    <!-- ═══ SEÇÃO DEDICADA: PERSONA · ESQUELETO HUMANO CAMINHANTE ══════════ -->
+    <!-- ═══ SEÇÃO DEDICADA: PERSONA · ESQUELETO HUMANO CAMINHANTE (TOPO!) ══ -->
     {#if Number(dCfg.maskType) === 15}
       <div class="dp-card dp-gif-card">
         <div class="mq-row" style="justify-content:space-between; gap:4px; flex-wrap:wrap;">
@@ -563,6 +536,33 @@
         </div>
       </div>
     {/if}
+
+    <!-- Formas da Máscara (16 formas · Persona Esqueleto + GIF Alpha + Geométricas) -->
+    <div class="dp-card">
+      <div class="mq-row" style="justify-content:space-between;">
+        <span class="dp-sec-lbl">MÁSCARA PRINCIPAL (16)</span>
+        <button
+          type="button"
+          class="mq-btn mini"
+          onclick={() => { setParam('maskX', 0); setParam('maskY', 0); setParam('maskRot', 0); }}
+        ><MqIcon name="mask" size={11} /> Centralizar</button>
+      </div>
+      <div class="dp-grid-2">
+        {#each DERIVA_MASK_BTNS as mk (mk.id)}
+          <button
+            type="button"
+            class="dp-key {Number(dCfg.maskType) === mk.id ? 'active' : ''} {mk.highlight ? 'is-hero' : ''}"
+            style={mk.full ? 'grid-column: span 2;' : ''}
+            onclick={() => derivaCmd('setConfig', { maskType: mk.id })}
+          >
+            <span class="mq-led {Number(dCfg.maskType) === mk.id ? 'on' : ''}"></span>
+            {#if mk.id === 14}<MqIcon name="gif" size={12} />{/if}
+            {#if mk.id === 15}<MqIcon name="ml" size={12} />{/if}
+            <span>{mk.label}</span>
+          </button>
+        {/each}
+      </div>
+    </div>
 
     <!-- ═══ SEÇÃO MULTI-MÁSCARA (COMBINAR FORMAS, GIFS & PERSONAS!) ════════ -->
     <div class="dp-card">

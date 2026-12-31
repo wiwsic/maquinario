@@ -761,13 +761,20 @@ vec2 evalPrimaryMask(vec2 uv) {
   if (uMaskType == 15) {
     // 15 · Persona · Esqueleto Humano Biomecânico (renderizado em tempo real em uMaskTex!)
     vec2 pUv = uv - uMaskPos;
-    if (uMaskStatic == 0 && uMaskPix > 0.01) {
-      float cells = mix(140.0, 22.0, uMaskPix);
-      pUv = floor(pUv * cells) / cells;
-    }
     float inB = step(0.0, pUv.x) * step(pUv.x, 1.0) * step(0.0, pUv.y) * step(pUv.y, 1.0);
     vec2 cUv = clamp(pUv, 0.0, 1.0);
     float aC = texture2D(uMaskTex, cUv).a * inB;
+    // Pixelation dilates across cell samples so thin skeleton bones NEVER vanish!
+    if (uMaskStatic == 0 && uMaskPix > 0.05) {
+      float cells = mix(160.0, 32.0, uMaskPix);
+      float stepC = 0.45 / cells;
+      vec2 qUv = (floor(pUv * cells) + 0.5) / cells;
+      float qA = max(
+        max(texture2D(uMaskTex, clamp(qUv, 0.0, 1.0)).a, texture2D(uMaskTex, clamp(qUv + vec2(stepC, 0.0), 0.0, 1.0)).a),
+        max(texture2D(uMaskTex, clamp(qUv - vec2(stepC, 0.0), 0.0, 1.0)).a, texture2D(uMaskTex, clamp(qUv + vec2(0.0, stepC), 0.0, 1.0)).a)
+      ) * inB;
+      aC = mix(aC, max(aC, qA), smoothstep(0.05, 0.25, uMaskPix));
+    }
     float m = aC;
     if (uBorderMode >= 1 && uBorderMode <= 4) {
       float bw = clamp(uBorderWidth * 0.65, 0.003, 0.045);
@@ -2199,10 +2206,23 @@ export function createDerivaRunner({
       next.seed = activeSlot.kind
     }
     const maskChangedToFull = next.maskType === 0 && config.maskType !== 0
+    const maskChangedToPersona = next.maskType === 15 && config.maskType !== 15
     const gifSrcChanged = next.gifMaskSrc !== config.gifMaskSrc
     Object.assign(config, next)
     lastStaticSeedKey = ""
     if (gifSrcChanged) maskLastFrameKey = ""
+    if (maskChangedToPersona) {
+      // Auto-tune for crisp, immediate visible Persona skeleton on canvas!
+      paramValues.maskPix = 0.0
+      if (pVal("maskSize", 0.22) < 0.34) paramValues.maskSize = 0.38
+      if (signalBus) {
+        signalBus.setSceneParamValue("maskPix", 0.0)
+        signalBus.setSceneParamValue("maskSize", paramValues.maskSize)
+      }
+      primaryPersona.rebuildAll(config.personaCount || 1)
+      pendingClear = true
+      pendingStampFull = false
+    }
     if (prevTintMode === 0 && next.tintMode !== 0 && pVal("tintAmt", 0) < 0.02) {
       paramValues.tintAmt = 0.85
       if (signalBus) signalBus.setSceneParamValue("tintAmt", 0.85)

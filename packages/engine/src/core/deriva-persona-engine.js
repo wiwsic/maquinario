@@ -93,8 +93,8 @@ function createPersonaAgent(slotIndex = 0, immediate = false, rng = Math.random)
     slotIndex,
     state: immediate ? "emerging" : (slotIndex === 0 ? "emerging" : "waiting"),
     waitTimer: immediate ? 0 : (slotIndex === 0 ? 0.15 : randRange(1.2, 4.2, rng)),
-    buildProgress: immediate ? 0.18 : 0, // 0..1 gradual bone-by-bone materialization
-    buildDuration: randRange(1.35, 2.25, rng),
+    buildProgress: immediate ? 0.42 : 0, // 0..1 gradual bone-by-bone materialization (starts visible immediately!)
+    buildDuration: randRange(1.1, 1.8, rng),
     dissolveDuration: randRange(1.4, 2.4, rng),
     x: startX,              // normalized horizontal position [0..1]
     groundY: clamp(0.84 - (1.0 - depthScale) * 0.22 + randRange(-0.04, 0.04, rng), 0.68, 0.90),

@@ -678,7 +678,7 @@ await test("DERIVA v2.0: Multi-Máscara (Somar/Recortar) & Persona Esqueleto Bio
   const eng = createDerivaPersonaEngine({ rng })
   const s0 = eng.getSnapshot()[0]
   assert.equal(s0.state, "emerging", "Persona primária inicia em materialização gradual (emerging)")
-  assert.ok(s0.buildProgress >= 0 && s0.buildProgress < 0.3, "Progresso inicial parcial de materialização")
+  assert.ok(s0.buildProgress >= 0.3 && s0.buildProgress <= 0.6, "Progresso inicial já visível no 1º frame")
 
   // Step 3 seconds -> finishes emerging and starts walking!
   for (let i = 0; i < 180; i++) eng.step(1 / 60, { count: 2, speed: 1.2, autoCycle: true })
