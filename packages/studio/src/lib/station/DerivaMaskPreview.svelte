@@ -28,8 +28,12 @@
     gifMaskInvert = false,
     gifMaskSpeed = 1.0,
     personaStyle = 'hybrid',
+    personaBody = 'auto',
+    personaMove = 'autonomous',
     personaCount = 1,
     personaSpeed = 1.0,
+    personaMutation = 0.2,
+    personaInteract = true,
     personaAutoCycle = true,
     extraMasks = [],
     onMoveMask,
@@ -56,8 +60,12 @@
     gifMaskInvert?: boolean;
     gifMaskSpeed?: number;
     personaStyle?: string;
+    personaBody?: string;
+    personaMove?: string;
     personaCount?: number;
     personaSpeed?: number;
+    personaMutation?: number;
+    personaInteract?: boolean;
     personaAutoCycle?: boolean;
     extraMasks?: any[];
     onMoveMask?: (mx: number, my: number) => void;
@@ -125,7 +133,7 @@
   const SHAPE_NAMES: Record<number, string> = {
     0: 'TELA CHEIA', 1: 'PORTAL', 2: '5 PORTAIS', 3: 'FENDA', 4: 'ILHAS', 5: 'SÓ PINCEL',
     6: 'ANEL', 7: 'CRUZ', 8: 'PERSIANA', 9: 'ESTRELA',
-    10: 'QUADRADO', 11: 'TRIÂNGULO', 12: 'REDONDO', 13: 'CUBO 3D', 14: 'GIF ALPHA', 15: 'PERSONA ML',
+    10: 'QUADRADO', 11: 'TRIÂNGULO', 12: 'REDONDO', 13: 'CUBO 3D', 14: 'GIF ALPHA', 15: 'PERSONA',
   };
   const BORDER_NAMES = ['CHEIO', 'CONTORNO', 'DUPLA', 'TRACEJADO', 'SERRILHADO', 'SUAVE'];
   const DRIFT_NAMES = ['UNIFORME', 'RADIAL', 'IMPLOSÃO', 'TANGENCIAL', 'CUBO 3-EIXOS', '4-BORDAS', 'BORDA ⊥'];
@@ -368,16 +376,21 @@
               }
             }
           } else if (maskType === 15) {
-            // Persona · Esqueleto Humano Biomecânico ao vivo no monitor!
+            // Persona · Corpos Biomecânicos ao vivo no monitor!
             previewPersona.step(dt, {
               count: personaCount,
+              bodyType: personaBody,
+              moveMode: personaMove,
               speed: personaSpeed,
+              mutation: personaMutation,
+              interact: personaInteract,
               autoCycle: personaAutoCycle,
               frozen: frozen || maskStatic,
             });
             previewPersona.drawToCanvas(ctx, W, H, {
               style: personaStyle || 'hybrid',
-              scale: Math.max(0.45, Math.min(1.6, (maskSize || 0.34) / 0.32)),
+              scale: Math.max(0.45, Math.min(1.6, (maskSize || 0.38) / 0.32)),
+              mutation: personaMutation,
               offsetX: maskX,
               offsetY: -maskY,
               fillColor: '#dfb06a',
@@ -582,13 +595,18 @@
             if (em.kind === 'persona') {
               previewPersona.step(dt * 0.6, {
                 count: em.personaCount || 1,
+                bodyType: em.personaBody || 'auto',
+                moveMode: em.personaMove || 'autonomous',
                 speed: em.personaSpeed || 1.0,
+                mutation: em.personaMutation ?? 0.2,
+                interact: true,
                 autoCycle: true,
                 frozen: frozen || maskStatic,
               });
               previewPersona.drawToCanvas(ctx, W, H, {
                 style: em.personaStyle || 'hybrid',
                 scale: Math.max(0.4, Math.min(1.5, (em.size || 0.55) / 0.52)),
+                mutation: em.personaMutation ?? 0.2,
                 offsetX: em.x || 0,
                 offsetY: -(em.y || 0),
                 fillColor: isSub ? '#d9624c' : '#ede7dc',

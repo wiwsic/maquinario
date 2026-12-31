@@ -18,9 +18,14 @@
 //     MIDI Learn (`+CC`), XY Morph Pad e Cues nativos.
 // ═══════════════════════════════════════════════════════════════════════════
 import * as THREE from "three"
-import { createDerivaPersonaEngine, PERSONA_STYLES } from "../core/deriva-persona-engine.js"
+import {
+  createDerivaPersonaEngine,
+  PERSONA_STYLES,
+  PERSONA_BODY_TYPES,
+  PERSONA_MOVE_MODES,
+} from "../core/deriva-persona-engine.js"
 
-export { PERSONA_STYLES }
+export { PERSONA_STYLES, PERSONA_BODY_TYPES, PERSONA_MOVE_MODES }
 
 const DERIVA_QUAD_VS = /* glsl */ `
 varying vec2 vUv;
@@ -40,7 +45,7 @@ export const DERIVA_MODES = [
 ]
 
 export const DERIVA_MASKS = [
-  { id: 15, key: "persona",   label: "Persona · Esqueleto", desc: "Esqueleto humano biomecânico que surge aos poucos e caminha pelo canvas." },
+  { id: 15, key: "persona",   label: "Persona · Corpos", desc: "Corpos e esqueletos biomecânicos com saltos, colisões, acoplamentos e mutações." },
   { id: 14, key: "gif-alpha", label: "GIF Alpha",           desc: "Máscara viva por transparência de GIF sem fundo (curadoria ou upload)." },
   { id: 10, key: "square",    label: "Quadrado",    desc: "Moldura/bloco quadrado com 4 bordas ortogonais precisas." },
   { id: 11, key: "triangle",  label: "Triângulo",   desc: "Triângulo equilátero com 3 arestas de corte nítidas." },
@@ -161,11 +166,12 @@ export const DERIVA_TINT_MODES = [
 export const DERIVA_PRESETS = [
   {
     id: "persona-walk",
-    label: "Persona · Esqueleto",
+    label: "Persona · Corpos",
     config: {
       seed: "chaos", maskType: 15, maskBorderMode: 0, edgeDrift: 1, maskPath: 1, mode: 0, wrapMode: 0,
       showMask: false, frozen: false, mouseMode: 0, tintMode: 0,
-      personaStyle: "hybrid", personaCount: 1, personaSpeed: 1.0, personaAutoCycle: true,
+      personaStyle: "hybrid", personaBody: "auto", personaMove: "autonomous",
+      personaCount: 2, personaSpeed: 1.0, personaMutation: 0.25, personaInteract: true, personaAutoCycle: true,
     },
     params: {
       speed: 1.05, maskSize: 0.34, borderWidth: 0.022, edgeForce: 0.72, maskSides: 32, maskPix: 0.0, maskMove: 0.0, maskX: 0, maskY: 0, maskRot: 0, inject: 0.96,
@@ -330,11 +336,13 @@ export const DERIVA_EXTRA_MASK_KINDS = [
   { id: "cross",    label: "Cruz" },
   { id: "star",     label: "Estrela" },
   { id: "gif",      label: "GIF Alpha" },
-  { id: "persona",  label: "Persona · Esqueleto" },
+  { id: "persona",  label: "Persona · Corpos" },
 ]
 
 const VALID_EXTRA_KINDS = new Set(DERIVA_EXTRA_MASK_KINDS.map(k => k.id))
 const VALID_PERSONA_STYLES = new Set(["hybrid", "skeleton", "silhouette"])
+const VALID_PERSONA_BODIES = new Set(["auto", "human", "longlimb", "quadruped", "multiarm", "colossus", "mutant"])
+const VALID_PERSONA_MOVES  = new Set(["autonomous", "walk", "run", "jump", "dance"])
 
 let _extraMaskSeq = 0
 export function makeExtraMaskId(kind = "rect") {
@@ -355,8 +363,11 @@ export function normalizeExtraMask(raw = {}, idx = 0) {
   const borderMode = Number.isFinite(Number(m.borderMode)) ? Math.max(0, Math.min(5, Math.round(Number(m.borderMode)))) : 0
   const gifSrc = typeof m.gifSrc === "string" && m.gifSrc.trim() ? m.gifSrc.trim() : "/masks/gifs/01-cubo-wireframe.gif"
   const personaStyle = VALID_PERSONA_STYLES.has(m.personaStyle) ? m.personaStyle : "hybrid"
+  const personaBody = VALID_PERSONA_BODIES.has(m.personaBody) ? m.personaBody : "auto"
+  const personaMove = VALID_PERSONA_MOVES.has(m.personaMove) ? m.personaMove : "autonomous"
   const personaCount = Number.isFinite(Number(m.personaCount)) ? Math.max(1, Math.min(4, Math.round(Number(m.personaCount)))) : 1
   const personaSpeed = Number.isFinite(Number(m.personaSpeed)) ? Math.max(0.2, Math.min(2.5, Number(m.personaSpeed))) : 1.0
+  const personaMutation = Number.isFinite(Number(m.personaMutation)) ? Math.max(0, Math.min(1, Number(m.personaMutation))) : 0.2
   const defaultName = kindInfo ? `${kindInfo.label} ${idx + 1}` : `Máscara ${idx + 1}`
   return {
     id: typeof m.id === "string" && m.id.trim() ? m.id.trim() : makeExtraMaskId(kind),
@@ -372,8 +383,11 @@ export function normalizeExtraMask(raw = {}, idx = 0) {
     borderMode,
     gifSrc,
     personaStyle,
+    personaBody,
+    personaMove,
     personaCount,
     personaSpeed,
+    personaMutation,
     animate: Boolean(m.animate),
   }
 }
@@ -400,8 +414,12 @@ export const DEFAULT_DERIVA_CONFIG = {
   gifMaskUseColor: false,
   gifMaskSpeed: 1.0,
   personaStyle: "hybrid",
+  personaBody: "auto",
+  personaMove: "autonomous",
   personaCount: 1,
   personaSpeed: 1.0,
+  personaMutation: 0.2,
+  personaInteract: true,
   personaAutoCycle: true,
   extraMasks: [],
   activeSlotId: "slot-chaos",
@@ -1285,7 +1303,10 @@ export function normalizeDerivaConfig(raw = {}) {
 
   const personaSpeedNum = Number(cfg.personaSpeed)
   const personaCountNum = Number(cfg.personaCount)
+  const personaMutNum = Number(cfg.personaMutation)
   const personaStyle = VALID_PERSONA_STYLES.has(cfg.personaStyle) ? cfg.personaStyle : DEFAULT_DERIVA_CONFIG.personaStyle
+  const personaBody = VALID_PERSONA_BODIES.has(cfg.personaBody) ? cfg.personaBody : DEFAULT_DERIVA_CONFIG.personaBody
+  const personaMove = VALID_PERSONA_MOVES.has(cfg.personaMove) ? cfg.personaMove : DEFAULT_DERIVA_CONFIG.personaMove
   const rawExtras = Array.isArray(cfg.extraMasks) ? cfg.extraMasks.slice(0, 8).map((m, i) => normalizeExtraMask(m, i)) : []
   const seenExtraIds = new Set()
   const extraMasks = rawExtras.map((m) => {
@@ -1316,8 +1337,12 @@ export function normalizeDerivaConfig(raw = {}) {
     gifMaskUseColor: Boolean(cfg.gifMaskUseColor),
     gifMaskSpeed: Number.isFinite(gifSpeedNum) ? Math.max(0.1, Math.min(4.0, gifSpeedNum)) : DEFAULT_DERIVA_CONFIG.gifMaskSpeed,
     personaStyle,
+    personaBody,
+    personaMove,
     personaCount: Number.isFinite(personaCountNum) ? Math.max(1, Math.min(4, Math.round(personaCountNum))) : DEFAULT_DERIVA_CONFIG.personaCount,
     personaSpeed: Number.isFinite(personaSpeedNum) ? Math.max(0.2, Math.min(2.5, personaSpeedNum)) : DEFAULT_DERIVA_CONFIG.personaSpeed,
+    personaMutation: Number.isFinite(personaMutNum) ? Math.max(0, Math.min(1, personaMutNum)) : DEFAULT_DERIVA_CONFIG.personaMutation,
+    personaInteract: cfg.personaInteract !== false,
     personaAutoCycle: cfg.personaAutoCycle !== false,
     extraMasks,
     activeSlotId,
@@ -1479,20 +1504,26 @@ export function createDerivaRunner({
     return true
   }
 
-  function resolvePersonaMaskTexture(dtMs, maskSize) {
+  function resolvePersonaMaskTexture(dtMs, maskSize, beat = 0) {
     if (config.maskType !== 15) return dummyTex
     const dtSec = Math.max(0.001, Math.min(0.08, (Number(dtMs) || 16.67) / 1000))
     primaryPersona.step(dtSec, {
       count: config.personaCount,
+      bodyType: config.personaBody,
+      moveMode: config.personaMove,
       speed: config.personaSpeed,
+      mutation: config.personaMutation,
+      interact: config.personaInteract,
       autoCycle: config.personaAutoCycle,
       frozen: config.frozen || config.maskStatic,
     })
     if (!ensurePersonaCanvas() || !personaCtx) return dummyTex
-    const scaleNorm = Math.max(0.45, Math.min(1.65, (Number(maskSize) || 0.34) / 0.32))
+    const scaleNorm = Math.max(0.45, Math.min(1.65, (Number(maskSize) || 0.38) / 0.32))
     primaryPersona.drawToCanvas(personaCtx, personaW, personaH, {
       style: config.personaStyle || "hybrid",
       scale: scaleNorm,
+      mutation: config.personaMutation,
+      beat,
       fillColor: "#ffffff",
       clear: true,
     })
@@ -1611,13 +1642,18 @@ export function createDerivaRunner({
         }
         eng.step(dtSec, {
           count: m.personaCount || 1,
+          bodyType: m.personaBody || "auto",
+          moveMode: m.personaMove || "autonomous",
           speed: m.personaSpeed || 1.0,
+          mutation: m.personaMutation ?? 0.2,
+          interact: true,
           autoCycle: true,
           frozen: config.frozen || config.maskStatic,
         })
         eng.drawToCanvas(ctx, extraW, extraH, {
           style: m.personaStyle || "hybrid",
           scale: Math.max(0.4, Math.min(1.6, (m.size || 0.55) / 0.52)),
+          mutation: m.personaMutation ?? 0.2,
           offsetX: m.x || 0,
           offsetY: -(m.y || 0),
           fillColor: chColor,
@@ -2219,7 +2255,7 @@ export function createDerivaRunner({
         signalBus.setSceneParamValue("maskPix", 0.0)
         signalBus.setSceneParamValue("maskSize", paramValues.maskSize)
       }
-      primaryPersona.rebuildAll(config.personaCount || 1)
+      primaryPersona.rebuildAll(config.personaCount || 1, config.personaBody || "auto")
       pendingClear = true
       pendingStampFull = false
     }
@@ -2349,13 +2385,44 @@ export function createDerivaRunner({
   function rebuildPersona(maskId = null) {
     if (maskId && extraPersonaMap.has(maskId)) {
       const m = (config.extraMasks || []).find(x => x.id === maskId)
-      extraPersonaMap.get(maskId).rebuildAll(m?.personaCount || 1)
+      extraPersonaMap.get(maskId).rebuildAll(m?.personaCount || 1, m?.personaBody || "auto")
     } else {
-      primaryPersona.rebuildAll(config.personaCount || 1)
+      primaryPersona.rebuildAll(config.personaCount || 1, config.personaBody || "auto")
       for (const [id, eng] of extraPersonaMap.entries()) {
         const m = (config.extraMasks || []).find(x => x.id === id)
-        eng.rebuildAll(m?.personaCount || 1)
+        eng.rebuildAll(m?.personaCount || 1, m?.personaBody || "auto")
       }
+    }
+    return cloneConfig()
+  }
+
+  function triggerPersonaJump(maskId = null) {
+    if (maskId && extraPersonaMap.has(maskId)) {
+      extraPersonaMap.get(maskId).triggerJumpAll()
+    } else {
+      primaryPersona.triggerJumpAll()
+      for (const eng of extraPersonaMap.values()) eng.triggerJumpAll()
+    }
+    return cloneConfig()
+  }
+
+  function triggerPersonaMutate(maskId = null) {
+    if (maskId && extraPersonaMap.has(maskId)) {
+      extraPersonaMap.get(maskId).triggerMutateAll()
+    } else {
+      primaryPersona.triggerMutateAll()
+      for (const eng of extraPersonaMap.values()) eng.triggerMutateAll()
+    }
+    return cloneConfig()
+  }
+
+  function triggerPersonaCouple(maskId = null) {
+    if (maskId && extraPersonaMap.has(maskId)) {
+      extraPersonaMap.get(maskId).triggerCouplePair()
+    } else {
+      if ((config.personaCount || 1) < 2) config.personaCount = 2
+      primaryPersona.ensureCount(config.personaCount)
+      primaryPersona.triggerCouplePair()
     }
     return cloneConfig()
   }
@@ -2425,9 +2492,15 @@ export function createDerivaRunner({
       resizeIfNeeded(targetW, targetH)
     }
 
+    let beat = 0
+    if (audioHub && audioHub.hydraAudio && Array.isArray(audioHub.hydraAudio.fft)) {
+      const f0 = Number(audioHub.hydraAudio.fft[0]) || 0
+      beat = Math.max(0, Math.min(1.2, f0 * 0.45))
+    }
+
     const originTex = resolveOriginTexture(timeSec, baseTex)
     const primaryMaskTex = config.maskType === 15
-      ? resolvePersonaMaskTexture(dtMs, pVal("maskSize", 0.34))
+      ? resolvePersonaMaskTexture(dtMs, pVal("maskSize", 0.38), beat)
       : resolveGifMaskTexture()
     const extraMaskState = resolveExtraMaskTexture(dtMs, timeSec)
 
@@ -2438,12 +2511,6 @@ export function createDerivaRunner({
     if (pendingStampFull) {
       pendingStampFull = false
       stampFullInternal(renderer, originTex)
-    }
-
-    let beat = 0
-    if (audioHub && audioHub.hydraAudio && Array.isArray(audioHub.hydraAudio.fft)) {
-      const f0 = Number(audioHub.hydraAudio.fft[0]) || 0
-      beat = Math.max(0, Math.min(1.2, f0 * 0.45))
     }
 
     const speed       = Math.max(0, pVal("speed", 1.0))
@@ -2646,6 +2713,9 @@ export function createDerivaRunner({
     toggleExtraMask,
     removeExtraMask,
     rebuildPersona,
+    triggerPersonaJump,
+    triggerPersonaMutate,
+    triggerPersonaCouple,
     getPersonaSnapshot: () => primaryPersona.getSnapshot(),
     setPointer,
     clear: requestClear,

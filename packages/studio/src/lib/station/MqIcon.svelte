@@ -137,6 +137,9 @@
     {:else if name === 'ml'}
       <path d="M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15" />
       <rect x="9.5" y="9.5" width="5" height="5" fill={dot} stroke="none" />
+    {:else if name === 'persona'}
+      <path d="M12 8V14M7 10H17M12 14L8 20M12 14L16 20" />
+      <rect x="10.2" y="3.5" width="3.6" height="3.6" fill={dot} stroke="none" />
     {:else if name === 'blocks'}
       <rect x="3" y="4" width="8" height="7" />
       <rect x="13" y="4" width="8" height="7" />

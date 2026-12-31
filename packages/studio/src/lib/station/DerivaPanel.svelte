@@ -99,7 +99,7 @@
   ];
 
   const DERIVA_PRESET_BTNS = [
-    { id: 'persona-walk',    label: 'Persona · Esqueleto' },
+    { id: 'persona-walk',    label: 'Persona · Corpos' },
     { id: 'gif-alpha-cube',  label: 'GIF Alpha · Cubo 3D' },
     { id: 'chaos-portal',    label: 'Portal · Sort' },
     { id: 'cube-3axis',      label: 'Cubo 3D · 3 Eixos' },
@@ -111,7 +111,7 @@
     { id: 'asendorf-full',   label: 'Asendorf Cheio' },
   ];
   const DERIVA_MASK_BTNS = [
-    { id: 15, label: 'Persona · Esqueleto', highlight: true, full: true },
+    { id: 15, label: 'Persona · Corpos', highlight: true, full: true },
     { id: 14, label: 'GIF Alpha (Sem Fundo)', highlight: true, full: true },
     { id: 10, label: 'Quadrado',   highlight: true },
     { id: 11, label: 'Triângulo',  highlight: true },
@@ -129,9 +129,25 @@
     { id: 5,  label: 'Só Pincel' },
   ];
   const PERSONA_STYLE_BTNS = [
-    { id: 'hybrid',     label: 'Híbrido (Corpo + ML)' },
-    { id: 'skeleton',   label: 'Esqueleto ML' },
+    { id: 'hybrid',     label: 'Híbrido' },
+    { id: 'skeleton',   label: 'Esqueleto' },
     { id: 'silhouette', label: 'Silhueta' },
+  ];
+  const PERSONA_BODY_BTNS = [
+    { id: 'auto',      label: 'Misto' },
+    { id: 'human',     label: 'Humano' },
+    { id: 'longlimb',  label: 'Alongado' },
+    { id: 'quadruped', label: 'Quadrúpede' },
+    { id: 'multiarm',  label: 'Multi-Braços' },
+    { id: 'colossus',  label: 'Colosso' },
+    { id: 'mutant',    label: 'Mutante' },
+  ];
+  const PERSONA_MOVE_BTNS = [
+    { id: 'autonomous', label: 'Autônomo' },
+    { id: 'walk',       label: 'Caminhar' },
+    { id: 'run',        label: 'Correr' },
+    { id: 'jump',       label: 'Saltos' },
+    { id: 'dance',      label: 'Gesto' },
   ];
   const EXTRA_MASK_QUICK_BTNS = [
     { kind: 'rect',     label: '+ Retângulo' },
@@ -466,8 +482,12 @@
       gifMaskInvert={Boolean(dCfg.gifMaskInvert)}
       gifMaskSpeed={Number(dCfg.gifMaskSpeed ?? 1.0)}
       personaStyle={dCfg.personaStyle || 'hybrid'}
+      personaBody={dCfg.personaBody || 'auto'}
+      personaMove={dCfg.personaMove || 'autonomous'}
       personaCount={Number(dCfg.personaCount ?? 1)}
       personaSpeed={Number(dCfg.personaSpeed ?? 1.0)}
+      personaMutation={Number(dCfg.personaMutation ?? 0.2)}
+      personaInteract={dCfg.personaInteract !== false}
       personaAutoCycle={dCfg.personaAutoCycle !== false}
       {extraMasks}
       onMoveMask={(mx, my) => { setParam('maskX', mx); setParam('maskY', my); }}
@@ -475,17 +495,44 @@
       onToggleStatic={() => derivaCmd('setConfig', { maskStatic: !dCfg.maskStatic })}
     />
 
-    <!-- ═══ SEÇÃO DEDICADA: PERSONA · ESQUELETO HUMANO CAMINHANTE (TOPO!) ══ -->
+    <!-- ═══ SEÇÃO DEDICADA: PERSONA · CORPOS, ESQUELETOS & MUTAÇÕES (TOPO!) ══ -->
     {#if Number(dCfg.maskType) === 15}
       <div class="dp-card dp-gif-card">
         <div class="mq-row" style="justify-content:space-between; gap:4px; flex-wrap:wrap;">
-          <span class="dp-sec-lbl" style="color:var(--gold);">PERSONA · ESQUELETO BIOMECÂNICO</span>
-          <button
-            type="button"
-            class="mq-btn mini gold-active"
-            onclick={() => derivaCmd('rebuildPersona')}
-            title="Reconstruir persona osso por osso em nova posição e direção aleatórias"
-          ><MqIcon name="reset" size={11} /> Nova Persona</button>
+          <span class="dp-sec-lbl" style="color:var(--gold);">PERSONA · CORPOS &amp; ESQUELETOS</span>
+          <div class="mq-row" style="gap:3px;">
+            <button type="button" class="mq-btn mini" onclick={() => derivaCmd('triggerPersonaJump')} title="Disparar salto em todos os corpos">Saltar</button>
+            <button type="button" class="mq-btn mini" onclick={() => derivaCmd('triggerPersonaCouple')} title="Aproximar e acoplar 2 corpos por simbiose">Acoplar</button>
+            <button type="button" class="mq-btn mini" onclick={() => derivaCmd('triggerPersonaMutate')} title="Disparar pulso de mutação anatômica">Mutar</button>
+            <button
+              type="button"
+              class="mq-btn mini gold-active"
+              onclick={() => derivaCmd('rebuildPersona')}
+              title="Reconstruir corpos em novas posições, arquétipos e direções"
+            ><MqIcon name="reset" size={11} /> Novos</button>
+          </div>
+        </div>
+
+        <span class="dp-sec-lbl" style="margin:0; color:var(--muted);">ANATOMIA / ESQUELETO (6 + MISTO)</span>
+        <div class="dp-grid-3">
+          {#each PERSONA_BODY_BTNS as pb (pb.id)}
+            <button
+              type="button"
+              class="dp-key {(dCfg.personaBody || 'auto') === pb.id ? 'active' : ''}"
+              onclick={() => derivaCmd('setConfig', { personaBody: pb.id })}
+            >{pb.label}</button>
+          {/each}
+        </div>
+
+        <span class="dp-sec-lbl" style="margin:0; color:var(--muted);">MOVIMENTO &amp; COMPORTAMENTO</span>
+        <div class="dp-grid-3">
+          {#each PERSONA_MOVE_BTNS as pm (pm.id)}
+            <button
+              type="button"
+              class="dp-key {(dCfg.personaMove || 'autonomous') === pm.id ? 'active' : ''}"
+              onclick={() => derivaCmd('setConfig', { personaMove: pm.id })}
+            >{pm.label}</button>
+          {/each}
         </div>
 
         <div class="dp-grid-3">
@@ -499,7 +546,7 @@
         </div>
 
         <div class="mq-row" style="justify-content:space-between; gap:6px;">
-          <span class="dp-sec-lbl" style="margin:0;">PERSONAS SIMULTÂNEAS</span>
+          <span class="dp-sec-lbl" style="margin:0;">CORPOS SIMULTÂNEOS</span>
           <div class="mq-row" style="gap:3px;">
             {#each [1, 2, 3, 4] as cnt (cnt)}
               <button
@@ -512,7 +559,7 @@
         </div>
 
         <div class="dp-slider-row">
-          <span class="dp-sec-lbl" style="margin:0;">VELOC. PASSO</span>
+          <span class="dp-sec-lbl" style="margin:0;">VELOCIDADE</span>
           <input
             type="range"
             class="st-range"
@@ -525,14 +572,33 @@
           <span class="st-mono dp-val">{Number(dCfg.personaSpeed ?? 1.0).toFixed(2)}×</span>
         </div>
 
-        <div class="mq-row" style="justify-content:space-between; gap:6px;">
+        <div class="dp-slider-row">
+          <span class="dp-sec-lbl" style="margin:0;">MUTAÇÃO</span>
+          <input
+            type="range"
+            class="st-range"
+            min="0"
+            max="1"
+            step="0.02"
+            value={Number(dCfg.personaMutation ?? 0.2)}
+            oninput={(e) => derivaCmd('setConfig', { personaMutation: Number((e.currentTarget as HTMLInputElement).value) })}
+          />
+          <span class="st-mono dp-val">{Math.round(Number(dCfg.personaMutation ?? 0.2) * 100)}%</span>
+        </div>
+
+        <div class="mq-row" style="justify-content:space-between; gap:6px; flex-wrap:wrap;">
+          <button
+            type="button"
+            class="mq-btn mini {dCfg.personaInteract !== false ? 'gold-active' : ''}"
+            onclick={() => derivaCmd('setConfig', { personaInteract: !(dCfg.personaInteract !== false) })}
+            title="Colisões, saltos por cima, acoplamentos por simbiose e contágio de mutação entre 2+ corpos"
+          >{dCfg.personaInteract !== false ? 'Colisão / Acoplar: ON' : 'Colisão: OFF'}</button>
           <button
             type="button"
             class="mq-btn mini {dCfg.personaAutoCycle !== false ? 'gold-active' : ''}"
             onclick={() => derivaCmd('setConfig', { personaAutoCycle: !(dCfg.personaAutoCycle !== false) })}
-            title="ON = surge osso por osso, caminha, dissolve e ressurge aleatoriamente · OFF = caminha continuamente"
-          >{dCfg.personaAutoCycle !== false ? 'Ciclo Aleatório: ON' : 'Caminhada Contínua'}</button>
-          <span class="st-mono" style="font-size:9.5px; color:var(--muted);">IK 2-Ossos · 17 articulações</span>
+            title="ON = nasce, atravessa, dissolve e renasce aleatoriamente · OFF = contínuo"
+          >{dCfg.personaAutoCycle !== false ? 'Ciclo Aleatório: ON' : 'Contínuo'}</button>
         </div>
       </div>
     {/if}
@@ -557,7 +623,7 @@
           >
             <span class="mq-led {Number(dCfg.maskType) === mk.id ? 'on' : ''}"></span>
             {#if mk.id === 14}<MqIcon name="gif" size={12} />{/if}
-            {#if mk.id === 15}<MqIcon name="ml" size={12} />{/if}
+            {#if mk.id === 15}<MqIcon name="persona" size={12} />{/if}
             <span>{mk.label}</span>
           </button>
         {/each}
@@ -689,6 +755,15 @@
               </select>
             {:else if em.kind === 'persona'}
               <div class="dp-grid-3">
+                {#each PERSONA_BODY_BTNS as pb (pb.id)}
+                  <button
+                    type="button"
+                    class="dp-key {(em.personaBody || 'auto') === pb.id ? 'active' : ''}"
+                    onclick={() => derivaCmd('updateExtraMask', { id: em.id, patch: { personaBody: pb.id } })}
+                  >{pb.label}</button>
+                {/each}
+              </div>
+              <div class="dp-grid-3">
                 {#each PERSONA_STYLE_BTNS as ps (ps.id)}
                   <button
                     type="button"
@@ -698,9 +773,14 @@
                 {/each}
               </div>
               <div class="dp-slider-row">
-                <span class="dp-sec-lbl" style="margin:0;">VELOC. PASSO</span>
+                <span class="dp-sec-lbl" style="margin:0;">VELOCIDADE</span>
                 <input type="range" class="st-range" min="0.2" max="2.5" step="0.05" value={em.personaSpeed ?? 1.0} oninput={(e) => derivaCmd('updateExtraMask', { id: em.id, patch: { personaSpeed: Number((e.currentTarget as HTMLInputElement).value) } })} />
                 <span class="st-mono dp-val">{Number(em.personaSpeed ?? 1.0).toFixed(2)}×</span>
+              </div>
+              <div class="dp-slider-row">
+                <span class="dp-sec-lbl" style="margin:0;">MUTAÇÃO</span>
+                <input type="range" class="st-range" min="0" max="1" step="0.02" value={em.personaMutation ?? 0.2} oninput={(e) => derivaCmd('updateExtraMask', { id: em.id, patch: { personaMutation: Number((e.currentTarget as HTMLInputElement).value) } })} />
+                <span class="st-mono dp-val">{Math.round((em.personaMutation ?? 0.2) * 100)}%</span>
               </div>
             {:else}
               <div class="mq-row" style="gap:3px;">

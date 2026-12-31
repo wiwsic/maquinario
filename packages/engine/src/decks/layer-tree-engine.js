@@ -979,6 +979,21 @@ export function createLayerTreeEngine({
       hit.node.source.derivaConfig = rt.deriva.rebuildPersona(maskId)
       return true
     }
+    if (action === "triggerPersonaJump") {
+      const maskId = payload && typeof payload === "object" ? (payload.maskId || null) : null
+      hit.node.source.derivaConfig = rt.deriva.triggerPersonaJump(maskId)
+      return true
+    }
+    if (action === "triggerPersonaMutate") {
+      const maskId = payload && typeof payload === "object" ? (payload.maskId || null) : null
+      hit.node.source.derivaConfig = rt.deriva.triggerPersonaMutate(maskId)
+      return true
+    }
+    if (action === "triggerPersonaCouple") {
+      const maskId = payload && typeof payload === "object" ? (payload.maskId || null) : null
+      hit.node.source.derivaConfig = rt.deriva.triggerPersonaCouple(maskId)
+      return true
+    }
     return false
   }
 
