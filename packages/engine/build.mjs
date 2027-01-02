@@ -12,6 +12,18 @@ mkdirSync(OUT_DIR, { recursive: true })
 const workerSrc = resolve(__dirname, "src/core/vision-ml-worker.js")
 const workerHash = createHash("sha256").update(readFileSync(workerSrc)).digest("hex").slice(0, 12)
 
+// Bundle off-thread GIF Encoder Web Worker (with gifenc + dithering + alpha)
+const gifWorkerOut = resolve(OUT_DIR, "gif-encoder-worker.js")
+await esbuild.build({
+  entryPoints: [resolve(__dirname, "src/core/gif-encoder-worker.js")],
+  bundle: true,
+  format: "esm",
+  target: ["es2022"],
+  outfile: gifWorkerOut,
+  logLevel: "info",
+})
+const gifWorkerHash = createHash("sha256").update(readFileSync(gifWorkerOut)).digest("hex").slice(0, 12)
+
 await esbuild.build({
   entryPoints: [resolve(__dirname, "src/stage-runtime.js")],
   bundle: true,
@@ -20,6 +32,7 @@ await esbuild.build({
   loader: { ".glsl": "text" },
   define: {
     __VISION_WORKER_HASH__: JSON.stringify(workerHash),
+    __GIF_WORKER_HASH__: JSON.stringify(gifWorkerHash),
   },
   outfile: resolve(OUT_DIR, "maquinario-engine.js"),
   sourcemap: true,

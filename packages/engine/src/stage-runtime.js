@@ -2227,8 +2227,14 @@ export async function mountMaquinarioStage({
     }
   }
 
+  let renderClockPaused = false
+
   function loop(now) {
     rafId = requestAnimationFrame(loop)
+    if (renderClockPaused) {
+      lastFrameTs = now
+      return
+    }
     const dt = Math.min(100, Math.max(1, now - lastFrameTs))
     lastFrameTs = now
     stage.step(dt)
@@ -2238,6 +2244,28 @@ export async function mountMaquinarioStage({
       if (pvwCanvas) blitDeckBToPreview()
     }
     emitState(false)
+  }
+
+  function setRenderClockPaused(paused) {
+    renderClockPaused = Boolean(paused)
+    if (!renderClockPaused) lastFrameTs = performance.now()
+  }
+
+  function stepDeterministicFrame(dtMs) {
+    const dt = Math.max(1, Math.min(100, Number(dtMs) || 16.6667))
+    stage.step(dt)
+  }
+
+  function getCaptureSourceCanvas(sourceId = "pgm") {
+    if (sourceId === "deckA" && deckACanvas) {
+      blitDeckAToPreview()
+      return deckACanvas
+    }
+    if (sourceId === "deckB" && pvwCanvas) {
+      blitDeckBToPreview()
+      return pvwCanvas
+    }
+    return pgmCanvas
   }
 
   await loadCuratedCatalogs()
@@ -2259,6 +2287,9 @@ export async function mountMaquinarioStage({
     loadTrackIntoDeck,
     loadSceneByIdIntoDeck,
     loadShow,
+    setRenderClockPaused,
+    stepDeterministicFrame,
+    getCaptureSourceCanvas,
     dispose() {
       cancelAnimationFrame(rafId)
       if (trailingStateTimer) clearTimeout(trailingStateTimer)
@@ -2329,3 +2360,15 @@ export {
   groupHasVisibleRenderableContent,
 } from "./core/layer-tree-schema.js"
 export { createScene } from "./core/scene-schema.js"
+export {
+  createRenderExporter,
+  detectWebRenderCapabilities,
+  computeBpmLoopDuration,
+  resolveRenderDimensions,
+  buildStoreZip,
+  RENDER_SOURCES,
+  RENDER_RESOLUTIONS,
+  RENDER_FORMATS,
+  RENDER_PRESETS,
+  DEFAULT_RENDER_CONFIG,
+} from "./core/render-exporter.js"

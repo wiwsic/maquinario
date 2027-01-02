@@ -73,3 +73,15 @@ export { createPhysarumAutoAgents, PHYSARUM_V2_PROFILES, PHYSARUM_V2_LIST } from
 export { createPerfMonitor } from "./core/perf-monitor.js"
 export { createVisionML, VISION_ML_EFFECTS, VISION_ML_MAP, ML_SIGNAL_MODEL_MAP, getModelsForMlSignals, normalizeVisionMlEffect } from "./core/vision-ml.js"
 export { CURATED_POSTFX_SPECS, CURATED_POSTFX_IDS, createCuratedPostFX } from "./shaders/curated-postfx.js"
+export {
+  createRenderExporter,
+  detectWebRenderCapabilities,
+  computeBpmLoopDuration,
+  resolveRenderDimensions,
+  buildStoreZip,
+  RENDER_SOURCES,
+  RENDER_RESOLUTIONS,
+  RENDER_FORMATS,
+  RENDER_PRESETS,
+  DEFAULT_RENDER_CONFIG,
+} from "./core/render-exporter.js"

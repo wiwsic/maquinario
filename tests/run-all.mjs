@@ -773,4 +773,106 @@ await test("Design Engineering v2.2: DESIGN.md, Texto Cinético (5 SplitText) & 
   lt.dispose()
 })
 
+await test("Estúdio de Renderização v2.3: Catálogo, BPM Loop, ZIP Lossless, GIF Worker & FFmpeg/Gifski Nativo", async () => {
+  const {
+    RENDER_SOURCES,
+    RENDER_RESOLUTIONS,
+    RENDER_FORMATS,
+    RENDER_PRESETS,
+    computeBpmLoopDuration,
+    resolveRenderDimensions,
+    buildStoreZip,
+  } = await import("../apps/web/public/stage/maquinario-engine.js")
+
+  assert.equal(RENDER_SOURCES.length, 4)
+  assert.ok(RENDER_RESOLUTIONS.length >= 6)
+  assert.ok(RENDER_FORMATS.filter(f => f.tier === "web").length >= 5)
+  assert.ok(RENDER_FORMATS.filter(f => f.tier === "desktop").length >= 7)
+  assert.ok(RENDER_PRESETS.length >= 8)
+  assert.equal(computeBpmLoopDuration(120, 4, 4), 8)
+  assert.equal(computeBpmLoopDuration(128, 2, 4), 3.75)
+
+  const dimHd = resolveRenderDimensions({ resolution: "hd720" }, 1280, 720)
+  assert.deepEqual(dimHd, { width: 1280, height: 720 })
+  const dimReels = resolveRenderDimensions({ resolution: "reels916" }, 1280, 720)
+  assert.deepEqual(dimReels, { width: 1080, height: 1920 })
+  const dimMask = resolveRenderDimensions({ resolution: "mask512" }, 1280, 720)
+  assert.deepEqual(dimMask, { width: 512, height: 512 })
+
+  // Zero-dep STORE ZIP integrity (PK\x03\x04 local header + PK\x05\x06 EOCD)
+  const zipBlob = buildStoreZip([
+    { name: "frame_00001.png", data: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) },
+    { name: "frame_00002.png", data: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) },
+  ])
+  const zipBytes = new Uint8Array(await zipBlob.arrayBuffer())
+  assert.equal(zipBytes[0], 0x50)
+  assert.equal(zipBytes[1], 0x4b)
+  assert.equal(zipBytes[2], 0x03)
+  assert.equal(zipBytes[3], 0x04)
+
+  // Off-thread GIF Web Worker bundle exists
+  assert.ok(existsSync(join(ROOT, "apps/web/public/stage/gif-encoder-worker.js")), "Bundle gif-encoder-worker.js ausente")
+
+  // Real Native Desktop Pipe test against embedded FFmpeg & Gifski!
+  const { createNativeRenderManager } = await import("../apps/desktop/native-render.mjs")
+  const tmpOut = mkdtempSync(join(tmpdir(), "maquinario-render-"))
+  const mgr = createNativeRenderManager({ defaultOutputDir: tmpOut })
+  try {
+    const caps = mgr.getCapabilities()
+    assert.equal(caps.available, true, "FFmpeg embarcado deve estar disponível para testes nativos")
+    assert.ok(caps.ffmpegBin && existsSync(caps.ffmpegBin), "Caminho do FFmpeg embarcado inválido")
+
+    const W = 160
+    const H = 90
+    const makeFrame = (idx) => {
+      const buf = Buffer.allocUnsafe(W * H * 4)
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const i = (y * W + x) * 4
+          buf[i] = (x * 2 + idx * 35) & 255
+          buf[i + 1] = (y * 3 + idx * 20) & 255
+          buf[i + 2] = 180
+          buf[i + 3] = (x + y) % 16 === 0 ? 0 : 255
+        }
+      }
+      return buf
+    }
+
+    const runPipe = async (formatId, extra = {}) => {
+      const s = await mgr.startSession({ format: formatId, width: W, height: H, fps: 12, outputDir: tmpOut, fileNameBase: `test-${formatId}`, ...extra })
+      assert.equal(s.ok, true, `startSession falhou para ${formatId}: ${s.error}`)
+      for (let f = 0; f < 6; f++) {
+        const w = await mgr.pushFrame(s.sessionId, makeFrame(f))
+        assert.equal(w.ok, true, `pushFrame falhou para ${formatId}: ${w.error}`)
+      }
+      const fin = await mgr.finishSession(s.sessionId)
+      assert.equal(fin.ok, true, `Falha no pipe ${formatId}: ${fin.error}`)
+      assert.ok(existsSync(fin.outputPath), `Arquivo de saída ausente para ${formatId}`)
+      assert.ok(fin.sizeBytes > 200, `Arquivo ${formatId} muito pequeno (${fin.sizeBytes} bytes)`)
+      return readFileSync(fin.outputPath)
+    }
+
+    // 1. MP4 H.264 (ftyp)
+    const mp4 = await runPipe("pro-h264", { bitrateMbps: 4 })
+    assert.ok(mp4.subarray(4, 8).toString("ascii") === "ftyp", "MP4 H.264 deve conter cabeçalho ftyp")
+
+    // 2. ProRes 4444 Alpha (.mov)
+    const mov = await runPipe("pro-prores-4444")
+    assert.ok(mov.length > 1000, "ProRes 4444 Alpha .mov deve ter tamanho válido")
+
+    // 3. FFmpeg 2-Pass GIF (GIF89a)
+    const gif2p = await runPipe("pro-gif-2pass", { maxColors: 64 })
+    assert.equal(gif2p.subarray(0, 6).toString("ascii"), "GIF89a", "FFmpeg 2-Pass GIF deve ser GIF89a")
+
+    // 4. Gifski Rust Cinema GIF (GIF89a) — when binary is present in apps/desktop/bin/
+    if (caps.hasGifski) {
+      const gifskiBuf = await runPipe("pro-gifski", { gifskiQuality: 85 })
+      assert.equal(gifskiBuf.subarray(0, 6).toString("ascii"), "GIF89a", "Gifski GIF deve ser GIF89a")
+    }
+  } finally {
+    mgr.disposeAll()
+    rmSync(tmpOut, { recursive: true, force: true })
+  }
+})
+
 console.log(`[maquinario/test] ${passed}/${passed} testes passaram!`)

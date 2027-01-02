@@ -32,6 +32,14 @@ contextBridge.exposeInMainWorld("maquinarioDesktop", {
   },
   nativeGetSpoutState: () => ipcRenderer.invoke("native:getSpoutState"),
 
+  // Native Pro Render Pipe (FFmpeg NVENC/ProRes/HAP/FFV1 + Gifski)
+  nativeGetRenderCapabilities: () => ipcRenderer.invoke("render:getCapabilities"),
+  nativeRenderStart: (opts) => ipcRenderer.invoke("render:start", opts),
+  nativeRenderFrame: (sessionId, rgbaBytes) => ipcRenderer.invoke("render:frame", { sessionId, rgbaBytes }),
+  nativeRenderFinish: (sessionId) => ipcRenderer.invoke("render:finish", sessionId),
+  nativeRenderAbort: (sessionId) => ipcRenderer.invoke("render:abort", sessionId),
+  openRendersDir: () => ipcRenderer.invoke("render:openDir"),
+
   onDisplaysChanged: (cb) => {
     const handler = (_ev, displays) => cb(displays)
     ipcRenderer.on("desktop:displaysChanged", handler)

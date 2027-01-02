@@ -123,6 +123,9 @@
       <rect x="3" y="6" width="8" height="12" />
       <path d="M11 12H20M17 9L20 12L17 15" />
       <rect x="5" y="10" width="4" height="4" fill={dot} stroke="none" />
+    {:else if name === 'rec'}
+      <rect x="4" y="4" width="16" height="16" />
+      <rect x="9" y="9" width="6" height="6" fill={dot} stroke="none" />
     {:else if name === 'focus'}
       <rect x="3" y="4" width="18" height="16" />
       <path d="M11 4V20" />

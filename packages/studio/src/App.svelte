@@ -43,6 +43,7 @@
   import SetlistExpandedModal from '$lib/station/SetlistExpandedModal.svelte';
   import StartHub from '$lib/station/StartHub.svelte';
   import MqIcon from '$lib/station/MqIcon.svelte';
+  import RenderExporterModal from '$lib/station/RenderExporterModal.svelte';
 
   let pgmCanvas: HTMLCanvasElement;
   let pgmStageHost: HTMLElement;
@@ -55,8 +56,11 @@
   let projectorFps = $state<number | null>(null);
   let projectorRes = $state('');
 
-  let runtime: any = null;
+  let runtime = $state.raw<any>(null);
+  let engineApi = $state.raw<any>(null);
   let bootError = $state('');
+  let renderModalOpen = $state(false);
+  let renderRecState = $state({ active: false, elapsedSec: 0, frame: 0, status: '' });
 
   // Main Sub-Tabs & Modals (Maquinário v1.8 · Hub Inicial + Criação Limpa + Palco A/B!)
   type MainTab = 'home' | 'create' | 'controls' | 'deckA' | 'deckB' | 'master' | 'audio';
@@ -815,6 +819,7 @@
       const engineVer = typeof __MAQUINARIO_ENGINE_HASH__ !== 'undefined' ? __MAQUINARIO_ENGINE_HASH__ : String(Date.now());
       const engineUrl = `/stage/maquinario-engine.js?v=${engineVer}`;
       const engineMod = await import(/* @vite-ignore */ engineUrl);
+      engineApi = engineMod;
       runtime = await engineMod.mountMaquinarioStage({
         pgmCanvas,
         deckACanvas,
@@ -928,6 +933,12 @@
           onclick={() => (spoutPopoverOpen = !spoutPopoverOpen)}
           title="Saída Spout2 Zero-Copy"
         ><MqIcon name="spout" size={12} /> Spout{spoutState?.enabled ? ' ON' : ''}</button>
+        <button
+          type="button"
+          class="mq-btn mini {renderRecState.active ? 'danger on' : ''}"
+          onclick={() => (renderModalOpen = true)}
+          title="Renderizar / Capturar Vídeo, Loop BPM ou GIF Alpha"
+        ><MqIcon name="rec" size={12} /> {renderRecState.active ? `REC ${renderRecState.elapsedSec.toFixed(0)}s` : 'Render'}</button>
       </div>
     </div>
 
@@ -1597,6 +1608,17 @@
         </div>
 
         <button
+          id="btn-render-rec"
+          type="button"
+          class="mq-out-btn rec {renderRecState.active ? 'on' : ''}"
+          onclick={() => (renderModalOpen = !renderModalOpen)}
+          title="Estúdio de Renderização & Captura (MP4 · WebM · GIF Alpha · ProRes · HAP · Gifski)"
+        >
+          <MqIcon name="rec" size={14} />
+          <span>{renderRecState.active ? `REC ${renderRecState.elapsedSec.toFixed(0)}s` : 'REC'}</span>
+        </button>
+
+        <button
           type="button"
           class="mq-out-btn blackout {st?.master?.blackout ? 'on' : ''}"
           onclick={() => send('setBlackout', !st?.master?.blackout)}
@@ -2127,6 +2149,14 @@
 {/if}
 
 <ThemePopover />
+
+<RenderExporterModal
+  open={renderModalOpen}
+  {runtime}
+  {engineApi}
+  onClose={() => (renderModalOpen = false)}
+  onRecordingState={(info) => (renderRecState = info)}
+/>
 
 {#if stageBridge.toastMsg}
   <div class="mq-toast {stageBridge.toastAccent}">{stageBridge.toastMsg}</div>

@@ -18,6 +18,9 @@ import { createRequire } from "node:module"
 import { existsSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
+import { createNativeRenderManager } from "./native-render.mjs"
+
+let renderManager = null
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const require = createRequire(import.meta.url)
@@ -467,6 +470,18 @@ function registerIpcHandlers() {
   })
 
   ipcMain.handle("native:getSpoutState", () => getSpoutSnapshot())
+
+  // Native Pro Render Pipe (FFmpeg + Gifski embarcados)
+  ipcMain.handle("render:getCapabilities", () => (renderManager ? renderManager.getCapabilities() : { available: false }))
+  ipcMain.handle("render:start", (_ev, opts) => (renderManager ? renderManager.startSession(opts) : { ok: false, error: "Render manager não inicializado" }))
+  ipcMain.handle("render:frame", (_ev, payload) => (renderManager ? renderManager.pushFrame(payload?.sessionId, payload?.rgbaBytes) : { ok: false }))
+  ipcMain.handle("render:finish", (_ev, sessionId) => (renderManager ? renderManager.finishSession(sessionId) : { ok: false }))
+  ipcMain.handle("render:abort", (_ev, sessionId) => (renderManager ? renderManager.abortSession(sessionId) : { ok: true }))
+  ipcMain.handle("render:openDir", async () => {
+    const dir = join(serverInfo?.userData?.root || app.getPath("documents"), "renders")
+    await shell.openPath(dir)
+    return { ok: true, dir }
+  })
 }
 
 app.whenReady().then(async () => {
@@ -484,6 +499,9 @@ app.whenReady().then(async () => {
       }
     : { port: 0, host: "127.0.0.1" }
   serverInfo = await startMaquinarioServer(serverOpts)
+  renderManager = createNativeRenderManager({
+    defaultOutputDir: join(serverInfo.userData.root, "renders"),
+  })
   console.log(`[maquinario/desktop] Servidor embarcado em ${serverInfo.url} (UserData: ${serverInfo.userData.root})`)
 
   registerIpcHandlers()
@@ -497,6 +515,7 @@ app.whenReady().then(async () => {
 app.on("window-all-closed", async () => {
   if (oscPollTimer) { clearInterval(oscPollTimer); oscPollTimer = null }
   stopSpoutOutput()
+  if (renderManager) { try { renderManager.disposeAll() } catch {} }
   if (nativeAddon && typeof nativeAddon.stopOscServer === "function") {
     try { nativeAddon.stopOscServer() } catch {}
   }

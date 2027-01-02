@@ -7,6 +7,7 @@ directories:
 asar: true
 files:
   - main.mjs
+  - native-render.mjs
   - preload.cjs
   - package.json
   - "server/**"
@@ -18,6 +19,8 @@ extraResources:
     to: presets
   - from: ../../packages/native/maquinario-native.node
     to: native/maquinario-native.node
+  - from: bin
+    to: bin
 win:
   icon: build/icon.ico
   target:
