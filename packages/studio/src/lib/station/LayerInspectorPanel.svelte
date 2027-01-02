@@ -394,22 +394,84 @@
     </div>
   </div>
 
-  <!-- Compact 1-Line Post-FX Selector Bar (saves ~320px vs 49-button wall!) -->
-  <div class="fx-bar">
-    <button
-      type="button"
-      class="fx-trigger {fxPickerOpen ? 'is-open' : ''} {fxState.layers.length > 0 ? 'has-fx' : ''}"
-      onclick={() => (fxPickerOpen = !fxPickerOpen)}
-      title="Abrir catálogo pesquisável de Post-FX"
-    >
-      <span class="mq-led {fxState.layers.length > 0 ? 'on' : ''}"></span>
-      <span class="fx-trigger-lbl">{activeFxLabel}</span>
-      <span class="fx-trigger-caret">{fxPickerOpen ? '▴' : '▾'}</span>
-    </button>
-    <button type="button" class="mq-btn mini fx-step" onclick={() => stepTargetFx(-1)} title="Shader anterior">‹</button>
-    <button type="button" class="mq-btn mini fx-step" onclick={() => stepTargetFx(1)} title="Próximo shader">›</button>
-    {#if fxState.layers.length > 0}
-      <button type="button" class="mq-btn mini danger" onclick={() => setTargetFx('none')} title="Desligar Post-FX">OFF</button>
+  <!-- Compact 1-Line Post-FX Selector Bar + Anchored Zero-CLS Popover -->
+  <div class="fx-anchor-wrap">
+    <div class="fx-bar">
+      <button
+        type="button"
+        class="fx-trigger {fxPickerOpen ? 'is-open' : ''} {fxState.layers.length > 0 ? 'has-fx' : ''}"
+        onclick={() => { fxPickerOpen = !fxPickerOpen; if (fxPickerOpen) palPickerOpen = false; }}
+        title="Abrir catálogo pesquisável de Post-FX (Zero Layout Shift)"
+      >
+        <span class="mq-led {fxState.layers.length > 0 ? 'on' : ''}"></span>
+        <span class="fx-trigger-lbl">{activeFxLabel}</span>
+        <span class="fx-trigger-caret">{fxPickerOpen ? '▴' : '▾'}</span>
+      </button>
+      <button type="button" class="mq-btn mini fx-step" onclick={() => stepTargetFx(-1)} title="Shader anterior">‹</button>
+      <button type="button" class="mq-btn mini fx-step" onclick={() => stepTargetFx(1)} title="Próximo shader">›</button>
+      {#if fxState.layers.length > 0}
+        <button type="button" class="mq-btn mini danger" onclick={() => setTargetFx('none')} title="Desligar Post-FX">OFF</button>
+      {/if}
+    </div>
+
+    <!-- Floating Zero-CLS Searchable Shader Catalog -->
+    {#if fxPickerOpen}
+      <div class="fx-drawer is-popover" role="dialog" aria-label="Catálogo Post-FX">
+        <div class="fx-search-row">
+          <input
+            type="text"
+            class="st-input fx-search-inp"
+            placeholder="Buscar shader (ex.: terraços, vidro, barcode, riso)…"
+            bind:value={fxQuery}
+            onkeydown={(e) => { if (e.key === 'Escape') fxPickerOpen = false; }}
+          />
+          {#if fxQuery}
+            <button type="button" class="mq-btn mini" onclick={() => (fxQuery = '')}>×</button>
+          {/if}
+          <button type="button" class="mq-btn mini" onclick={() => (fxPickerOpen = false)} title="Recolher catálogo">Fechar</button>
+        </div>
+
+        <div class="fx-cats-scroll">
+          {#each FX_CATEGORIES as cat (cat.id)}
+            <button
+              type="button"
+              class="fx-cat-pill {!fxQuery && fxCategory === cat.id ? 'active' : ''}"
+              onclick={() => { fxQuery = ''; fxCategory = cat.id; }}
+            >{cat.label}</button>
+          {/each}
+        </div>
+
+        <div class="fx-list-scroll">
+          {#if filteredFx.length === 0}
+            <div class="st-muted" style="padding:10px 6px; text-align:center;">
+              Nenhum shader encontrado{fxCategory === 'fav' && !fxQuery ? ' nos favoritos (clique em ★).' : '.'}
+            </div>
+          {:else}
+            {#each filteredFx as eff (eff.id)}
+              {@const isOn = fxState.layers.some((l: any) => l.effect === eff.id)}
+              {@const isFav = fxFavs.includes(eff.id)}
+              <div class="fx-item-row {isOn ? 'is-on' : ''}">
+                <button
+                  type="button"
+                  class="fx-item-main"
+                  onclick={() => setTargetFx(eff.id)}
+                  title="{eff.label} · {FX_CATEGORY_TAG[eff.category]}"
+                >
+                  <span class="mq-led {isOn ? 'on' : ''}"></span>
+                  <span class="fx-item-name">{eff.label}</span>
+                  <span class="fx-item-cat">{FX_CATEGORY_TAG[eff.category]}</span>
+                </button>
+                <button
+                  type="button"
+                  class="fx-fav-btn {isFav ? 'is-fav' : ''}"
+                  onclick={() => toggleFxFav(eff.id)}
+                  title={isFav ? 'Remover dos favoritos' : 'Favoritar shader'}
+                >{isFav ? '★' : '☆'}</button>
+              </div>
+            {/each}
+          {/if}
+        </div>
+      </div>
     {/if}
   </div>
 
@@ -425,65 +487,6 @@
           <button type="button" class="fx-sp-btn del" onclick={() => fxStackOp('remove', idx)} title="Remover">×</button>
         </div>
       {/each}
-    </div>
-  {/if}
-
-  <!-- Collapsible Compact Searchable Shader Catalog (max-height 204px) -->
-  {#if fxPickerOpen}
-    <div class="fx-drawer">
-      <div class="fx-search-row">
-        <input
-          type="text"
-          class="st-input fx-search-inp"
-          placeholder="Buscar shader (ex.: terraços, vidro, barcode, riso)…"
-          bind:value={fxQuery}
-        />
-        {#if fxQuery}
-          <button type="button" class="mq-btn mini" onclick={() => (fxQuery = '')}>×</button>
-        {/if}
-        <button type="button" class="mq-btn mini" onclick={() => (fxPickerOpen = false)} title="Recolher catálogo">Fechar</button>
-      </div>
-
-      <div class="fx-cats-scroll">
-        {#each FX_CATEGORIES as cat (cat.id)}
-          <button
-            type="button"
-            class="fx-cat-pill {!fxQuery && fxCategory === cat.id ? 'active' : ''}"
-            onclick={() => { fxQuery = ''; fxCategory = cat.id; }}
-          >{cat.label}</button>
-        {/each}
-      </div>
-
-      <div class="fx-list-scroll">
-        {#if filteredFx.length === 0}
-          <div class="st-muted" style="padding:10px 6px; text-align:center;">
-            Nenhum shader encontrado{fxCategory === 'fav' && !fxQuery ? ' nos favoritos (clique em ★).' : '.'}
-          </div>
-        {:else}
-          {#each filteredFx as eff (eff.id)}
-            {@const isOn = fxState.layers.some((l: any) => l.effect === eff.id)}
-            {@const isFav = fxFavs.includes(eff.id)}
-            <div class="fx-item-row {isOn ? 'is-on' : ''}">
-              <button
-                type="button"
-                class="fx-item-main"
-                onclick={() => setTargetFx(eff.id)}
-                title="{eff.label} · {FX_CATEGORY_TAG[eff.category]}"
-              >
-                <span class="mq-led {isOn ? 'on' : ''}"></span>
-                <span class="fx-item-name">{eff.label}</span>
-                <span class="fx-item-cat">{FX_CATEGORY_TAG[eff.category]}</span>
-              </button>
-              <button
-                type="button"
-                class="fx-fav-btn {isFav ? 'is-fav' : ''}"
-                onclick={() => toggleFxFav(eff.id)}
-                title={isFav ? 'Remover dos favoritos' : 'Favoritar shader'}
-              >{isFav ? '★' : '☆'}</button>
-            </div>
-          {/each}
-        {/if}
-      </div>
     </div>
   {/if}
 
@@ -518,8 +521,8 @@
         <button
           type="button"
           class="pal-trigger"
-          onclick={() => (palPickerOpen = !palPickerOpen)}
-          title="Abrir 40 paletas e seletor de cores do shader"
+          onclick={() => { palPickerOpen = !palPickerOpen; if (palPickerOpen) fxPickerOpen = false; }}
+          title="Abrir 40 paletas e seletor de cores do shader (Zero Layout Shift)"
         >
           <span class="mq-pal-dots">
             <i style="background:{fxState.colors.bg}"></i>
@@ -534,7 +537,11 @@
       </div>
 
       {#if palPickerOpen}
-        <div class="pal-drawer">
+        <div class="pal-drawer is-popover" role="dialog" aria-label="40 Paletas de Cor">
+          <div class="mq-row" style="justify-content:space-between; margin-bottom:2px;">
+            <span class="st-mono" style="font-size:9.5px; color:var(--gold); font-weight:700;">40 PALETAS</span>
+            <button type="button" class="mq-btn mini" onclick={() => (palPickerOpen = false)}>Fechar</button>
+          </div>
           <div class="mq-pal-pickers">
             <label class="mq-color-chip">
               <input type="color" value={fxState.colors.bg} oninput={(e) => setTargetFxColor('bg', (e.currentTarget as HTMLInputElement).value)} />
@@ -1433,6 +1440,9 @@
     cursor: pointer;
   }
 
+  .fx-anchor-wrap {
+    position: relative;
+  }
   .fx-drawer {
     display: flex;
     flex-direction: column;
@@ -1440,8 +1450,18 @@
     padding: 7px;
     flex-shrink: 0;
     background: var(--void);
-    border: 1px solid var(--line-strong);
+    border: 1px solid var(--gold);
     border-radius: var(--mq-radius-sm, 2px);
+  }
+  .fx-drawer.is-popover {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    z-index: 60;
+    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.65);
+    transform-origin: top right;
+    animation: mqPopIn 140ms var(--ease-hw, cubic-bezier(0.2, 0.8, 0.2, 1));
   }
   .fx-search-row {
     display: flex;
@@ -1628,8 +1648,9 @@
     text-align: right;
   }
 
-  /* Collapsible 1-Line Shader Palettes Bar */
+  /* Collapsible 1-Line Shader Palettes Bar (Zero-CLS Popover) */
   .pal-compact-wrap {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -1676,5 +1697,19 @@
     gap: 6px;
     padding-top: 4px;
     border-top: 1px solid var(--line);
+  }
+  .pal-drawer.is-popover {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    z-index: 60;
+    padding: 8px;
+    background: var(--void);
+    border: 1px solid var(--gold);
+    border-radius: var(--mq-radius-sm, 2px);
+    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.65);
+    transform-origin: top right;
+    animation: mqPopIn 140ms var(--ease-hw, cubic-bezier(0.2, 0.8, 0.2, 1));
   }
 </style>

@@ -11,6 +11,8 @@
   //     Drag-and-Drop (reordenar e soltar dentro/fora de Grupos), + Grupo, Ungroup
   //     e Picker unificado (+ Motores, + Catálogo de Scripts, + Acervo Visual).
   // ═══════════════════════════════════════════════════════════════════════════
+  import { flip } from 'svelte/animate';
+  import { cubicOut } from 'svelte/easing';
   import { stageBridge } from '$lib/apofenia/bridge.svelte';
   import MqIcon from './MqIcon.svelte';
 
@@ -534,6 +536,7 @@
         {@const isDropHere = dropTargetId === n.id}
         <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
         <div
+          animate:flip={{ duration: 220, easing: cubicOut }}
           class="lt-node {n.kind === 'group' ? 'is-group' : ''} {isSel ? 'is-selected' : ''} {n.visible === false || n.opacity <= 0.001 ? 'is-muted' : ''} {isDropHere ? `drop-${dropMode}` : ''}"
           style="margin-left:{row.depth * 14}px;"
           draggable="true"

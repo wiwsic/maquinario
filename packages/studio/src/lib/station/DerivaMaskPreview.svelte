@@ -133,7 +133,7 @@
   const SHAPE_NAMES: Record<number, string> = {
     0: 'TELA CHEIA', 1: 'PORTAL', 2: '5 PORTAIS', 3: 'FENDA', 4: 'ILHAS', 5: 'SÓ PINCEL',
     6: 'ANEL', 7: 'CRUZ', 8: 'PERSIANA', 9: 'ESTRELA',
-    10: 'QUADRADO', 11: 'TRIÂNGULO', 12: 'REDONDO', 13: 'CUBO 3D', 14: 'GIF ALPHA', 15: 'PERSONA',
+    10: 'QUADRADO', 11: 'TRIÂNGULO', 12: 'REDONDO', 13: 'CUBO 3D', 14: 'GIF ALPHA', 15: 'PERSONA', 16: 'MORPHSVG',
   };
   const BORDER_NAMES = ['CHEIO', 'CONTORNO', 'DUPLA', 'TRACEJADO', 'SERRILHADO', 'SUAVE'];
   const DRIFT_NAMES = ['UNIFORME', 'RADIAL', 'IMPLOSÃO', 'TANGENCIAL', 'CUBO 3-EIXOS', '4-BORDAS', 'BORDA ⊥'];
@@ -375,6 +375,29 @@
                 }
               }
             }
+          } else if (maskType === 16) {
+            // MorphSVG live preview inside blueprint monitor
+            const rad = Math.max(18, Math.min(H * 0.44, maskSize * H * 1.15 * pulse));
+            const phase = maskStatic ? 0 : t * 0.45;
+            const nSides = 3 + Math.round((Math.sin(phase) * 0.5 + 0.5) * 5);
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(rotRad + (maskStatic ? 0 : t * 0.25));
+            ctx.beginPath();
+            for (let i = 0; i < 48; i++) {
+              const a = (i / 48) * Math.PI * 2;
+              const morph = 0.72 + 0.28 * Math.cos(a * nSides + phase);
+              const px = Math.cos(a) * rad * morph;
+              const py = Math.sin(a) * rad * morph;
+              if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(223, 176, 106, 0.22)';
+            ctx.fill();
+            ctx.strokeStyle = '#dfb06a';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.restore();
           } else if (maskType === 15) {
             // Persona · Corpos Biomecânicos ao vivo no monitor!
             previewPersona.step(dt, {

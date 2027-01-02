@@ -38,6 +38,8 @@
   let padX = $state(0.5);
   let padY = $state(0.5);
   let dragging = $state(false);
+  let fineActive = $state(false);
+  let dragAnchor = { cx: 0, cy: 0, x: 0.5, y: 0.5 };
   let xTargetKey = $state('');
   let yTargetKey = $state('');
   let corners = $state<Record<'A' | 'B' | 'C' | 'D', Record<string, number>>>({
@@ -179,11 +181,36 @@
     applyPadPosition(tx, ty);
   }
 
-  function pointerToPad(e: PointerEvent) {
+  let gesturePolyline = $derived.by(() => {
+    if (gesturePoints.length < 2) return '';
+    return gesturePoints.map((p) => `${(p.x * 100).toFixed(2)},${(p.y * 100).toFixed(2)}`).join(' ');
+  });
+
+  function pointerToPad(e: PointerEvent, isDown = false) {
     if (!padEl) return;
     const rect = padEl.getBoundingClientRect();
-    const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
-    const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
+    const w = Math.max(1, rect.width);
+    const h = Math.max(1, rect.height);
+    fineActive = e.shiftKey;
+    let nx: number;
+    let ny: number;
+    if (isDown) {
+      if (e.shiftKey) {
+        nx = padX;
+        ny = padY;
+      } else {
+        nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / w));
+        ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / h));
+      }
+      dragAnchor = { cx: e.clientX, cy: e.clientY, x: nx, y: ny };
+    } else if (e.shiftKey) {
+      nx = Math.max(0, Math.min(1, dragAnchor.x + ((e.clientX - dragAnchor.cx) / w) * 0.12));
+      ny = Math.max(0, Math.min(1, dragAnchor.y + ((e.clientY - dragAnchor.cy) / h) * 0.12));
+    } else {
+      nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / w));
+      ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / h));
+      dragAnchor = { cx: e.clientX, cy: e.clientY, x: nx, y: ny };
+    }
     applyPadPosition(nx, ny);
     if (recording) gesturePoints = [...gesturePoints.slice(-240), { x: nx, y: ny }];
   }
@@ -193,17 +220,19 @@
     loopPlaying = false;
     (e.currentTarget as HTMLElement)?.setPointerCapture?.(e.pointerId);
     if (recording) gesturePoints = [];
-    pointerToPad(e);
+    pointerToPad(e, true);
   }
-  function onPadMove(e: PointerEvent) { if (dragging) pointerToPad(e); }
+  function onPadMove(e: PointerEvent) { if (dragging) pointerToPad(e, false); }
   function onPadUp() {
     if (!dragging) return;
     dragging = false;
+    fineActive = false;
     if (recording && gesturePoints.length > 4) {
       recording = false;
       loopPlaying = true;
       gesturePlayIdx = 0;
       startAnimLoop();
+      stageBridge.notify(`LOOP XY GRAVADO (${gesturePoints.length} pontos)`, 'purple');
     }
   }
 
@@ -284,9 +313,15 @@
         <button type="button" class="mq-btn mini {padMode === 'xy' ? 'gold-active' : ''}" onclick={() => (padMode = 'xy')}>X / Y Direto</button>
       </div>
       <div class="mq-row" style="gap:4px;">
+        {#if fineActive}
+          <span class="st-mono" style="font-size:8.5px; color:var(--gold); border:1px solid var(--gold); padding:1px 4px;">0.1×</span>
+        {/if}
         <button type="button" class="mq-btn mini {recording ? 'danger' : loopPlaying ? 'gold-active' : ''}" onclick={toggleRecord}>
           {recording ? '● Gravando…' : loopPlaying ? '■ Loop ON' : '● Loop'}
         </button>
+        {#if gesturePoints.length > 1}
+          <button type="button" class="mq-btn mini" onclick={() => { gesturePoints = []; loopPlaying = false; recording = false; }} title="Limpar trilha gravada">×</button>
+        {/if}
         <button type="button" class="mq-btn mini {lfoOn ? 'pvw-active' : ''}" onclick={toggleLfo}>~ LFO</button>
       </div>
     </div>
@@ -316,12 +351,26 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       bind:this={padEl}
-      class="xym-pad"
+      class="xym-pad {fineActive ? 'is-fine' : ''}"
       onpointerdown={onPadDown}
       onpointermove={onPadMove}
       onpointerup={onPadUp}
       onpointercancel={onPadUp}
+      ondblclick={() => applyPadPosition(0.5, 0.5)}
+      title="Arraste para morfar · Shift + arraste = ajuste fino 0.1× · Duplo clique = centro"
     >
+      {#if gesturePolyline}
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:1;">
+          <polyline
+            points={gesturePolyline}
+            fill="none"
+            stroke="var(--gold)"
+            stroke-width="1.4"
+            stroke-opacity={loopPlaying ? '0.85' : '0.45'}
+            vector-effect="non-scaling-stroke"
+          />
+        </svg>
+      {/if}
       {#if padMode === 'abcd'}
         <span class="xym-corner tl {Object.keys(corners.A).length ? 'saved' : ''}">A {weights.A}%</span>
         <span class="xym-corner tr {Object.keys(corners.B).length ? 'saved' : ''}">B {weights.B}%</span>

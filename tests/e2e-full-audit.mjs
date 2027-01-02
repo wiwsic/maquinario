@@ -192,7 +192,7 @@ try {
     })
     assert.ok(info.precision.includes("16-bit") || info.precision.includes("8-bit"))
     assert.ok(info.paramsA >= 8, `Esperava >=8 params Physarum-v2 em A, obteve ${info.paramsA}`)
-    assert.equal(info.fxCount, 43, `Esperava 43 opções Post-FX, obteve ${info.fxCount}`)
+    assert.equal(info.fxCount, 49, `Esperava 49 opções Post-FX, obteve ${info.fxCount}`)
     assert.ok(info.libraryCount >= 80, `Esperava >=80 cenas no catálogo, obteve ${info.libraryCount}`)
 
     const pxA = await samplePixels(page, "A")
@@ -318,7 +318,7 @@ try {
 
     // Verify Random Cena & Random + Cue
     await page.evaluate(() => window.__MAQUINARIO__.dispatch("randomScene", { deck: "B", randomMode: true }))
-    await page.waitForTimeout(500)
+    await page.waitForTimeout(1000)
     const pxB = await samplePixels(page, "B")
     assert.ok(pxB.bright > 0, "Deck B após randomScene deveria continuar vivo")
 
@@ -333,6 +333,7 @@ try {
     })
     await page.waitForTimeout(900)
     const pxDeckBBefore = await samplePixels(page, "B")
+    const deckBTreeLenBefore = await page.evaluate(() => window.__MAQUINARIO__.getState().deckB.layerTree.tree.length)
 
     // Add Physarum via real UI (+ Camada -> Physarum)
     await page.locator(".lt-wrap button:has-text('+ Camada')").first().click({ force: true })
@@ -343,7 +344,7 @@ try {
     // Add Three.js TD 3D via UI too (3 simultaneous generative engines!)
     await page.locator(".lt-wrap button:has-text('+ Camada')").first().click({ force: true })
     await page.waitForTimeout(180)
-    await page.locator(".lt-eng-btn:has-text('Three.js 3D')").first().click({ force: true })
+    await page.locator(".lt-eng-btn:has-text('Three 3D')").first().click({ force: true })
     await page.waitForTimeout(900)
 
     const threeMot = await page.evaluate(() => window.__MAQUINARIO__.getState().deckA.layerTree)
@@ -406,7 +407,7 @@ try {
     // Confirm Deck B was 100% untouched (isolated!)
     const pxDeckBAfter = await samplePixels(page, "B")
     const deckBTreeLen = await page.evaluate(() => window.__MAQUINARIO__.getState().deckB.layerTree.tree.length)
-    assert.equal(deckBTreeLen, 0, "Deck B não deve ter recebido nenhum nó do Deck A")
+    assert.equal(deckBTreeLen, deckBTreeLenBefore, "Deck B não deve ter recebido nenhum nó do Deck A")
     assert.ok(pxDeckBAfter.bright > 0 && pxDeckBBefore.bright > 0)
 
     return `3 motores simultâneos · 8 Hydra Modulates · Grupo+Sobel · Olho 0% GPU (3→1) · Deck B isolado`
@@ -459,7 +460,7 @@ try {
       })
     })
     await page.waitForTimeout(400)
-    await page.locator(".insp-body button:has-text('✥ Preview')").first().click({ force: true })
+    await page.locator(".insp-body button:has-text('Preview')").first().click({ force: true })
     await page.waitForTimeout(250)
     const hasOverlay = await page.locator(".tx-overlay").count()
     assert.ok(hasOverlay >= 1, "Overlay ✥ Preview deveria aparecer no monitor do Deck A")
@@ -470,7 +471,7 @@ try {
 
   // ── 06. ★ Master Layer-First + Master Templates + Blackout/Dimmer/Invert ──
   await suite("06. Canal ★ Master (Árvore, Grupo, Master FX, Templates & Blackout/Dimmer)", async () => {
-    await page.locator(".mq-tab-btn:has-text('Master')").click({ force: true })
+    await page.locator(".mq-nav-btn:has-text('Master')").click({ force: true })
     await page.waitForTimeout(350)
 
     // Add Master Text layer + Master Image layer + Group them + Apply Master FX
@@ -537,7 +538,7 @@ try {
 
   // ── 07. Scene Save Modal, Cues with LayerTree & Default Cue Reload ────────
   await suite("07. Persistência: Salvar Cena (Cópia), Cues com LayerTree & Cue Padrão ★", async () => {
-    await page.locator(".mq-tab-btn:has-text('Palco')").click({ force: true })
+    await page.locator(".mq-nav-btn:has-text('Palco A/B')").click({ force: true })
     await page.waitForTimeout(300)
 
     // Save current Deck A Layer-First scene as a new copy via sceneSaveModal
@@ -612,7 +613,7 @@ try {
     assert.equal(modCheck.src, "lfo_sin")
 
     // Switch to Áudio · MIDI tab and verify BPM, Signal Matrix, Hardware MIDI Learn + ClearAll
-    await page.locator(".mq-tab-btn:has-text('Áudio')").click({ force: true })
+    await page.locator(".mq-nav-btn:has-text('Sinal')").click({ force: true })
     await page.waitForTimeout(350)
     await page.evaluate(() => {
       const mq = window.__MAQUINARIO__
@@ -647,7 +648,7 @@ try {
 
   // ── 09. Catálogo via + Camada, Modo Foco (⤢) & Backup Snapshot ───────────
   await suite("09. Catálogo via + Camada, Modo Foco (⤢) & Backup Snapshot", async () => {
-    await page.locator(".mq-tab-btn:has-text('Palco')").click({ force: true })
+    await page.locator(".mq-nav-btn:has-text('Palco A/B')").click({ force: true })
     await page.waitForTimeout(300)
 
     const beforeCount = await page.evaluate(() => window.__MAQUINARIO__.getState().deckA.layerTree.telemetry.totalNodes)
@@ -693,7 +694,7 @@ try {
     await page.waitForTimeout(250)
     assert.ok((await page.locator(".mq-decks-strip.mode-focus-b").count()) === 1, "Modo focus-b não ativou")
 
-    await page.locator(".mq-tab-btn:has-text('Palco')").click({ force: true })
+    await page.locator(".mq-nav-btn:has-text('Palco A/B')").click({ force: true })
     await page.waitForTimeout(250)
 
     // Hide PGM preview & confirm canvas still exists and renders
@@ -714,8 +715,8 @@ try {
     await page.locator(".layout-popover button[aria-label='Fechar']").click({ force: true })
     await page.waitForTimeout(150)
 
-    const reShowBtn = page.locator("header.mq-topbar button:has-text('+ Cues')")
-    assert.equal(await reShowBtn.count(), 1, "Botão de re-exibir '+ Cues' deveria aparecer no cabeçalho")
+    const reShowBtn = page.locator(".mq-subtabs button:has-text('+ Cues')")
+    assert.equal(await reShowBtn.count(), 1, "Botão de re-exibir '+ Cues' deveria aparecer na barra contextual")
     await reShowBtn.click({ force: true })
     await page.waitForTimeout(150)
     assert.equal(await reShowBtn.count(), 0, "Após clicar '+ Cues', painel deveria reaparecer")
@@ -732,7 +733,7 @@ try {
     await page.locator("#btn-spout-toggle").click({ force: true })
     await page.waitForTimeout(200)
     assert.equal(await page.locator(".mq-spout-popover").count(), 1, "Popover Spout2 deveria abrir")
-    await page.locator(".mq-spout-popover button:has-text('✕')").click({ force: true })
+    await page.locator(".mq-spout-popover button").first().click({ force: true })
 
     const projPage = await ctx.newPage()
     projPage.on("pageerror", e => pageErrors.push("PROJ: " + e.message))

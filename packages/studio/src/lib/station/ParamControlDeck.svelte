@@ -71,6 +71,7 @@
   let viewMode = $state<ViewMode>(loadViewMode());
   let collapsed = $state<Record<string, boolean>>({});
   let draggingKey = $state<string | null>(null);
+  let fineActive = $state(false);
 
   function setView(m: ViewMode) {
     viewMode = m;
@@ -134,7 +135,8 @@
 
   function onBarPointerMove(e: PointerEvent, item: ParamItem) {
     if (draggingKey !== item.key) return;
-    const fine = e.shiftKey ? 0.2 : 1.0;
+    fineActive = e.shiftKey;
+    const fine = e.shiftKey ? 0.1 : 1.0;
     const dx = (e.clientX - dragStart.x) * fine;
     const deltaNorm = dx / dragStart.width;
     const next = clampStep(item, dragStart.startVal + deltaNorm * (item.max - item.min));
@@ -142,7 +144,10 @@
   }
 
   function onBarPointerUp(item: ParamItem) {
-    if (draggingKey === item.key) draggingKey = null;
+    if (draggingKey === item.key) {
+      draggingKey = null;
+      fineActive = false;
+    }
   }
 
   function onBarWheel(e: WheelEvent, item: ParamItem) {
@@ -161,7 +166,12 @@
 
 <div class="pcd-wrap">
   <div class="pcd-head">
-    <span class="pcd-title">{title} ({items.length})</span>
+    <span class="pcd-title">
+      {title} ({items.length})
+      {#if fineActive}
+        <span style="margin-left:5px; padding:1px 4px; border:1px solid var(--gold); color:var(--gold); font-size:8.5px;">0.1× FINO</span>
+      {/if}
+    </span>
     <div class="pcd-modes" role="group" aria-label="Formato dos controles">
       <button type="button" class="pcd-mode-btn {viewMode === 'blocks' ? 'active' : ''}" onclick={() => setView('blocks')} title="Blocos em 2 colunas"><MqIcon name="blocks" size={11} /> Blocos</button>
       <button type="button" class="pcd-mode-btn {viewMode === 'knobs' ? 'active' : ''}" onclick={() => setView('knobs')} title="Knobs rotativos"><MqIcon name="knobs" size={11} /> Knobs</button>

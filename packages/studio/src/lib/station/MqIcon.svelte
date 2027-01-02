@@ -15,21 +15,40 @@
 </script>
 
 {#if name === 'mark-m'}
-  <!-- M-01 · WiW Invertido Puro (458×350) -->
-  <svg
-    width={Math.round(size * 1.308)}
-    height={size}
-    viewBox="0 0 458 350"
-    fill="currentColor"
-    class="mq-ico {className}"
-    aria-hidden="true"
-  >
-    <rect x="0" y="0" width="458" height="54" />
-    <rect x="0" y="0" width="54" height="350" />
-    <rect x="404" y="0" width="54" height="350" />
-    <rect x="202" y="0" width="54" height="162" />
-    <rect x="202" y="229" width="54" height="54" fill={dot} />
-  </svg>
+  {#if size <= 24}
+    <!-- M-01 Óptico (24×18 crispEdges para Topbar & Favicon ≤ 24px: zero blur subpixel) -->
+    <svg
+      width={Math.round(size * 1.333)}
+      height={size}
+      viewBox="0 0 24 18"
+      fill="currentColor"
+      shape-rendering="crispEdges"
+      class="mq-ico {className}"
+      aria-hidden="true"
+    >
+      <rect x="0" y="0" width="24" height="3" />
+      <rect x="0" y="0" width="3" height="18" />
+      <rect x="21" y="0" width="3" height="18" />
+      <rect x="10.5" y="0" width="3" height="8" />
+      <rect x="10.5" y="12" width="3" height="3" fill={dot} />
+    </svg>
+  {:else}
+    <!-- M-01 · WiW Invertido Puro (458×350 alta resolução) -->
+    <svg
+      width={Math.round(size * 1.308)}
+      height={size}
+      viewBox="0 0 458 350"
+      fill="currentColor"
+      class="mq-ico {className}"
+      aria-hidden="true"
+    >
+      <rect x="0" y="0" width="458" height="54" />
+      <rect x="0" y="0" width="54" height="350" />
+      <rect x="404" y="0" width="54" height="350" />
+      <rect x="202" y="0" width="54" height="162" />
+      <rect x="202" y="229" width="54" height="54" fill={dot} />
+    </svg>
+  {/if}
 {:else if name === 'mark-chassis'}
   <!-- M-02 · Placa Chassi App Icon (512×512) -->
   <svg
@@ -64,27 +83,27 @@
   >
     {#if name === 'deriva'}
       <path d="M4 5H20M4 5V19M20 5V12M12 5V12" />
-      <path d="M16 15H21M14 19H19" />
-      <rect x="10.2" y="15.2" width="3.6" height="3.6" fill={dot} stroke="none" />
+      <path d="M16 15H20M15 19H20" />
+      <rect x="10" y="15" width="4" height="4" fill={dot} stroke="none" />
     {:else if name === 'hydra'}
-      <path d="M3 16H7V8H12V16H17V11H21" />
-      <rect x="10.2" y="10.2" width="3.6" height="3.6" fill={dot} stroke="none" />
+      <path d="M3 16H7V8H13V16H17V11H21" />
+      <rect x="10" y="10" width="4" height="4" fill={dot} stroke="none" />
     {:else if name === 'physarum'}
       <path d="M5 19V5H19V13M5 12H13V19" />
-      <rect x="10.5" y="7" width="3.5" height="3.5" fill={dot} stroke="none" />
-      <rect x="16.5" y="16.5" width="3.5" height="3.5" fill="currentColor" stroke="none" />
+      <rect x="10" y="7" width="4" height="4" fill={dot} stroke="none" />
+      <rect x="16" y="16" width="4" height="4" fill="currentColor" stroke="none" />
     {:else if name === 'p5'}
       <rect x="4" y="4" width="16" height="16" />
       <path d="M4 15L10 9L14 13L20 7" />
-      <rect x="15" y="15" width="3.2" height="3.2" fill={dot} stroke="none" />
+      <rect x="15" y="15" width="3" height="3" fill={dot} stroke="none" />
     {:else if name === 'three'}
       <path d="M12 3L20 7.5V16.5L12 21L4 16.5V7.5L12 3Z" />
       <path d="M12 12V21M12 12L20 7.5M12 12L4 7.5" />
-      <rect x="10.3" y="10.3" width="3.4" height="3.4" fill={dot} stroke="none" />
+      <rect x="10" y="10" width="4" height="4" fill={dot} stroke="none" />
     {:else if name === 'create'}
       <rect x="3" y="4" width="18" height="16" />
       <path d="M12 4V8M12 16V20M3 12H7M17 12H21" />
-      <rect x="10.2" y="10.2" width="3.6" height="3.6" fill={dot} stroke="none" />
+      <rect x="10" y="10" width="4" height="4" fill={dot} stroke="none" />
     {:else if name === 'stage'}
       <rect x="3" y="4" width="7" height="10" />
       <rect x="14" y="4" width="7" height="10" />
@@ -92,18 +111,18 @@
       <rect x="10" y="17" width="4" height="4" fill={dot} stroke="none" />
     {:else if name === 'master'}
       <path d="M4 5H20M4 5V19M20 5V19M12 5V11" />
-      <rect x="9.5" y="14.5" width="5" height="5" fill={dot} stroke="none" />
+      <rect x="10" y="15" width="4" height="4" fill={dot} stroke="none" />
     {:else if name === 'audio'}
       <path d="M5 19V11M10 19V5M15 19V9M20 19V13" />
-      <rect x="8.3" y="3" width="3.4" height="3.4" fill={dot} stroke="none" />
+      <rect x="8" y="3" width="4" height="4" fill={dot} stroke="none" />
     {:else if name === 'projector'}
       <path d="M14 4H20V10M20 4L11 13" />
       <path d="M10 6H4V20H18V14" />
-      <rect x="6.5" y="14.5" width="3.4" height="3.4" fill={dot} stroke="none" />
+      <rect x="6" y="14" width="4" height="4" fill={dot} stroke="none" />
     {:else if name === 'spout'}
-      <rect x="3" y="7" width="8" height="10" />
+      <rect x="3" y="6" width="8" height="12" />
       <path d="M11 12H20M17 9L20 12L17 15" />
-      <rect x="5.3" y="10.3" width="3.4" height="3.4" fill={dot} stroke="none" />
+      <rect x="5" y="10" width="4" height="4" fill={dot} stroke="none" />
     {:else if name === 'focus'}
       <rect x="3" y="4" width="18" height="16" />
       <path d="M11 4V20" />
@@ -138,8 +157,8 @@
       <path d="M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15" />
       <rect x="9.5" y="9.5" width="5" height="5" fill={dot} stroke="none" />
     {:else if name === 'persona'}
-      <path d="M12 8V14M7 10H17M12 14L8 20M12 14L16 20" />
-      <rect x="10.2" y="3.5" width="3.6" height="3.6" fill={dot} stroke="none" />
+      <path d="M12 9V14M6 10H18M12 14L8 20M12 14L16 20" />
+      <rect x="10" y="3" width="4" height="4" fill={dot} stroke="none" />
     {:else if name === 'blocks'}
       <rect x="3" y="4" width="8" height="7" />
       <rect x="13" y="4" width="8" height="7" />
@@ -160,8 +179,8 @@
       <path d="M3 10H21M14 3V21" stroke-width="1" opacity="0.45" />
       <rect x="12" y="8" width="4" height="4" fill={dot} stroke="none" />
     {:else if name === 'fx'}
-      <path d="M4 17L12 5L20 17H4Z" />
-      <rect x="10.3" y="12.5" width="3.4" height="3.4" fill={dot} stroke="none" />
+      <path d="M3.5 18L12 4L20.5 18H3.5Z" />
+      <rect x="10" y="12" width="4" height="4" fill={dot} stroke="none" />
     {:else if name === 'eye'}
       <path d="M2 12L7 7H17L22 12L17 17H7L2 12Z" />
       <rect x="10" y="10" width="4" height="4" fill={dot} stroke="none" />
@@ -200,8 +219,8 @@
       <rect x="9" y="9" width="11" height="11" />
       <rect x="10.5" y="10.5" width="3" height="3" fill={dot} stroke="none" />
     {:else if name === 'layers'}
-      <path d="M4 8H20M4 12H20M4 16H20" />
-      <rect x="4" y="6.5" width="3" height="3" fill={dot} stroke="none" />
+      <path d="M4 7H20M4 12H20M4 17H20" />
+      <rect x="4" y="5" width="4" height="4" fill={dot} stroke="none" />
     {:else if name === 'layout'}
       <rect x="3" y="4" width="18" height="16" />
       <path d="M10 4V20M10 12H21" />

@@ -112,6 +112,7 @@
   ];
   const DERIVA_MASK_BTNS = [
     { id: 15, label: 'Persona · Corpos', highlight: true, full: true },
+    { id: 16, label: 'MorphSVG · Formas Vivas', highlight: true, full: true },
     { id: 14, label: 'GIF Alpha (Sem Fundo)', highlight: true, full: true },
     { id: 10, label: 'Quadrado',   highlight: true },
     { id: 11, label: 'Triângulo',  highlight: true },
@@ -127,6 +128,13 @@
     { id: 4,  label: 'Ilhas Ruído' },
     { id: 0,  label: 'Tela Cheia' },
     { id: 5,  label: 'Só Pincel' },
+  ];
+  const MORPH_SHAPE_BTNS = [
+    { id: 0, label: 'W-Monólito' },
+    { id: 1, label: 'Estrela 8×' },
+    { id: 2, label: 'Hexágono' },
+    { id: 3, label: 'Cruz' },
+    { id: 4, label: 'Triângulo' },
   ];
   const PERSONA_STYLE_BTNS = [
     { id: 'hybrid',     label: 'Híbrido' },
@@ -603,10 +611,45 @@
       </div>
     {/if}
 
-    <!-- Formas da Máscara (16 formas · Persona Esqueleto + GIF Alpha + Geométricas) -->
+    <!-- Formas da Máscara (17 formas · Persona + MorphSVG + GIF Alpha + Geométricas) -->
+    {#if Number(dCfg.maskType) === 16}
+      <div class="dp-card" style="border-color:var(--gold); background:rgba(223,176,106,0.06);">
+        <div class="mq-row" style="justify-content:space-between; gap:4px;">
+          <span class="dp-sec-lbl" style="margin:0; color:var(--gold);">MORPHSVG · FORMAS VIVAS</span>
+          <button
+            type="button"
+            class="mq-btn mini {dCfg.morphAutoBeat !== false ? 'gold-active' : ''}"
+            onclick={() => derivaCmd('setConfig', { morphAutoBeat: !(dCfg.morphAutoBeat !== false) })}
+          >{dCfg.morphAutoBeat !== false ? 'Auto-Beat: ON' : 'Auto-Beat: OFF'}</button>
+        </div>
+        <div class="dp-grid-3">
+          {#each MORPH_SHAPE_BTNS as ms (ms.id)}
+            <button
+              type="button"
+              class="dp-key {Number(dCfg.morphShape ?? 0) === ms.id ? 'active' : ''}"
+              onclick={() => derivaCmd('setConfig', { morphShape: ms.id })}
+            >{ms.label}</button>
+          {/each}
+        </div>
+        <div class="dp-slider-row">
+          <span class="dp-sec-lbl" style="margin:0;">VELOCIDADE</span>
+          <input
+            type="range"
+            class="st-range"
+            min="0.2"
+            max="3.0"
+            step="0.05"
+            value={Number(dCfg.morphSpeed ?? 1.0)}
+            oninput={(e) => derivaCmd('setConfig', { morphSpeed: Number((e.currentTarget as HTMLInputElement).value) })}
+          />
+          <span class="st-mono dp-val">{Number(dCfg.morphSpeed ?? 1.0).toFixed(2)}×</span>
+        </div>
+      </div>
+    {/if}
+
     <div class="dp-card">
       <div class="mq-row" style="justify-content:space-between;">
-        <span class="dp-sec-lbl">MÁSCARA PRINCIPAL (16)</span>
+        <span class="dp-sec-lbl">MÁSCARA PRINCIPAL (17)</span>
         <button
           type="button"
           class="mq-btn mini"

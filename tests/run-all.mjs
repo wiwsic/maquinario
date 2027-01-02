@@ -562,7 +562,7 @@ await test("Motor DERIVA v1.7: 15 Máscaras (incl. GIF Alpha), Curadoria 20 GIFs
 
   assert.ok(GENERATIVE_LAYER_KINDS.includes("deriva"), "deriva deve constar em GENERATIVE_LAYER_KINDS")
   assert.equal(DERIVA_MODES.length, 6)
-  assert.equal(DERIVA_MASKS.length, 16, "16 formas de máscara (incl. Persona Esqueleto, GIF Alpha, Quadrado, Triângulo, Redondo, Cubo 3D)")
+  assert.equal(DERIVA_MASKS.length, 17, "17 formas de máscara (incl. Persona, MorphSVG, GIF Alpha, Quadrado, Triângulo, Redondo, Cubo 3D)")
   assert.ok(DERIVA_MASKS.some(m => m.id === 14 && m.key === "gif-alpha"), "Máscara GIF Alpha (id 14) obrigatória")
   assert.equal(DERIVA_GIF_MASK_CATS.length, 6)
   assert.equal(DERIVA_CURATED_GIF_MASKS.length, 20, "Curadoria oficial deve ter 20 GIFs sem fundo")
@@ -734,6 +734,42 @@ await test("DERIVA v2.1: Multi-Máscara + 6 Corpos Biomecânicos (Saltos, Colis�
   assert.equal(lt.derivaAction(node.id, "toggleExtraMask", rectId), true)
   assert.equal(lt.derivaAction(node.id, "removeExtraMask", rectId), true)
   assert.equal(lt.getNodeRuntimeInfo(node.id).derivaConfig.extraMasks.length, 2)
+  lt.dispose()
+})
+
+await test("Design Engineering v2.2: DESIGN.md, Texto Cinético (5 SplitText) & DERIVA MorphSVG (maskType 16)", async () => {
+  const designMdPath = resolve(ROOT, "DESIGN.md")
+  assert.ok(existsSync(designMdPath), "DESIGN.md deve existir na raiz do repositório")
+  const designMd = readFileSync(designMdPath, "utf8")
+  assert.ok(designMd.includes("Zero Layout Shift") && designMd.includes("FLIP") && designMd.includes("MqIcon.svelte"))
+
+  const { TEXT_ANIMS } = await import("../packages/engine/src/text-overlay.js")
+  for (const ka of ["kinetic-wave", "kinetic-kick", "kinetic-stagger", "kinetic-slice", "kinetic-orbit"]) {
+    assert.ok(TEXT_ANIMS.includes(ka), `TEXT_ANIMS deve incluir ${ka}`)
+  }
+
+  const {
+    DERIVA_MASKS,
+    DERIVA_MORPH_SHAPES,
+    normalizeDerivaConfig,
+    createLayerTreeEngine,
+  } = await import("../apps/web/public/stage/maquinario-engine.js")
+  assert.ok(DERIVA_MASKS.some((m) => m.id === 16 && m.key === "morph"), "DERIVA_MASKS deve conter MorphSVG (id 16)")
+  assert.equal(DERIVA_MORPH_SHAPES.length, 5)
+
+  const norm = normalizeDerivaConfig({ maskType: 16, morphShape: 3, morphAutoBeat: false, morphSpeed: 2.2 })
+  assert.equal(norm.maskType, 16)
+  assert.equal(norm.morphShape, 3)
+  assert.equal(norm.morphAutoBeat, false)
+  assert.equal(norm.morphSpeed, 2.2)
+
+  const lt = createLayerTreeEngine({})
+  const node = lt.addNode({ kind: "deriva", name: "DERIVA MorphSVG" })
+  assert.equal(lt.derivaAction(node.id, "setConfig", { maskType: 16, morphShape: 2, morphAutoBeat: true }), true)
+  const cfg = lt.getNodeRuntimeInfo(node.id).derivaConfig
+  assert.equal(cfg.maskType, 16)
+  assert.equal(cfg.morphShape, 2)
+  assert.equal(cfg.morphAutoBeat, true)
   lt.dispose()
 })
 

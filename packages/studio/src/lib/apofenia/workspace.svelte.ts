@@ -11,6 +11,8 @@
 //   - 3 Mesas rápidas (1·Padrão, 2·Ensaio, 3·Palco) + Layouts Salvos com Nome!
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { runFlipTransition } from './flip';
+
 export type TabKey = 'create' | 'controls' | 'deckA' | 'deckB' | 'master' | 'audio' | 'all';
 export type DeskId = 0 | 1 | 2;
 export type CtrlMode = 'c1' | 'c3';
@@ -611,15 +613,19 @@ function createWorkspaceStore() {
     setFocusPreviewVisible(v: boolean) { focusPreviewVisible = Boolean(v); },
     setFocusPreviewWidthPct(pct: number) { focusPreviewWidthPct = Math.max(30, Math.min(62, Math.round(pct))); },
     toggleFocusPanel(id: string) {
-      if (focusedPanelId === id) {
-        focusedPanelId = null;
-      } else {
-        focusedPanelId = id;
-        focusPreviewVisible = true;
-      }
+      runFlipTransition('.st-panel[data-panel-id]:not(.is-dragging):not(.is-resizing)', () => {
+        if (focusedPanelId === id) {
+          focusedPanelId = null;
+        } else {
+          focusedPanelId = id;
+          focusPreviewVisible = true;
+        }
+      }, 260);
     },
     closeFocusPanel() {
-      focusedPanelId = null;
+      runFlipTransition('.st-panel[data-panel-id]:not(.is-dragging):not(.is-resizing)', () => {
+        focusedPanelId = null;
+      }, 240);
     },
     get compact() { return current().compact; },
     get decksCollapsed() { return current().decksCollapsed; },
@@ -627,15 +633,17 @@ function createWorkspaceStore() {
     get decksScale() { return current().decksScale; },
     get createPreset(): CreateLayoutPreset { return current().createPreset || 'studio3'; },
     applyCreatePreset(preset: CreateLayoutPreset) {
-      current().createPreset = preset;
-      // Ensure core creation boxes are visible when switching creation presets
-      const mustShow = new Set(['create_preview', 'layer_tree', 'inspector']);
-      current().hidden = current().hidden.filter(id => !mustShow.has(id));
-      current().tabLayouts = {
-        ...current().tabLayouts,
-        create: makeCreatePresetLayout(preset),
-      };
-      persist();
+      runFlipTransition('.st-panel.is-grid2d[data-panel-id]:not(.is-dragging):not(.is-resizing)', () => {
+        current().createPreset = preset;
+        // Ensure core creation boxes are visible when switching creation presets
+        const mustShow = new Set(['create_preview', 'layer_tree', 'inspector']);
+        current().hidden = current().hidden.filter(id => !mustShow.has(id));
+        current().tabLayouts = {
+          ...current().tabLayouts,
+          create: makeCreatePresetLayout(preset),
+        };
+        persist();
+      }, 300);
     },
     get minimized() { return current().minimized; },
     get hidden() { return current().hidden; },

@@ -764,6 +764,8 @@ export function createLayerCompositor({
       }
     }
 
+    const isKineticSplit = typeof layer.textAnim === "string" && layer.textAnim.startsWith("kinetic-")
+
     lines.forEach((rawLine, li) => {
       let txt = formatLine(rawLine)
       if (style === "typewriter") {
@@ -771,7 +773,58 @@ export function createLayerCompositor({
         txt = txt.slice(0, Math.min(txt.length, chars))
       }
       const ly = startY + li * lineH + (style === "kinetic" ? Math.sin(elapsedSec * 4 + li * 1.3) * baseFontPx * 0.16 : 0)
-      if (style === "glitch") {
+
+      if (isKineticSplit) {
+        // SplitText-style per-character choreography driven by elapsedSec + kick
+        const chars = Array.from(txt)
+        const count = Math.max(1, chars.length)
+        const step = Math.min(baseFontPx * 0.78, (w * 0.84) / count)
+        const startX = marqueeDx - ((count - 1) * step) * 0.5
+        const beatPulse = Math.max(kick, Math.pow(Math.max(0, Math.sin(elapsedSec * Math.PI * 2)), 4) * 0.65)
+        chars.forEach((ch, ci) => {
+          let chX = startX + ci * step
+          let chY = ly
+          let chRot = 0
+          let chScale = 1
+          let chAlpha = 1
+          if (layer.textAnim === "kinetic-wave") {
+            chY += Math.sin(elapsedSec * 5.2 + ci * 0.5 + li) * baseFontPx * (0.28 + beatPulse * 0.35)
+            chRot = Math.cos(elapsedSec * 3.8 + ci * 0.45) * 0.16
+          } else if (layer.textAnim === "kinetic-kick") {
+            chX += (ci - (count - 1) * 0.5) * beatPulse * baseFontPx * 0.28
+            chScale = 1 + beatPulse * 0.34
+          } else if (layer.textAnim === "kinetic-stagger") {
+            const ph = ((elapsedSec * 0.85 - ci * 0.075) % 1 + 1) % 1
+            const ease = ph < 0.22 ? ph / 0.22 : ph > 0.85 ? (1 - ph) / 0.15 : 1
+            chY += (1 - ease) * baseFontPx * 0.9
+            chAlpha = Math.max(0.05, ease)
+          } else if (layer.textAnim === "kinetic-slice") {
+            chX += (ci % 2 === 0 ? 1 : -1) * (beatPulse * baseFontPx * 0.42 + Math.sin(elapsedSec * 12 + ci) * baseFontPx * 0.08)
+            chY += ((ci % 3) - 1) * beatPulse * baseFontPx * 0.22
+          } else if (layer.textAnim === "kinetic-orbit") {
+            const a = (ci / count) * Math.PI * 2 + elapsedSec * 1.45 + li * 0.5
+            chX = marqueeDx + Math.cos(a) * (w * 0.26 + beatPulse * baseFontPx * 0.4)
+            chY = ly + Math.sin(a) * (baseFontPx * 1.15 + beatPulse * baseFontPx * 0.3)
+            chScale = 0.72 + (Math.sin(a) + 1) * 0.28
+          }
+          ctx.save()
+          ctx.globalAlpha = animAlpha * chAlpha
+          ctx.translate(chX, chY)
+          if (chRot) ctx.rotate(chRot)
+          if (chScale !== 1) ctx.scale(chScale, chScale)
+          if (style === "outline") {
+            ctx.strokeStyle = colDef.hex
+            ctx.lineWidth = Math.max(2, baseFontPx * 0.06)
+            ctx.strokeText(ch, 0, 0)
+          } else {
+            ctx.shadowColor = "rgba(0,0,0,0.82)"
+            ctx.shadowBlur = style === "pelicula" ? baseFontPx * 0.22 : 0
+            ctx.fillStyle = colDef.hex
+            ctx.fillText(ch, 0, 0)
+          }
+          ctx.restore()
+        })
+      } else if (style === "glitch") {
         const off = Math.max(2, baseFontPx * 0.05)
         ctx.fillStyle = "rgba(217, 98, 76, 0.9)"
         ctx.fillText(txt, marqueeDx - off, ly)

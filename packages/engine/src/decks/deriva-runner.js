@@ -44,8 +44,47 @@ export const DERIVA_MODES = [
   { id: 5, key: "curl",     label: "Fluxo Curl",      short: "Curl",       desc: "Redemoinhos contínuos arrastam os pixels sem borrá-los." },
 ]
 
+export const DERIVA_MORPH_SHAPES = [
+  { id: 0, key: "wiw",      label: "W-Monólito" },
+  { id: 1, key: "star",     label: "Estrela 8×" },
+  { id: 2, key: "hex",      label: "Hexágono" },
+  { id: 3, key: "cross",    label: "Cruz" },
+  { id: 4, key: "triangle", label: "Triângulo" },
+]
+
+function sampleClosedPoly(pts, count = 60) {
+  const out = []
+  for (let i = 0; i < count; i++) {
+    const u = (i / count) * pts.length
+    const idx = Math.floor(u) % pts.length
+    const nxt = (idx + 1) % pts.length
+    const f = u - Math.floor(u)
+    out.push([
+      pts[idx][0] + (pts[nxt][0] - pts[idx][0]) * f,
+      pts[idx][1] + (pts[nxt][1] - pts[idx][1]) * f,
+    ])
+  }
+  return out
+}
+
+const MORPH_GEOMS = [
+  sampleClosedPoly([[-0.85,-0.55],[-0.55,-0.55],[-0.55,0.22],[-0.15,0.22],[-0.15,-0.15],[0.15,-0.15],[0.15,0.22],[0.55,0.22],[0.55,-0.55],[0.85,-0.55],[0.85,0.58],[-0.85,0.58]]),
+  sampleClosedPoly(Array.from({ length: 16 }, (_, i) => {
+    const a = (i / 16) * Math.PI * 2 - Math.PI / 2
+    const r = i % 2 === 0 ? 0.88 : 0.36
+    return [Math.cos(a) * r, Math.sin(a) * r]
+  })),
+  sampleClosedPoly(Array.from({ length: 6 }, (_, i) => {
+    const a = (i / 6) * Math.PI * 2 - Math.PI / 6
+    return [Math.cos(a) * 0.82, Math.sin(a) * 0.82]
+  })),
+  sampleClosedPoly([[-0.24,-0.84],[0.24,-0.84],[0.24,-0.24],[0.84,-0.24],[0.84,0.24],[0.24,0.24],[0.24,0.84],[-0.24,0.84],[-0.24,0.24],[-0.84,0.24],[-0.84,-0.24],[-0.24,-0.24]]),
+  sampleClosedPoly([[0,-0.88],[0.84,0.68],[-0.84,0.68]]),
+]
+
 export const DERIVA_MASKS = [
   { id: 15, key: "persona",   label: "Persona · Corpos", desc: "Corpos e esqueletos biomecânicos com saltos, colisões, acoplamentos e mutações." },
+  { id: 16, key: "morph",     label: "MorphSVG · Formas", desc: "Morfagem vetorial contínua entre 5 geometrias sincronizada com o beat." },
   { id: 14, key: "gif-alpha", label: "GIF Alpha",           desc: "Máscara viva por transparência de GIF sem fundo (curadoria ou upload)." },
   { id: 10, key: "square",    label: "Quadrado",    desc: "Moldura/bloco quadrado com 4 bordas ortogonais precisas." },
   { id: 11, key: "triangle",  label: "Triângulo",   desc: "Triângulo equilátero com 3 arestas de corte nítidas." },
@@ -421,6 +460,9 @@ export const DEFAULT_DERIVA_CONFIG = {
   personaMutation: 0.2,
   personaInteract: true,
   personaAutoCycle: true,
+  morphShape: 0,
+  morphAutoBeat: true,
+  morphSpeed: 1.0,
   extraMasks: [],
   activeSlotId: "slot-chaos",
   sourceSlots: makeDefaultSourceSlots("chaos"),
@@ -776,8 +818,8 @@ vec2 evalPrimaryMask(vec2 uv) {
     if (uGifMaskInvert == 1) m = 1.0 - clamp(m, 0.0, 1.0);
     return vec2(clamp(m, 0.0, 1.0), 0.0);
   }
-  if (uMaskType == 15) {
-    // 15 · Persona · Esqueleto Humano Biomecânico (renderizado em tempo real em uMaskTex!)
+  if (uMaskType == 15 || uMaskType == 16) {
+    // 15 · Persona Biomecânica · 16 · MorphSVG Formas Vivas (renderizados em tempo real em uMaskTex!)
     vec2 pUv = uv - uMaskPos;
     float inB = step(0.0, pUv.x) * step(pUv.x, 1.0) * step(0.0, pUv.y) * step(pUv.y, 1.0);
     vec2 cUv = clamp(pUv, 0.0, 1.0);
@@ -1304,6 +1346,8 @@ export function normalizeDerivaConfig(raw = {}) {
   const personaSpeedNum = Number(cfg.personaSpeed)
   const personaCountNum = Number(cfg.personaCount)
   const personaMutNum = Number(cfg.personaMutation)
+  const morphShapeNum = Number(cfg.morphShape)
+  const morphSpeedNum = Number(cfg.morphSpeed)
   const personaStyle = VALID_PERSONA_STYLES.has(cfg.personaStyle) ? cfg.personaStyle : DEFAULT_DERIVA_CONFIG.personaStyle
   const personaBody = VALID_PERSONA_BODIES.has(cfg.personaBody) ? cfg.personaBody : DEFAULT_DERIVA_CONFIG.personaBody
   const personaMove = VALID_PERSONA_MOVES.has(cfg.personaMove) ? cfg.personaMove : DEFAULT_DERIVA_CONFIG.personaMove
@@ -1319,7 +1363,7 @@ export function normalizeDerivaConfig(raw = {}) {
     preset: typeof cfg.preset === "string" ? cfg.preset : DEFAULT_DERIVA_CONFIG.preset,
     seed,
     mode: Number.isFinite(modeNum) ? Math.max(0, Math.min(5, Math.round(modeNum))) : DEFAULT_DERIVA_CONFIG.mode,
-    maskType: Number.isFinite(maskNum) ? Math.max(0, Math.min(15, Math.round(maskNum))) : DEFAULT_DERIVA_CONFIG.maskType,
+    maskType: Number.isFinite(maskNum) ? Math.max(0, Math.min(16, Math.round(maskNum))) : DEFAULT_DERIVA_CONFIG.maskType,
     maskBorderMode: Number.isFinite(borderNum) ? Math.max(0, Math.min(5, Math.round(borderNum))) : DEFAULT_DERIVA_CONFIG.maskBorderMode,
     edgeDrift: Number.isFinite(edgeDriftNum) ? Math.max(0, Math.min(6, Math.round(edgeDriftNum))) : DEFAULT_DERIVA_CONFIG.edgeDrift,
     maskPath: Number.isFinite(pathNum) ? Math.max(0, Math.min(5, Math.round(pathNum))) : DEFAULT_DERIVA_CONFIG.maskPath,
@@ -1344,6 +1388,9 @@ export function normalizeDerivaConfig(raw = {}) {
     personaMutation: Number.isFinite(personaMutNum) ? Math.max(0, Math.min(1, personaMutNum)) : DEFAULT_DERIVA_CONFIG.personaMutation,
     personaInteract: cfg.personaInteract !== false,
     personaAutoCycle: cfg.personaAutoCycle !== false,
+    morphShape: Number.isFinite(morphShapeNum) ? Math.max(0, Math.min(MORPH_GEOMS.length - 1, Math.round(morphShapeNum))) : DEFAULT_DERIVA_CONFIG.morphShape,
+    morphAutoBeat: cfg.morphAutoBeat !== false,
+    morphSpeed: Number.isFinite(morphSpeedNum) ? Math.max(0.2, Math.min(3.0, morphSpeedNum)) : DEFAULT_DERIVA_CONFIG.morphSpeed,
     extraMasks,
     activeSlotId,
     sourceSlots,
@@ -1527,6 +1574,49 @@ export function createDerivaRunner({
       fillColor: "#ffffff",
       clear: true,
     })
+    personaTex.needsUpdate = true
+    return personaTex
+  }
+
+  // ── MorphSVG Live Vector Mask (maskType === 16) ───────────────────────────
+  const morphCurrentPts = MORPH_GEOMS[0].map((p) => [p[0], p[1]])
+  let morphClock = 0
+
+  function resolveMorphMaskTexture(dtMs, maskSize, maskRotRad, beat = 0) {
+    if (config.maskType !== 16) return dummyTex
+    const dtSec = Math.max(0.001, Math.min(0.08, (Number(dtMs) || 16.67) / 1000))
+    const spd = Number(config.morphSpeed) || 1.0
+    if (!config.frozen && !config.maskStatic) {
+      morphClock += dtSec * spd
+    }
+    const targetIdx = config.morphAutoBeat
+      ? (Math.floor(morphClock / 2.2) + (Number(config.morphShape) || 0)) % MORPH_GEOMS.length
+      : Math.max(0, Math.min(MORPH_GEOMS.length - 1, Math.round(Number(config.morphShape) || 0)))
+    const targetPts = MORPH_GEOMS[targetIdx]
+    const k = config.maskStatic ? 1 : Math.min(1, dtSec * 6.5 * spd)
+    for (let i = 0; i < morphCurrentPts.length; i++) {
+      morphCurrentPts[i][0] += (targetPts[i][0] - morphCurrentPts[i][0]) * k
+      morphCurrentPts[i][1] += (targetPts[i][1] - morphCurrentPts[i][1]) * k
+    }
+    if (!ensurePersonaCanvas() || !personaCtx) return dummyTex
+    const ctx = personaCtx
+    ctx.clearRect(0, 0, personaW, personaH)
+    const pulse = config.maskStatic ? 1.0 : (1.0 + beat * 0.28)
+    const rad = Math.max(24, Math.min(personaH * 0.48, personaH * (Number(maskSize) || 0.34) * 1.15 * pulse))
+    ctx.save()
+    ctx.translate(personaW * 0.5, personaH * 0.5)
+    ctx.rotate(maskRotRad + (config.maskStatic ? 0 : morphClock * 0.28))
+    ctx.beginPath()
+    for (let i = 0; i < morphCurrentPts.length; i++) {
+      const x = morphCurrentPts[i][0] * rad
+      const y = morphCurrentPts[i][1] * rad
+      if (i === 0) ctx.moveTo(x, y)
+      else ctx.lineTo(x, y)
+    }
+    ctx.closePath()
+    ctx.fillStyle = "#ffffff"
+    ctx.fill()
+    ctx.restore()
     personaTex.needsUpdate = true
     return personaTex
   }
@@ -2243,6 +2333,7 @@ export function createDerivaRunner({
     }
     const maskChangedToFull = next.maskType === 0 && config.maskType !== 0
     const maskChangedToPersona = next.maskType === 15 && config.maskType !== 15
+    const maskChangedToMorph = next.maskType === 16 && config.maskType !== 16
     const gifSrcChanged = next.gifMaskSrc !== config.gifMaskSrc
     Object.assign(config, next)
     lastStaticSeedKey = ""
@@ -2256,6 +2347,15 @@ export function createDerivaRunner({
         signalBus.setSceneParamValue("maskSize", paramValues.maskSize)
       }
       primaryPersona.rebuildAll(config.personaCount || 1, config.personaBody || "auto")
+      pendingClear = true
+      pendingStampFull = false
+    } else if (maskChangedToMorph) {
+      paramValues.maskPix = 0.0
+      if (pVal("maskSize", 0.22) < 0.30) paramValues.maskSize = 0.34
+      if (signalBus) {
+        signalBus.setSceneParamValue("maskPix", 0.0)
+        signalBus.setSceneParamValue("maskSize", paramValues.maskSize)
+      }
       pendingClear = true
       pendingStampFull = false
     }
@@ -2501,7 +2601,9 @@ export function createDerivaRunner({
     const originTex = resolveOriginTexture(timeSec, baseTex)
     const primaryMaskTex = config.maskType === 15
       ? resolvePersonaMaskTexture(dtMs, pVal("maskSize", 0.38), beat)
-      : resolveGifMaskTexture()
+      : config.maskType === 16
+        ? resolveMorphMaskTexture(dtMs, pVal("maskSize", 0.34), (pVal("maskRot", 0) * Math.PI) / 180, beat)
+        : resolveGifMaskTexture()
     const extraMaskState = resolveExtraMaskTexture(dtMs, timeSec)
 
     if (pendingClear) {

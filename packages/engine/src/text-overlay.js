@@ -36,7 +36,18 @@ export const TEXT_COLORS = [
 ]
 
 export const TEXT_BLENDS = ["normal", "difference", "exclusion", "screen", "overlay"]
-export const TEXT_ANIMS = ["pulse", "none", "shake", "float", "strobe"]
+export const TEXT_ANIMS = [
+  "pulse",
+  "none",
+  "shake",
+  "float",
+  "strobe",
+  "kinetic-wave",
+  "kinetic-kick",
+  "kinetic-stagger",
+  "kinetic-slice",
+  "kinetic-orbit",
+]
 export const TEXT_POSITIONS = ["center", "top", "bottom"]
 
 const DEFAULT_PRESETS = ["APOFENIA", "PELÍCULA", "AO VIVO", "SINAL PERDIDO", "FREQUÊNCIA | BRUTA"]
