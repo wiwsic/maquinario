@@ -23,7 +23,8 @@ import {
   WebMOutputFormat,
   BufferTarget,
   StreamTarget,
-  CanvasSource,
+  VideoSampleSource,
+  VideoSample,
   MediaStreamAudioTrackSource,
 } from "mediabunny"
 
@@ -229,19 +230,38 @@ export function buildStoreZip(entries) {
 }
 
 // ── Alpha Key helper (converts black/near-black void into clean transparency) ─
-function applyLumaAlphaKey(imageData, threshold = 20) {
-  const d = imageData.data
+function applyLumaAlphaKeyBytes(rgba, threshold = 20) {
   const tLo = Math.max(2, threshold)
   const tHi = tLo + 18
-  for (let i = 0; i < d.length; i += 4) {
-    const luma = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114
+  for (let i = 0; i < rgba.length; i += 4) {
+    const luma = rgba[i] * 0.299 + rgba[i + 1] * 0.587 + rgba[i + 2] * 0.114
     if (luma <= tLo) {
-      d[i + 3] = 0
+      rgba[i + 3] = 0
     } else if (luma < tHi) {
       const f = (luma - tLo) / (tHi - tLo)
-      d[i + 3] = Math.round(d[i + 3] * f)
+      rgba[i + 3] = Math.round(rgba[i + 3] * f)
     }
   }
+}
+
+function sampleRgbaLuma(rgba, width, height) {
+  const cols = Math.min(16, width)
+  const rows = Math.min(16, height)
+  let sum = 0
+  let max = 0
+  let count = 0
+  for (let gy = 0; gy < rows; gy++) {
+    const y = Math.floor(((gy + 0.5) / rows) * height)
+    for (let gx = 0; gx < cols; gx++) {
+      const x = Math.floor(((gx + 0.5) / cols) * width)
+      const i = (y * width + x) * 4
+      const l = rgba[i] * 0.299 + rgba[i + 1] * 0.587 + rgba[i + 2] * 0.114
+      sum += l
+      if (l > max) max = l
+      count++
+    }
+  }
+  return { avg: count ? sum / count : 0, max }
 }
 
 export async function detectWebRenderCapabilities() {
@@ -301,30 +321,67 @@ export function createRenderExporter({ runtime, onProgress, onDone, onError }) {
     if (typeof onProgress === "function") onProgress(patch)
   }
 
-  function blitSourceToCaptureCanvas(srcCanvas, dstCanvas, dstCtx, alphaKey, alphaThresh) {
-    const sw = srcCanvas.width || 1280
-    const sh = srcCanvas.height || 720
-    const dw = dstCanvas.width
-    const dh = dstCanvas.height
-    dstCtx.clearRect(0, 0, dw, dh)
-    if (!alphaKey) {
-      dstCtx.fillStyle = "#000000"
-      dstCtx.fillRect(0, 0, dw, dh)
+  let lumaTracker = { frames: 0, nonBlackFrames: 0, lumaSum: 0, maxLuma: 0 }
+
+  function resetLumaTracker() {
+    lumaTracker = { frames: 0, nonBlackFrames: 0, lumaSum: 0, maxLuma: 0 }
+  }
+
+  function lumaSummary() {
+    const avgLuma = lumaTracker.frames > 0 ? Number((lumaTracker.lumaSum / lumaTracker.frames).toFixed(1)) : 0
+    return {
+      avgLuma,
+      maxLuma: Math.round(lumaTracker.maxLuma),
+      nonBlackFrames: lumaTracker.nonBlackFrames,
+      allBlack: lumaTracker.frames > 0 && lumaTracker.nonBlackFrames === 0,
     }
-    // Cover-crop cleanly when aspect ratio differs (e.g. 16:9 canvas -> 9:16 Reels or 1:1 Feed)
-    const scale = Math.max(dw / sw, dh / sh)
-    const rw = sw * scale
-    const rh = sh * scale
-    const dx = (dw - rw) * 0.5
-    const dy = (dh - rh) * 0.5
-    dstCtx.imageSmoothingEnabled = true
-    dstCtx.imageSmoothingQuality = "high"
-    dstCtx.drawImage(srcCanvas, dx, dy, rw, rh)
-    if (alphaKey) {
-      const img = dstCtx.getImageData(0, 0, dw, dh)
-      applyLumaAlphaKey(img, alphaThresh)
-      dstCtx.putImageData(img, 0, 0)
+  }
+
+  /**
+   * Captura um frame RGBA top-down direto das texturas GPU retidas (`readCaptureFrame`).
+   * 100% imune a `preserveDrawingBuffer: false` no modo Ao Vivo e captura Deck A/B em
+   * resolução cheia (até 4K) sem depender do canvas de preview 320×180.
+   */
+  function captureFrameRgba(sourceId, width, height, { alphaKey = false, alphaThresh = 20, forceOpaque = false, capCanvas = null, capCtx = null } = {}) {
+    let rgba
+    if (typeof runtime.readCaptureFrame === "function") {
+      rgba = runtime.readCaptureFrame(sourceId, width, height)
+    } else {
+      const srcCanvas = runtime.getCaptureSourceCanvas(sourceId)
+      const sw = srcCanvas.width || 1280
+      const sh = srcCanvas.height || 720
+      capCtx.clearRect(0, 0, width, height)
+      if (!alphaKey) {
+        capCtx.fillStyle = "#000000"
+        capCtx.fillRect(0, 0, width, height)
+      }
+      const scale = Math.max(width / sw, height / sh)
+      const rw = sw * scale
+      const rh = sh * scale
+      capCtx.imageSmoothingEnabled = true
+      capCtx.imageSmoothingQuality = "high"
+      capCtx.drawImage(srcCanvas, (width - rw) * 0.5, (height - rh) * 0.5, rw, rh)
+      rgba = new Uint8Array(capCtx.getImageData(0, 0, width, height).data)
     }
+
+    if (alphaKey && !forceOpaque) {
+      applyLumaAlphaKeyBytes(rgba, alphaThresh)
+    } else if (forceOpaque) {
+      for (let i = 3; i < rgba.length; i += 4) rgba[i] = 255
+    }
+
+    const s = sampleRgbaLuma(rgba, width, height)
+    lumaTracker.frames++
+    lumaTracker.lumaSum += s.avg
+    if (s.max > lumaTracker.maxLuma) lumaTracker.maxLuma = s.max
+    if (s.max > 4) lumaTracker.nonBlackFrames++
+
+    return rgba
+  }
+
+  function writeRgbaToCanvas(rgba, width, height, capCtx) {
+    const img = new ImageData(new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.byteLength), width, height)
+    capCtx.putImageData(img, 0, 0)
   }
 
   async function start(rawCfg = {}) {
@@ -332,21 +389,20 @@ export function createRenderExporter({ runtime, onProgress, onDone, onError }) {
     active = true
     cancelled = false
     stopRequested = false
+    resetLumaTracker()
 
     const cfg = { ...DEFAULT_RENDER_CONFIG, ...rawCfg }
     const fmtDef = RENDER_FORMATS.find((f) => f.id === cfg.format) || RENDER_FORMATS[0]
     const st = runtime.getState ? runtime.getState() : {}
     const bpm = st?.bpm || 120
 
-    const srcCanvasInit = runtime.getCaptureSourceCanvas(cfg.source)
-    if (!srcCanvasInit) {
-      active = false
-      throw new Error("Canvas de origem indisponível para captura")
-    }
+    const stageW = runtime.stage?.width || st?.width || 1280
+    const stageH = runtime.stage?.height || st?.height || 720
 
-    const { width, height } = resolveRenderDimensions(cfg, srcCanvasInit.width, srcCanvasInit.height)
+    const { width, height } = resolveRenderDimensions(cfg, stageW, stageH)
     const fps = Math.max(10, Math.min(60, Number(cfg.fps) || 60))
-    const alphaKey = cfg.source === "alpha" || Boolean(cfg.alphaLumaCut)
+    const alphaKey = Boolean(fmtDef.alpha) && (cfg.source === "alpha" || Boolean(cfg.alphaLumaCut))
+    const forceOpaque = !fmtDef.alpha
     const alphaThresh = Number(cfg.alphaThreshold ?? 20)
     const durationSec = cfg.mode === "offline"
       ? (cfg.durationMode === "bars" ? computeBpmLoopDuration(bpm, cfg.bpmBars) : Math.max(0.5, Number(cfg.durationSec) || 6))
@@ -366,16 +422,23 @@ export function createRenderExporter({ runtime, onProgress, onDone, onError }) {
     let prevStageSize = null
 
     try {
-      // Optional supersampling / resolution match during Offline Deterministic render
+      // Only resize the live stage when explicitly upscaling (e.g. 1080p/4K or 2x supersampling).
+      // For downscales/aspect crops (720p, 512x512, 720x405, 9:16), keep live feedback/DERIVA/Physarum
+      // FBOs completely untouched and let the GPU capture shader perform bilinear cover-crop!
       const ss = cfg.mode === "offline" && Number(cfg.supersample) === 2 ? 2 : 1
       if (cfg.mode === "offline" && runtime.stage && typeof runtime.stage.resize === "function") {
-        const curW = runtime.stage.width || srcCanvasInit.width
-        const curH = runtime.stage.height || srcCanvasInit.height
+        const curW = runtime.stage.width || stageW
+        const curH = runtime.stage.height || stageH
         const targetStageW = Math.min(3840, width * ss)
         const targetStageH = Math.min(2160, height * ss)
-        if (targetStageW !== curW || targetStageH !== curH) {
+        const needsUpscale = ss === 2 || targetStageW > curW || targetStageH > curH
+        if (needsUpscale && (targetStageW !== curW || targetStageH !== curH)) {
           prevStageSize = { width: curW, height: curH }
           runtime.stage.resize(targetStageW, targetStageH)
+          if (typeof runtime.stepDeterministicFrame === "function") {
+            runtime.stepDeterministicFrame(1000 / fps)
+            runtime.stepDeterministicFrame(1000 / fps)
+          }
         }
       }
 
@@ -395,19 +458,19 @@ export function createRenderExporter({ runtime, onProgress, onDone, onError }) {
 
       if (fmtDef.tier === "desktop") {
         result = await runDesktopNativePipe({
-          cfg, fmtDef, capCanvas, capCtx, width, height, fps, totalFrames, alphaKey, alphaThresh, fileName, startWall,
+          cfg, fmtDef, capCanvas, capCtx, width, height, fps, totalFrames, alphaKey, forceOpaque, alphaThresh, fileName, startWall,
         })
       } else if (cfg.format === "gif-worker") {
         result = await runGifWorkerPipeline({
-          cfg, capCanvas, capCtx, width, height, fps, totalFrames, alphaKey, alphaThresh, fileName, startWall,
+          cfg, capCanvas, capCtx, width, height, fps, totalFrames, alphaKey, forceOpaque, alphaThresh, fileName, startWall,
         })
       } else if (cfg.format === "png-zip" || cfg.format === "webp-zip") {
         result = await runImageSequenceZipPipeline({
-          cfg, capCanvas, capCtx, width, height, fps, totalFrames, alphaKey, alphaThresh, fileName, startWall,
+          cfg, capCanvas, capCtx, width, height, fps, totalFrames, alphaKey, forceOpaque, alphaThresh, fileName, startWall,
         })
       } else {
         result = await runWebCodecsVideoPipeline({
-          cfg, fmtDef, capCanvas, capCtx, width, height, fps, totalFrames, alphaKey, alphaThresh, fileName, startWall,
+          cfg, fmtDef, capCanvas, capCtx, width, height, fps, totalFrames, alphaKey, forceOpaque, alphaThresh, fileName, startWall,
         })
       }
 
@@ -416,16 +479,18 @@ export function createRenderExporter({ runtime, onProgress, onDone, onError }) {
         return null
       }
 
+      const finalResult = { ...result, ...lumaSummary() }
+
       emitProgress({
         active: false,
-        frame: result.frames,
-        totalFrames: result.frames,
+        frame: finalResult.frames,
+        totalFrames: finalResult.frames,
         pct: 100,
         elapsedSec: (performance.now() - startWall) / 1000,
-        status: "Concluído",
+        status: finalResult.allBlack ? "Concluído (aviso: frames pretos)" : "Concluído",
       })
-      if (typeof onDone === "function") onDone(result)
-      return result
+      if (typeof onDone === "function") onDone(finalResult)
+      return finalResult
     } catch (err) {
       if (!cancelled && typeof onError === "function") onError(err)
       emitProgress({ active: false, status: "Erro: " + (err?.message || String(err)) })
@@ -441,21 +506,20 @@ export function createRenderExporter({ runtime, onProgress, onDone, onError }) {
     }
   }
 
-  // ── Pipeline 1: WebCodecs + Mediabunny (MP4 H.264 / WebM VP9) ────────────
+  // ── Pipeline 1: WebCodecs + Mediabunny (`VideoSampleSource` RGBA direto!) ─
   async function runWebCodecsVideoPipeline({
-    cfg, fmtDef, capCanvas, capCtx, width, height, fps, totalFrames, alphaKey, alphaThresh, fileName, startWall,
+    cfg, fmtDef, capCanvas, capCtx, width, height, fps, totalFrames, alphaKey, forceOpaque, alphaThresh, fileName, startWall,
   }) {
     const canWebCodecs = typeof VideoEncoder !== "undefined" && typeof VideoFrame !== "undefined"
     if (!canWebCodecs) {
-      return runMediaRecorderFallback({ cfg, capCanvas, capCtx, fps, alphaKey, alphaThresh, fileName, startWall })
+      return runMediaRecorderFallback({ cfg, capCanvas, capCtx, width, height, fps, alphaKey, forceOpaque, alphaThresh, fileName, startWall })
     }
 
     const bitrate = Math.max(1_000_000, Math.round((Number(cfg.bitrateMbps) || 14) * 1_000_000))
     let isWebm = cfg.format === "webm-vp9"
     let engineLabel = "WebCodecs + Mediabunny"
-    let hwMode = "prefer-hardware"
+    let hwMode = "no-preference"
 
-    // Probe real codec support (e.g., open-source Chromium without proprietary H.264 falls back cleanly to VP9!)
     const probeCodec = async (codecStr, hw) => {
       try {
         const res = await VideoEncoder.isConfigSupported({
@@ -473,28 +537,31 @@ export function createRenderExporter({ runtime, onProgress, onDone, onError }) {
     }
 
     if (!isWebm) {
-      const avcHw = (await probeCodec("avc1.640028", "prefer-hardware")) || (await probeCodec("avc1.42001f", "prefer-hardware"))
-      const avcSw = avcHw || (await probeCodec("avc1.640028", "prefer-software")) || (await probeCodec("avc1.42001f", "prefer-software"))
+      const avcAuto = (await probeCodec("avc1.640028", "no-preference")) || (await probeCodec("avc1.42001f", "no-preference"))
+      const avcSw = avcAuto || (await probeCodec("avc1.640028", "prefer-software")) || (await probeCodec("avc1.42001f", "prefer-software"))
       if (!avcSw) {
-        const vp9Ok = (await probeCodec("vp09.00.41.08", "prefer-hardware")) || (await probeCodec("vp09.00.41.08", "prefer-software"))
+        const vp9Ok = (await probeCodec("vp09.00.41.08", "no-preference")) || (await probeCodec("vp09.00.41.08", "prefer-software"))
         if (vp9Ok) {
           isWebm = true
           hwMode = "no-preference"
           engineLabel = "WebCodecs VP9 (fallback · H.264 ausente)"
         } else {
-          return runMediaRecorderFallback({ cfg, capCanvas, capCtx, fps, alphaKey, alphaThresh, fileName, startWall })
+          return runMediaRecorderFallback({ cfg, capCanvas, capCtx, width, height, fps, alphaKey, forceOpaque, alphaThresh, fileName, startWall })
         }
-      } else if (!avcHw) {
+      } else if (!avcAuto) {
         hwMode = "prefer-software"
         engineLabel = "WebCodecs H.264 (software)"
+      } else {
+        engineLabel = "WebCodecs H.264 (Mediabunny)"
       }
     } else {
-      const vp9Hw = await probeCodec("vp09.00.41.08", "prefer-hardware")
-      const vp9Sw = vp9Hw || (await probeCodec("vp09.00.41.08", "prefer-software"))
+      const vp9Auto = await probeCodec("vp09.00.41.08", "no-preference")
+      const vp9Sw = vp9Auto || (await probeCodec("vp09.00.41.08", "prefer-software"))
       if (!vp9Sw) {
-        return runMediaRecorderFallback({ cfg, capCanvas, capCtx, fps, alphaKey, alphaThresh, fileName, startWall })
+        return runMediaRecorderFallback({ cfg, capCanvas, capCtx, width, height, fps, alphaKey, forceOpaque, alphaThresh, fileName, startWall })
       }
-      if (!vp9Hw) hwMode = "prefer-software"
+      if (!vp9Auto) hwMode = "prefer-software"
+      engineLabel = "WebCodecs VP9 (Mediabunny)"
     }
 
     const effectiveExt = isWebm ? "webm" : "mp4"
@@ -519,7 +586,9 @@ export function createRenderExporter({ runtime, onProgress, onDone, onError }) {
     }
 
     const output = new Output({ format, target })
-    const videoSource = new CanvasSource(capCanvas, {
+    // Feed raw verified RGBA bytes directly via VideoSampleSource (immune to Windows
+    // 2D-canvas willReadFrequently/ANGLE hardware texture black-frame bugs!)
+    const videoSource = new VideoSampleSource({
       codec: isWebm ? "vp9" : "avc",
       bitrate,
       hardwareAcceleration: hwMode,
@@ -527,7 +596,6 @@ export function createRenderExporter({ runtime, onProgress, onDone, onError }) {
     })
     output.addVideoTrack(videoSource, { frameRate: fps })
 
-    // Optional live audio track from stage AudioHub / mic
     let audioStream = null
     if (cfg.mode === "live" && cfg.audio && typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
       try {
@@ -547,15 +615,29 @@ export function createRenderExporter({ runtime, onProgress, onDone, onError }) {
     const frameDurSec = 1 / fps
     let frame = 0
 
+    const pushRgbaFrame = async (rgba, idx) => {
+      const sample = new VideoSample(rgba, {
+        format: "RGBA",
+        codedWidth: width,
+        codedHeight: height,
+        timestamp: idx * frameDurSec,
+        duration: frameDurSec,
+      })
+      try {
+        await videoSource.add(sample, { keyFrame: idx % fps === 0 })
+      } finally {
+        sample.close()
+      }
+    }
+
     if (cfg.mode === "offline") {
       runtime.setRenderClockPaused(true)
       const dtMs = 1000 / fps
       for (frame = 0; frame < totalFrames; frame++) {
         if (cancelled || stopRequested) break
         runtime.stepDeterministicFrame(dtMs)
-        const src = runtime.getCaptureSourceCanvas(cfg.source)
-        blitSourceToCaptureCanvas(src, capCanvas, capCtx, alphaKey, alphaThresh)
-        await videoSource.add(frame * frameDurSec, frameDurSec, { keyFrame: frame % fps === 0 })
+        const rgba = captureFrameRgba(cfg.source, width, height, { alphaKey, alphaThresh, forceOpaque: true, capCanvas, capCtx })
+        await pushRgbaFrame(rgba, frame)
         if (frame % 4 === 0 || frame === totalFrames - 1) {
           emitProgress({
             active: true,
@@ -569,21 +651,13 @@ export function createRenderExporter({ runtime, onProgress, onDone, onError }) {
         }
       }
     } else {
-      // Live Realtime Capture
       const intervalMs = 1000 / fps
       let nextTick = performance.now()
-      while (!cancelled && !stopRequested) {
-        const now = performance.now()
-        if (now < nextTick) {
-          await new Promise((r) => setTimeout(r, Math.max(1, nextTick - now)))
-          continue
-        }
-        nextTick = Math.max(nextTick + intervalMs, performance.now())
-        const src = runtime.getCaptureSourceCanvas(cfg.source)
-        blitSourceToCaptureCanvas(src, capCanvas, capCtx, alphaKey, alphaThresh)
-        await videoSource.add(frame * frameDurSec, frameDurSec, { keyFrame: frame % fps === 0 })
+      do {
+        const rgba = captureFrameRgba(cfg.source, width, height, { alphaKey, alphaThresh, forceOpaque: true, capCanvas, capCtx })
+        await pushRgbaFrame(rgba, frame)
         frame++
-        if (frame % 6 === 0) {
+        if (frame === 1 || frame % 6 === 0) {
           emitProgress({
             active: true,
             frame,
@@ -593,7 +667,10 @@ export function createRenderExporter({ runtime, onProgress, onDone, onError }) {
             status: `Gravando ao vivo · ${frame} frames (${(frame / fps).toFixed(1)}s)`,
           })
         }
-      }
+        nextTick = Math.max(nextTick + intervalMs, performance.now())
+        const waitMs = Math.max(4, nextTick - performance.now())
+        await new Promise((r) => setTimeout(r, waitMs))
+      } while (!cancelled && !stopRequested)
     }
 
     if (audioStream) {
@@ -630,7 +707,7 @@ export function createRenderExporter({ runtime, onProgress, onDone, onError }) {
   }
 
   // Fallback for browsers without WebCodecs
-  async function runMediaRecorderFallback({ cfg, capCanvas, capCtx, fps, alphaKey, alphaThresh, fileName, startWall }) {
+  async function runMediaRecorderFallback({ cfg, capCanvas, capCtx, width, height, fps, alphaKey, forceOpaque, alphaThresh, fileName, startWall }) {
     const stream = capCanvas.captureStream(fps)
     const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
       ? "video/webm;codecs=vp9"
@@ -643,9 +720,12 @@ export function createRenderExporter({ runtime, onProgress, onDone, onError }) {
 
     let frame = 0
     const maxFrames = cfg.mode === "offline" ? Math.max(1, Math.round((Number(cfg.durationSec) || 6) * fps)) : Infinity
-    while (!cancelled && !stopRequested && frame < maxFrames) {
-      const src = runtime.getCaptureSourceCanvas(cfg.source)
-      blitSourceToCaptureCanvas(src, capCanvas, capCtx, alphaKey, alphaThresh)
+    do {
+      if (cfg.mode === "offline" && typeof runtime.stepDeterministicFrame === "function") {
+        runtime.stepDeterministicFrame(1000 / fps)
+      }
+      const rgba = captureFrameRgba(cfg.source, width, height, { alphaKey, alphaThresh, forceOpaque: true, capCanvas, capCtx })
+      writeRgbaToCanvas(rgba, width, height, capCtx)
       frame++
       emitProgress({
         active: true,
@@ -656,7 +736,7 @@ export function createRenderExporter({ runtime, onProgress, onDone, onError }) {
         status: `Gravando (MediaRecorder Fallback) · ${frame} frames`,
       })
       await new Promise((r) => setTimeout(r, Math.round(1000 / fps)))
-    }
+    } while (!cancelled && !stopRequested && frame < maxFrames)
     rec.stop()
     await doneP
     const blob = new Blob(chunks, { type: "video/webm" })
@@ -679,7 +759,7 @@ export function createRenderExporter({ runtime, onProgress, onDone, onError }) {
 
   // ── Pipeline 2: High-Quality GIF Web Worker (`gifenc` + Dithering + Alpha) ─
   async function runGifWorkerPipeline({
-    cfg, capCanvas, capCtx, width, height, fps, totalFrames, alphaKey, alphaThresh, fileName, startWall,
+    cfg, capCanvas, capCtx, width, height, fps, totalFrames, alphaKey, forceOpaque, alphaThresh, fileName, startWall,
   }) {
     const workerVer = typeof __GIF_WORKER_HASH__ !== "undefined" ? __GIF_WORKER_HASH__ : "dev"
     const worker = new Worker(`/stage/gif-encoder-worker.js?v=${workerVer}`, { type: "module" })
@@ -732,28 +812,23 @@ export function createRenderExporter({ runtime, onProgress, onDone, onError }) {
       for (let i = 0; i < totalFrames; i++) {
         if (cancelled || stopRequested) break
         runtime.stepDeterministicFrame(dtMs)
-        const src = runtime.getCaptureSourceCanvas(cfg.source)
-        blitSourceToCaptureCanvas(src, capCanvas, capCtx, alphaKey, alphaThresh)
-        const rgba = capCtx.getImageData(0, 0, width, height).data
+        const rgba = captureFrameRgba(cfg.source, width, height, { alphaKey, alphaThresh, forceOpaque: !alphaKey, capCanvas, capCtx })
         const copy = new Uint8ClampedArray(rgba)
         worker.postMessage({ type: "frame", rgba: copy.buffer }, [copy.buffer])
         captured++
-        // Yield slightly to prevent worker queue saturation
         while (captured - encodedFrames > 6 && !cancelled) {
           await new Promise((r) => setTimeout(r, 8))
         }
       }
     } else {
       const intervalMs = 1000 / fps
-      while (!cancelled && !stopRequested && captured < fps * 20) {
-        const src = runtime.getCaptureSourceCanvas(cfg.source)
-        blitSourceToCaptureCanvas(src, capCanvas, capCtx, alphaKey, alphaThresh)
-        const rgba = capCtx.getImageData(0, 0, width, height).data
+      do {
+        const rgba = captureFrameRgba(cfg.source, width, height, { alphaKey, alphaThresh, forceOpaque: !alphaKey, capCanvas, capCtx })
         const copy = new Uint8ClampedArray(rgba)
         worker.postMessage({ type: "frame", rgba: copy.buffer }, [copy.buffer])
         captured++
         await new Promise((r) => setTimeout(r, intervalMs))
-      }
+      } while (!cancelled && !stopRequested && captured < fps * 20)
     }
 
     if (cancelled) {
@@ -785,7 +860,7 @@ export function createRenderExporter({ runtime, onProgress, onDone, onError }) {
 
   // ── Pipeline 3: Lossless PNG / WebP Sequence ZIP ──────────────────────────
   async function runImageSequenceZipPipeline({
-    cfg, capCanvas, capCtx, width, height, fps, totalFrames, alphaKey, alphaThresh, fileName, startWall,
+    cfg, capCanvas, capCtx, width, height, fps, totalFrames, alphaKey, forceOpaque, alphaThresh, fileName, startWall,
   }) {
     const isWebp = cfg.format === "webp-zip"
     const imgMime = isWebp ? "image/webp" : "image/png"
@@ -795,26 +870,27 @@ export function createRenderExporter({ runtime, onProgress, onDone, onError }) {
     if (cfg.mode === "offline") runtime.setRenderClockPaused(true)
     const dtMs = 1000 / fps
 
-    for (let i = 0; i < targetCount; i++) {
-      if (cancelled || stopRequested) break
+    let i = 0
+    do {
       if (cfg.mode === "offline") runtime.stepDeterministicFrame(dtMs)
-      else await new Promise((r) => setTimeout(r, dtMs))
-      const src = runtime.getCaptureSourceCanvas(cfg.source)
-      blitSourceToCaptureCanvas(src, capCanvas, capCtx, alphaKey, alphaThresh)
+      else if (i > 0) await new Promise((r) => setTimeout(r, dtMs))
+      const rgba = captureFrameRgba(cfg.source, width, height, { alphaKey, alphaThresh, forceOpaque: !alphaKey, capCanvas, capCtx })
+      writeRgbaToCanvas(rgba, width, height, capCtx)
       const frameBlob = await new Promise((res) => capCanvas.toBlob(res, imgMime, isWebp ? 0.92 : undefined))
       const buf = new Uint8Array(await frameBlob.arrayBuffer())
       entries.push({ name: `frame_${String(i + 1).padStart(5, "0")}.${imgExt}`, data: buf })
-      if (i % 3 === 0 || i === targetCount - 1) {
+      i++
+      if (i % 3 === 0 || i === targetCount) {
         emitProgress({
           active: true,
-          frame: i + 1,
+          frame: i,
           totalFrames: targetCount,
-          pct: Math.round(((i + 1) / targetCount) * 100),
+          pct: Math.round((i / targetCount) * 100),
           elapsedSec: (performance.now() - startWall) / 1000,
-          status: `Exportando ${imgExt.toUpperCase()} ${i + 1}/${targetCount}…`,
+          status: `Exportando ${imgExt.toUpperCase()} ${i}/${targetCount}…`,
         })
       }
-    }
+    } while (!cancelled && !stopRequested && i < targetCount)
 
     if (cancelled) return { cancelled: true, frames: entries.length }
     emitProgress({ active: true, status: "Empacotando sequência ZIP…" })
@@ -837,7 +913,7 @@ export function createRenderExporter({ runtime, onProgress, onDone, onError }) {
 
   // ── Pipeline 4 (Base Fase 2): Desktop Electron Native Pipe → FFmpeg / Gifski
   async function runDesktopNativePipe({
-    cfg, fmtDef, capCanvas, capCtx, width, height, fps, totalFrames, alphaKey, alphaThresh, fileName, startWall,
+    cfg, fmtDef, capCanvas, capCtx, width, height, fps, totalFrames, alphaKey, forceOpaque, alphaThresh, fileName, startWall,
   }) {
     const desktop = typeof window !== "undefined" ? window.maquinarioDesktop : null
     if (!desktop || typeof desktop.nativeRenderStart !== "function") {
@@ -866,9 +942,7 @@ export function createRenderExporter({ runtime, onProgress, onDone, onError }) {
       for (frame = 0; frame < totalFrames; frame++) {
         if (cancelled || stopRequested) break
         runtime.stepDeterministicFrame(dtMs)
-        const src = runtime.getCaptureSourceCanvas(cfg.source)
-        blitSourceToCaptureCanvas(src, capCanvas, capCtx, alphaKey, alphaThresh)
-        const rgba = capCtx.getImageData(0, 0, width, height).data
+        const rgba = captureFrameRgba(cfg.source, width, height, { alphaKey, alphaThresh, forceOpaque, capCanvas, capCtx })
         const pushRes = await desktop.nativeRenderFrame(session.sessionId, rgba)
         if (!pushRes?.ok) throw new Error(pushRes?.error || "Erro ao enviar frame ao FFmpeg")
         if (frame % 3 === 0 || frame === totalFrames - 1) {
@@ -884,15 +958,13 @@ export function createRenderExporter({ runtime, onProgress, onDone, onError }) {
       }
     } else {
       const intervalMs = 1000 / fps
-      while (!cancelled && !stopRequested) {
+      do {
         const t0 = performance.now()
-        const src = runtime.getCaptureSourceCanvas(cfg.source)
-        blitSourceToCaptureCanvas(src, capCanvas, capCtx, alphaKey, alphaThresh)
-        const rgba = capCtx.getImageData(0, 0, width, height).data
+        const rgba = captureFrameRgba(cfg.source, width, height, { alphaKey, alphaThresh, forceOpaque, capCanvas, capCtx })
         const pushRes = await desktop.nativeRenderFrame(session.sessionId, rgba)
         if (!pushRes?.ok) throw new Error(pushRes?.error || "Erro ao enviar frame ao FFmpeg")
         frame++
-        if (frame % 6 === 0) {
+        if (frame === 1 || frame % 6 === 0) {
           emitProgress({
             active: true,
             frame,
@@ -902,9 +974,9 @@ export function createRenderExporter({ runtime, onProgress, onDone, onError }) {
             status: `Gravando PRO (${fmtDef.ext.toUpperCase()}) · ${frame} frames`,
           })
         }
-        const wait = Math.max(1, intervalMs - (performance.now() - t0))
+        const wait = Math.max(4, intervalMs - (performance.now() - t0))
         await new Promise((r) => setTimeout(r, wait))
-      }
+      } while (!cancelled && !stopRequested)
     }
 
     if (cancelled) {

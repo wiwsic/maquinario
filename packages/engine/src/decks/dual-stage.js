@@ -61,6 +61,39 @@ void main() {
 }
 `
 
+// Dedicated GPU capture shader: reads retained FBOs directly (100% immune to
+// WebGL preserveDrawingBuffer:false clearing!), performs aspect-correct
+// cover-crop + top-down Y-flip directly on GPU for VideoFrame / GIF / FFmpeg.
+const CAPTURE_BLIT_FRAG = /* glsl */ `
+precision highp float;
+uniform sampler2D uSrc;
+uniform float uApplyFinal;
+uniform float uDimmer;
+uniform float uFlash;
+uniform float uInvert;
+uniform float uBlackout;
+uniform vec2 uUvScale;
+uniform vec2 uUvOffset;
+varying vec2 vUv;
+
+void main() {
+  if (uApplyFinal > 0.5 && uBlackout > 0.5) {
+    gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+    return;
+  }
+  // Flip Y so readRenderTargetPixels outputs top-down RGBA directly!
+  vec2 uv = vec2(vUv.x, 1.0 - vUv.y) * uUvScale + uUvOffset;
+  vec3 c = texture2D(uSrc, clamp(uv, 0.0, 1.0)).rgb;
+  if (uApplyFinal > 0.5) {
+    c = c / (1.0 + max(vec3(0.0), c - 1.0) * 0.45);
+    if (uInvert > 0.5) c = vec3(1.0) - clamp(c, 0.0, 1.0);
+    c = mix(c, vec3(1.0), clamp(uFlash, 0.0, 1.0));
+    c *= clamp(uDimmer, 0.0, 1.0);
+  }
+  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+}
+`
+
 export function createDualStage({
   canvas = null,
   width = 1280,
@@ -206,6 +239,26 @@ export function createDualStage({
   })
   const pvwBlitScene = new THREE.Scene()
   pvwBlitScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), pvwBlitMat))
+
+  // Full-resolution capture quad (PGM / Alpha / Deck A / Deck B)
+  const captureBlitMat = new THREE.ShaderMaterial({
+    vertexShader: quadVS,
+    fragmentShader: CAPTURE_BLIT_FRAG,
+    uniforms: {
+      uSrc: { value: null },
+      uApplyFinal: { value: 1.0 },
+      uDimmer: { value: 1.0 },
+      uFlash: { value: 0.0 },
+      uInvert: { value: 0.0 },
+      uBlackout: { value: 0.0 },
+      uUvScale: { value: new THREE.Vector2(1, 1) },
+      uUvOffset: { value: new THREE.Vector2(0, 0) },
+    },
+    depthTest: false,
+    depthWrite: false,
+  })
+  const captureBlitScene = new THREE.Scene()
+  captureBlitScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), captureBlitMat))
 
   let editTarget = "A" // "A" (PGM) or "B" (PVW)
   let masterFxEnabled = false
@@ -716,6 +769,81 @@ export function createDualStage({
     return new Uint8Array(readbackBuf)
   }
 
+  // Dedicated reusable GPU RenderTarget for Render & Capture (never collides with 320x180 preview readback!)
+  let captureRT = null
+  let captureW = 0
+  let captureH = 0
+  let captureBuf = null
+
+  function ensureCaptureRT(outW, outH) {
+    if (captureRT && captureW === outW && captureH === outH) return captureRT
+    if (captureRT) captureRT.dispose()
+    captureW = outW
+    captureH = outH
+    captureRT = new THREE.WebGLRenderTarget(outW, outH, {
+      type: THREE.UnsignedByteType,
+      format: THREE.RGBAFormat,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      depthBuffer: false,
+    })
+    captureBuf = new Uint8Array(outW * outH * 4)
+    return captureRT
+  }
+
+  /**
+   * Lê um frame RGBA top-down direto das texturas GPU retidas (PGM / Alpha / Deck A / Deck B),
+   * com cover-crop e flip-Y em GPU — 100% imune a preserveDrawingBuffer:false no modo Ao Vivo
+   * e captura Deck A / Deck B em resolução cheia (até 4K) sem usar os previews 320×180!
+   */
+  function readCaptureFrame(sourceId = "pgm", outW = pgmWidth, outH = pgmHeight) {
+    const W = Math.max(16, Math.round(Number(outW) || pgmWidth))
+    const H = Math.max(16, Math.round(Number(outH) || pgmHeight))
+    if (!finalMat.uniforms.uSrc.value) {
+      step(16.67)
+    }
+
+    const isDeckA = sourceId === "deckA"
+    const isDeckB = sourceId === "deckB"
+    const srcTex = isDeckA
+      ? deckA.outputTexture
+      : isDeckB
+        ? deckB.outputTexture
+        : (freeze && freezeCaptured ? frozenRT.texture : finalMat.uniforms.uSrc.value)
+
+    if (!srcTex) return new Uint8Array(W * H * 4)
+
+    const srcAspect = pgmWidth / Math.max(1, pgmHeight)
+    const dstAspect = W / Math.max(1, H)
+    let sx = 1.0
+    let sy = 1.0
+    let ox = 0.0
+    let oy = 0.0
+    if (srcAspect > dstAspect + 1e-4) {
+      sx = dstAspect / srcAspect
+      ox = (1.0 - sx) * 0.5
+    } else if (srcAspect < dstAspect - 1e-4) {
+      sy = srcAspect / dstAspect
+      oy = (1.0 - sy) * 0.5
+    }
+
+    captureBlitMat.uniforms.uSrc.value = srcTex
+    captureBlitMat.uniforms.uApplyFinal.value = (isDeckA || isDeckB) ? 0.0 : 1.0
+    captureBlitMat.uniforms.uDimmer.value = finalMat.uniforms.uDimmer.value
+    captureBlitMat.uniforms.uFlash.value = finalMat.uniforms.uFlash.value
+    captureBlitMat.uniforms.uInvert.value = finalMat.uniforms.uInvert.value
+    captureBlitMat.uniforms.uBlackout.value = finalMat.uniforms.uBlackout.value
+    captureBlitMat.uniforms.uUvScale.value.set(sx, sy)
+    captureBlitMat.uniforms.uUvOffset.value.set(ox, oy)
+
+    const rt = ensureCaptureRT(W, H)
+    renderer.setRenderTarget(rt)
+    renderer.render(captureBlitScene, fsCam)
+    renderer.readRenderTargetPixels(rt, 0, 0, W, H, captureBuf)
+    renderer.setRenderTarget(null)
+    return new Uint8Array(captureBuf)
+  }
+
   function estimateVramMb() {
     const allRTs = [
       mixedRT, masterTreeRT, masterFxRT, frozenRT,
@@ -781,16 +909,20 @@ export function createDualStage({
     masterFxRT.dispose()
     frozenRT.dispose()
     if (readbackRT) readbackRT.dispose()
+    if (captureRT) captureRT.dispose()
     if (hudTex) hudTex.dispose()
     if (hudMat) hudMat.dispose()
     finalMat.dispose()
     pvwBlitMat.dispose()
+    captureBlitMat.dispose()
     renderer.dispose()
   }
 
   return {
     renderer,
     get domElement() { return renderer.domElement },
+    get width() { return pgmWidth },
+    get height() { return pgmHeight },
     get halfFloat() { return halfFloat },
     get deckA() { return deckA },
     get deckB() { return deckB },
@@ -834,6 +966,7 @@ export function createDualStage({
     step,
     readDeckPixels,
     readFinalPixels,
+    readCaptureFrame,
     estimateVramMb,
     getSnapshot,
     dispose,

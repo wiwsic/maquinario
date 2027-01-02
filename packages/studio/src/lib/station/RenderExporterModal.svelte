@@ -546,7 +546,14 @@
                     {lastResult.width}×{lastResult.height} · {lastResult.frames}f · {fmtBytes(lastResult.sizeBytes)}
                   </span>
                 </div>
-                <div class="st-mono" style="font-size:9.5px; color:var(--dim);">Motor: {lastResult.engine}</div>
+                <div class="st-mono" style="font-size:9.5px; color:var(--dim);">
+                  Motor: {lastResult.engine}{#if typeof lastResult.avgLuma === 'number'} · Luma média: {lastResult.avgLuma}{/if}
+                </div>
+                {#if lastResult.allBlack}
+                  <div class="re-err">
+                    Aviso: todos os {lastResult.frames} frames capturados vieram pretos (verifique se BLACKOUT está ligado, Dimmer em 0% ou a fonte/deck selecionado está vazio).
+                  </div>
+                {/if}
 
                 {#if lastResult.url && lastResult.mime?.startsWith('video/')}
                   <video class="re-preview" src={lastResult.url} controls loop muted autoplay playsinline></video>

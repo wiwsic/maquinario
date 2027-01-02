@@ -2289,18 +2289,31 @@ export function createDerivaRunner({
     renderer.render(copyScene, fsCam)
   }
 
-  function resizeIfNeeded(w, h) {
+  function resizeIfNeeded(renderer, w, h) {
     const nw = Math.max(64, Math.min(1280, Math.round(w || simW)))
     const nh = Math.max(64, Math.min(720, Math.round(h || simH)))
     if (nw === simW && nh === simH) return
+    const prevA = stateA
+    const prevB = stateB
     simW = nw
     simH = nh
-    if (stateA) stateA.dispose()
-    if (stateB) stateB.dispose()
     stateA = makeStateTarget(simW, simH)
     stateB = makeStateTarget(simW, simH)
-    pendingClear = config.maskType !== 0
-    pendingStampFull = config.maskType === 0
+    if (renderer && prevA && copyMat && copyScene) {
+      // Preserve existing derived pixel state instead of wiping canvas to black!
+      const prevRT = renderer.getRenderTarget()
+      copyMat.uniforms.uOrigin.value = prevA.texture
+      renderer.setRenderTarget(stateA)
+      renderer.render(copyScene, fsCam)
+      renderer.setRenderTarget(stateB)
+      renderer.render(copyScene, fsCam)
+      renderer.setRenderTarget(prevRT)
+    } else {
+      pendingClear = config.maskType !== 0
+      pendingStampFull = config.maskType === 0
+    }
+    if (prevA) prevA.dispose()
+    if (prevB) prevB.dispose()
   }
 
   function cloneConfig() {
@@ -2589,7 +2602,7 @@ export function createDerivaRunner({
       pendingClear = config.maskType !== 0
       pendingStampFull = config.maskType === 0
     } else {
-      resizeIfNeeded(targetW, targetH)
+      resizeIfNeeded(renderer, targetW, targetH)
     }
 
     let beat = 0

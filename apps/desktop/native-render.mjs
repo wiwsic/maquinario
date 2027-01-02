@@ -75,11 +75,36 @@ export function probeNativeRenderCapabilities({ force = false } = {}) {
     } catch {}
   }
 
+  // Actually test-encode 1 synthetic frame for hardware encoders so we NEVER pick
+  // a compiled-in encoder (e.g. h264_nvenc on an Intel/AMD Windows laptop) that fails at runtime!
+  const testEncoderWorks = (enc) => {
+    if (!ffmpegBin || !encoders.has(enc)) return false
+    try {
+      execFileSync(
+        ffmpegBin,
+        [
+          "-hide_banner", "-loglevel", "error",
+          "-f", "lavfi", "-i", "color=c=blue:s=128x128:d=0.05",
+          "-frames:v", "1", "-c:v", enc, "-pix_fmt", "yuv420p", "-f", "null", "-",
+        ],
+        { stdio: "ignore", timeout: 4000, windowsHide: true }
+      )
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const nvencReal = testEncoderWorks("h264_nvenc")
+  const vtReal = !nvencReal && testEncoderWorks("h264_videotoolbox")
+  const amfReal = !nvencReal && !vtReal && testEncoderWorks("h264_amf")
+  const qsvReal = !nvencReal && !vtReal && !amfReal && testEncoderWorks("h264_qsv")
+
   const hwH264 =
-    (encoders.has("h264_nvenc") && "h264_nvenc") ||
-    (encoders.has("h264_videotoolbox") && "h264_videotoolbox") ||
-    (encoders.has("h264_amf") && "h264_amf") ||
-    (encoders.has("h264_qsv") && "h264_qsv") ||
+    (nvencReal && "h264_nvenc") ||
+    (vtReal && "h264_videotoolbox") ||
+    (amfReal && "h264_amf") ||
+    (qsvReal && "h264_qsv") ||
     (encoders.has("libx264") && "libx264") ||
     null
 
@@ -89,7 +114,7 @@ export function probeNativeRenderCapabilities({ force = false } = {}) {
     gifskiBin,
     hasGifski: Boolean(gifskiBin),
     hwH264,
-    hasNvenc: encoders.has("h264_nvenc"),
+    hasNvenc: nvencReal,
     hasProRes: encoders.has("prores_ks"),
     hasHap: encoders.has("hap"),
     hasFfv1: encoders.has("ffv1"),

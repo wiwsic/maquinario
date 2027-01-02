@@ -2256,6 +2256,10 @@ export async function mountMaquinarioStage({
     stage.step(dt)
   }
 
+  function readCaptureFrame(sourceId = "pgm", outW = stage.width, outH = stage.height) {
+    return stage.readCaptureFrame(sourceId, outW, outH)
+  }
+
   function getCaptureSourceCanvas(sourceId = "pgm") {
     if (sourceId === "deckA" && deckACanvas) {
       blitDeckAToPreview()
@@ -2290,6 +2294,7 @@ export async function mountMaquinarioStage({
     setRenderClockPaused,
     stepDeterministicFrame,
     getCaptureSourceCanvas,
+    readCaptureFrame,
     dispose() {
       cancelAnimationFrame(rafId)
       if (trailingStateTimer) clearTimeout(trailingStateTimer)
