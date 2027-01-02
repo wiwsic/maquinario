@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { themeStore, MQ_THEMES } from '$lib/apofenia/theme.svelte';
+  import { themeStore, MQ_THEMES, DEFAULT_THEME_ID, DEFAULT_COLOR_MODE } from '$lib/apofenia/theme.svelte';
   import MqIcon from './MqIcon.svelte';
 
   let popEl = $state<HTMLElement | null>(null);
@@ -90,7 +90,7 @@
 
     <div class="tp-foot">
       <span class="st-muted">Troca instantânea · 0 impacto no WebGL</span>
-      {#if themeStore.id !== 'default' || themeStore.mode !== 'dark'}
+      {#if themeStore.id !== DEFAULT_THEME_ID || themeStore.mode !== DEFAULT_COLOR_MODE}
         <button
           type="button"
           class="st-btn mini-btn"

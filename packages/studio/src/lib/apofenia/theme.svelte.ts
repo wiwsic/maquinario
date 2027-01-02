@@ -1,20 +1,23 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // packages/studio/src/lib/apofenia/theme.svelte.ts
 //
-// Sistema de Temas Comutáveis do Maquinário (v1.9):
-//   - Padrão (`default` + `dark`): preserva 100% o design atual WiW sem
-//     alterar nenhuma regra existente.
+// Sistema de Temas Comutáveis do Maquinário (v2.2.1):
+//   - Padrão Oficial (`optical` + `dark`): **Mesa Óptica** — ergonomia de
+//     estúdio com faders de corpo cheio, cantos suaves 5px e Ciano/Cobalto OKLCH.
 //   - Temas adicionais comutáveis em tempo real (sem recarregar WebGL/FBOs):
-//       • `default`   — Padrão WiW (Grafite + Papel + Ouro · Atual Intacto)
-//       • `braun`     — 01 · Chassi Braun / TE (Industrial Tátil · Laranja)
-//       • `optical`   — 02 · Lab Óptico · Ableton / Linear (Faders · Ciano)
+//       • `optical`   — 00 · Mesa Óptica (Padrão Oficial · Faders · Ciano)
+//       • `default`   — 01 · Monografia WiW (Grafite + Papel + Ouro)
+//       • `braun`     — 02 · Chassi Braun / TE (Industrial Tátil · Laranja)
 //       • `broadcast` — 03 · Console Broadcast · DaVinci / EIZO (Neutro Tally)
 //       • `monolith`  — 04 · Monólito Cibernético · Elektron / WiW (Rack 0px)
 //   - Todos suportam Modo Escuro (Palco) e Modo Claro (Estúdio) em OKLCH.
 // ═══════════════════════════════════════════════════════════════════════════
 
-export type MqThemeId = 'default' | 'braun' | 'optical' | 'broadcast' | 'monolith';
+export type MqThemeId = 'optical' | 'default' | 'braun' | 'broadcast' | 'monolith';
 export type MqColorMode = 'dark' | 'light';
+
+export const DEFAULT_THEME_ID: MqThemeId = 'optical';
+export const DEFAULT_COLOR_MODE: MqColorMode = 'dark';
 
 export interface MqThemeDef {
   id: MqThemeId;
@@ -27,28 +30,28 @@ export interface MqThemeDef {
 
 export const MQ_THEMES: MqThemeDef[] = [
   {
+    id: 'optical',
+    shortLabel: 'Mesa Óptica',
+    label: '00 · Mesa Óptica (Padrão)',
+    tag: 'PADRÃO',
+    desc: 'Ergonomia de estúdio: faders de corpo cheio, cantos suaves 5px, hierarquia calma e Ciano/Cobalto OKLCH.',
+    swatches: ['#17191f', '#f6f7f9', '#38bdf8', '#3b82f6'],
+  },
+  {
     id: 'default',
-    shortLabel: 'Padrão WiW',
-    label: 'Padrão WiW (Atual)',
-    tag: 'ORIGINAL',
-    desc: 'Design atual preservado intacto: Grafite + Papel #ede7dc + Ouro + Carmim, IBM Plex, cantos 2px.',
+    shortLabel: 'Monografia WiW',
+    label: '01 · Monografia WiW',
+    tag: 'CLÁSSICO',
+    desc: 'Design original WiW preservado intacto: Grafite + Papel #ede7dc + Ouro + Carmim, IBM Plex, cantos 2px.',
     swatches: ['#151412', '#ede7dc', '#dfb06a', '#d9624c'],
   },
   {
     id: 'braun',
     shortLabel: 'Braun / TE',
-    label: '01 · Chassi Braun / TE',
+    label: '02 · Chassi Braun / TE',
     tag: 'TÁTIL',
     desc: 'Instrumento industrial tátil: grafite fosco / alumínio anodizado, teclas com micro-chanfro, OLED e Laranja Sinal.',
     swatches: ['#212327', '#e7e6e1', '#f07232', '#47d18c'],
-  },
-  {
-    id: 'optical',
-    shortLabel: 'Lab Óptico',
-    label: '02 · Lab Óptico (Ableton)',
-    tag: 'CALMO',
-    desc: 'Ergonomia de estúdio: faders de corpo cheio, cantos suaves 5px, hierarquia calma e Ciano/Cobalto OKLCH.',
-    swatches: ['#17191f', '#f6f7f9', '#38bdf8', '#3b82f6'],
   },
   {
     id: 'broadcast',
@@ -68,20 +71,20 @@ export const MQ_THEMES: MqThemeDef[] = [
   },
 ];
 
-const STORAGE_KEY = 'maquinario:theme:v1';
+const STORAGE_KEY = 'maquinario:theme:v2';
 const VALID_THEMES = new Set<MqThemeId>(MQ_THEMES.map((t) => t.id));
 
 function loadStored(): { id: MqThemeId; mode: MqColorMode } {
-  if (typeof window === 'undefined') return { id: 'default', mode: 'dark' };
+  if (typeof window === 'undefined') return { id: DEFAULT_THEME_ID, mode: DEFAULT_COLOR_MODE };
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { id: 'default', mode: 'dark' };
+    if (!raw) return { id: DEFAULT_THEME_ID, mode: DEFAULT_COLOR_MODE };
     const parsed = JSON.parse(raw);
-    const id: MqThemeId = VALID_THEMES.has(parsed?.id) ? parsed.id : 'default';
+    const id: MqThemeId = VALID_THEMES.has(parsed?.id) ? parsed.id : DEFAULT_THEME_ID;
     const mode: MqColorMode = parsed?.mode === 'light' ? 'light' : 'dark';
     return { id, mode };
   } catch {
-    return { id: 'default', mode: 'dark' };
+    return { id: DEFAULT_THEME_ID, mode: DEFAULT_COLOR_MODE };
   }
 }
 
@@ -134,8 +137,8 @@ class ThemeStore {
   }
 
   resetDefault() {
-    this.id = 'default';
-    this.mode = 'dark';
+    this.id = DEFAULT_THEME_ID;
+    this.mode = DEFAULT_COLOR_MODE;
     this.persist();
   }
 }

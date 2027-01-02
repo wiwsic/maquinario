@@ -33,7 +33,7 @@
   import PanelShell from '$lib/station/PanelShell.svelte';
   import LayoutPopover from '$lib/station/LayoutPopover.svelte';
   import ThemePopover from '$lib/station/ThemePopover.svelte';
-  import { themeStore } from '$lib/apofenia/theme.svelte';
+  import { themeStore, DEFAULT_THEME_ID, DEFAULT_COLOR_MODE } from '$lib/apofenia/theme.svelte';
   import MonographKnob from '$lib/station/MonographKnob.svelte';
   import ParamModPopover from '$lib/station/ParamModPopover.svelte';
   import LayerTreePanel from '$lib/station/LayerTreePanel.svelte';
@@ -1632,11 +1632,11 @@
       <button
         id="station-theme-btn"
         type="button"
-        class="mq-util-btn {themeStore.popoverOpen || themeStore.id !== 'default' || themeStore.mode === 'light' ? 'gold-active' : ''}"
+        class="mq-util-btn {themeStore.popoverOpen || themeStore.id !== DEFAULT_THEME_ID || themeStore.mode !== DEFAULT_COLOR_MODE ? 'gold-active' : ''}"
         onclick={() => { workspace.popoverOpen = false; themeStore.popoverOpen = !themeStore.popoverOpen; }}
         title="Trocar Tema e Modo Escuro / Claro ({themeStore.current.label})"
       >
-        <span class="mq-led {themeStore.id !== 'default' || themeStore.mode === 'light' ? 'on' : 'ink'}"></span>
+        <span class="mq-led {themeStore.id !== DEFAULT_THEME_ID || themeStore.mode !== DEFAULT_COLOR_MODE ? 'on' : 'ink'}"></span>
         <span>Tema</span>
       </button>
 

@@ -227,7 +227,7 @@ html[data-mq-theme="braun"] .mq-panel {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   02 · LAB ÓPTICO · ABLETON / LINEAR (Estúdio Ultra-Limpo · Faders Cheios)
+   00 · MESA ÓPTICA (Padrão Oficial do Maquinário · Faders Cheios · Ciano OKLCH)
    ═══════════════════════════════════════════════════════════════════════════ */
 html[data-mq-theme="optical"][data-mq-mode="dark"] {
   --sans: "Plus Jakarta Sans", system-ui, sans-serif;
@@ -290,7 +290,7 @@ html[data-mq-theme="optical"][data-mq-mode="light"] {
   --line-strong: oklch(75% 0.011 250);
   --shadow: oklch(15% 0.01 250 / 0.09);
 
-  --gold: oklch(50% 0.16 246);        /* Cobalto Linear / Ableton */
+  --gold: oklch(50% 0.16 246);        /* Cobalto Óptico Luz do Dia */
   --gold-bg: oklch(50% 0.16 246 / 0.12);
   --red: oklch(53% 0.20 22);
   --red-bg: oklch(53% 0.20 22 / 0.11);
@@ -307,7 +307,7 @@ html[data-mq-theme="optical"][data-mq-mode="light"] {
   --mq-radius-sm: 4px;
 }
 
-/* Smooth studio radii + Ableton-style full-body range track */
+/* Smooth studio radii + full-body range track */
 html[data-mq-theme="optical"] body {
   font-family: var(--sans);
 }
